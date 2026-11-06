@@ -1,0 +1,352 @@
+{
+ "script": "S3",
+ "ev": 9,
+ "clock": 360,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "How many ways can you climb n stairs taking 1 or 2 steps at a time?"
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "f(n) = f(n-1) + f(n-2), f(1)=1, f(2)=2. Fibonacci, shifted by one."
+  },
+  {
+   "id": "b3",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def ways(n):\n    a, b = 1, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\nassert ways(1) == 1\nassert ways(2) == 2\nassert ways(5) == 8\nprint(ways(50))",
+   "output": "20365011074\n",
+   "checks": [
+    {
+     "line": 7,
+     "ok": true,
+     "got": "1",
+     "want": "1"
+    },
+    {
+     "line": 8,
+     "ok": true,
+     "got": "2",
+     "want": "2"
+    },
+    {
+     "line": 9,
+     "ok": true,
+     "got": "8",
+     "want": "8"
+    }
+   ]
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? make me a table of n vs ways for n = 1..8"
+  },
+  {
+   "id": "b5",
+   "owner": "coach",
+   "kind": "figure",
+   "alt": "A table pairing n from 1 to 8 with the number of ways to climb n stairs, using steps of 1 or 2.",
+   "text": ""
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "text",
+   "text": "With steps of 1, 2 or 3 it's tribonacci: f(n) = f(n-1) + f(n-2) + f(n-3)."
+  },
+  {
+   "id": "b7",
+   "owner": "person",
+   "kind": "text",
+   "text": "Closed form for the 1-or-2 case: $f(n) = F_{n+1} = \\frac{\\varphi^{n+1} - \\psi^{n+1}}{\\sqrt5}$"
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? put my recurrence and the closed form side by side"
+  },
+  {
+   "id": "b9",
+   "owner": "person",
+   "kind": "text",
+   "text": "Done. The same trick works for any linear recurrence: the characteristic polynomial."
+  }
+ ],
+ "notes": [],
+ "holds": [],
+ "weighs": [],
+ "pin": null,
+ "card": {
+  "unknown": "the number of distinct ordered sequences of 1s and 2s that sum to n",
+  "kind": "counting with a recurrence (compositions of n into parts 1 and 2; Fibonacci-type)",
+  "smallCases": [
+   "n=1: only 1 -> 1 way",
+   "n=2: 1+1, 2 -> 2 ways",
+   "n=3: 1+1+1, 1+2, 2+1 -> 3 ways"
+  ],
+  "answer": "f(n)=f(n-1)+f(n-2) with f(1)=1, f(2)=2, so f(n)=F(n+1) where F(1)=F(2)=1; f(4)=5, f(5)=8",
+  "why": "the last step is either a 1 (leaving n-1 stairs) or a 2 (leaving n-2 stairs), and these two cases never overlap",
+  "traps": [
+   "counting unordered sets of steps: n=3 gives 2 ({1,1,1} and {1,2}) instead of 3, since 1+2 and 2+1 are different climbs",
+   "guessing 2^n or 2^(n-1): n=3 gives 8 or 4, not 3",
+   "off-by-one on the Fibonacci index: using f(n)=F(n) gives f(3)=2 instead of 3",
+   "adding the 1-step and 2-step counts from the start instead of conditioning on the last step: fails to produce a recurrence at n=2"
+  ],
+  "moves": [
+   "try the smallest cases by hand and compare to the guessed formula",
+   "split on the last (or first) step to get a recurrence",
+   "check the answer a second way at n=4 by listing all five climbs"
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "turned f(n)=f(n-1)+f(n-2) into a two-variable loop (a, b = b, a + b) and checked it against small cases before running the big one"
+   },
+   {
+    "text": "after the table, took the same recurrence idea to the variant with steps of 1, 2 or 3 and got the tribonacci form on their own"
+   },
+   {
+    "text": "after the 1-or-2 solve, extended the same trick to the 1-2-3 variant and then to any linear recurrence via the characteristic polynomial"
+   }
+  ],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 200,
+ "seq": 9,
+ "nseq": 0,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "How many ways can you climb n stairs taking 1 or 2 steps at a time?"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They just posed the problem; it is their turn to think, and the board should stay quiet for now."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They just posed the problem; it is their turn to think, and the board should stay quiet for now.\"}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"the number of distinct ordered sequences of 1s and 2s that sum to n\",\"kind\":\"counting with a recurrence (compositions of n into parts 1 and 2; Fibonacci-type)\",\"smallCases\":[\"n=1: only 1 -> 1 way\",\"n=2: 1+1, 2 -> 2 ways\",\"n=3: 1+1+1, 1+2, 2+1 -> 3 ways\"],\"answer\":\"f(n)=f(n-1)+f(n-2) with f(1)=1, f(2)=2, so f(n)=F(n+1) where F(1)=F(2)=1; f(4)=5, f(5)=8\",\"why\":\"the last step is either a 1 (leaving n-1 stairs) or a 2 (leaving n-2 stairs), and these two cases never overlap\",\"traps\":[\"counting unordered sets of steps: n=3 gives 2 ({1,1,1} and {1,2}) instead of 3, since 1+2 and 2+1 are different climbs\",\"guessing 2^n or 2^(n-1): n=3 gives 8 or 4, not 3\",\"off-by-one on the Fibonacci index: using f(n)=F(n) gives f(3)=2 instead of 3\",\"adding the 1-step and 2-step counts from the start instead of conditioning on the last step: fails to produce a recurrence at n=2\"],\"moves\":[\"try the smallest cases by hand and compare to the guessed formula\",\"split on the last (or first) step to get a recurrence\",\"check the answer a second way at n=4 by listing all five climbs\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "f(n) = f(n-1) + f(n-2), f(1)=1, f(2)=2. Fibonacci, shifted by one."
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They just wrote the recurrence and it checks out; nothing to add yet, so I keep the board quiet and watch the next line."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They just wrote the recurrence and it checks out; nothing to add yet, so I keep the board quiet and watch the next line.\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "turned f(n)=f(n-1)+f(n-2) into a two-variable loop (a, b = b, a + b) and checked it against small cases before running the big one"
+    },
+    {
+     "do": "rest",
+     "why": "Code runs and the asserts pass; the solve is theirs and it is done, so the board stays quiet."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"turned f(n)=f(n-1)+f(n-2) into a two-variable loop (a, b = b, a + b) and checked it against small cases before running the big one\"}\n{\"do\":\"rest\",\"why\":\"Code runs and the asserts pass; the solve is theirs and it is done, so the board stays quiet.\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "line",
+    "text": "? make me a table of n vs ways for n = 1..8"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "figure",
+     "after": "b4",
+     "figure": {
+      "kind": "table",
+      "alt": "A table pairing n from 1 to 8 with the number of ways to climb n stairs, using steps of 1 or 2.",
+      "caption": "ways to climb n stairs",
+      "cols": [
+       "n",
+       "ways"
+      ],
+      "rows": [
+       [
+        1,
+        1
+       ],
+       [
+        2,
+        2
+       ],
+       [
+        3,
+        3
+       ],
+       [
+        4,
+        5
+       ],
+       [
+        5,
+        8
+       ],
+       [
+        6,
+        13
+       ],
+       [
+        7,
+        21
+       ],
+       [
+        8,
+        34
+       ]
+      ]
+     }
+    }
+   ],
+   "effects": [
+    "made figure b5"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"figure\",\"after\":\"b4\",\"figure\":{\"kind\":\"table\",\"alt\":\"A table pairing n from 1 to 8 with the number of ways to climb n stairs, using steps of 1 or 2.\",\"caption\":\"ways to climb n stairs\",\"cols\":[\"n\",\"ways\"],\"rows\":[[1,1],[2,2],[3,3],[4,5],[5,8],[6,13],[7,21],[8,34]]}}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "line",
+    "text": "With steps of 1, 2 or 3 it's tribonacci: f(n) = f(n-1) + f(n-2) + f(n-3)."
+   },
+   "acts": [
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "after the table, took the same recurrence idea to the variant with steps of 1, 2 or 3 and got the tribonacci form on their own"
+    },
+    {
+     "do": "rest",
+     "why": "They have correctly moved to the 1-2-3 variant on their own; it checks out and they are driving, so the board stays quiet."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"after the table, took the same recurrence idea to the variant with steps of 1, 2 or 3 and got the tribonacci form on their own\"}\n{\"do\":\"rest\",\"why\":\"They have correctly moved to the 1-2-3 variant on their own; it checks out and they are driving, so the board stays quiet.\"}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "line",
+    "text": "Closed form for the 1-or-2 case: $f(n) = F_{n+1} = \\frac{\\varphi^{n+1} - \\psi^{n+1}}{\\sqrt5}$"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "Their closed form is right and they are moving quickly on their own; nothing I could add would help more than a quiet board."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"Their closed form is right and they are moving quickly on their own; nothing I could add would help more than a quiet board.\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "? put my recurrence and the closed form side by side"
+   },
+   "acts": [
+    {
+     "do": "arrange",
+     "blocks": [
+      "b2",
+      "b7"
+     ]
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"arrange\",\"blocks\":[\"b2\",\"b7\"]}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b9",
+   "event": {
+    "type": "line",
+    "text": "Done. The same trick works for any linear recurrence: the characteristic polynomial."
+   },
+   "acts": [
+    {
+     "do": "look_back",
+     "blocks": [
+      "b2",
+      "b6",
+      "b9"
+     ]
+    },
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "after the 1-or-2 solve, extended the same trick to the 1-2-3 variant and then to any linear recurrence via the characteristic polynomial"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"look_back\",\"blocks\":[\"b2\",\"b6\",\"b9\"]}\n{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"after the 1-or-2 solve, extended the same trick to the 1-2-3 variant and then to any linear recurrence via the characteristic polynomial\"}\n"
+  }
+ ],
+ "moment": 9,
+ "recent": "",
+ "current": null
+}

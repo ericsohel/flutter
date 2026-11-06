@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Coach Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+:root{
+  --bg:#1a1a19; --ink:#e9e7e2; --muted:#a9a69e; --faint:#7a776f; --line:#33322f;
+  --amber:#f2b84b; --pink:#e8877c; --green:#9bc79f; --blue:#9fbbe0;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;font-size:19.5px;line-height:1.6;-webkit-font-smoothing:antialiased;padding-bottom:45vh}
+.top{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 70%,transparent)}
+.top-inner{max-width:1120px;margin:0 auto;padding:18px 20px 22px;display:flex;align-items:center;gap:18px}
+.brand{font-weight:500;font-size:15px;color:var(--muted)}
+.phase{margin-left:auto;font-size:13px;color:var(--faint);display:flex;align-items:center;gap:7px}
+.phase::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber)}
+
+.wrap{position:relative;max-width:1120px;margin:0 auto;padding:10px 20px 0;display:grid;grid-template-columns:minmax(0,660px) 340px;gap:70px}
+.page{min-height:60vh}
+.margin{position:relative}
+#overlay{position:absolute;left:0;top:0;width:100%;pointer-events:none;overflow:visible;z-index:2}
+
+.blank{font-family:Newsreader,serif;font-size:19px;color:var(--faint);font-style:italic}
+.blk{margin:0 0 22px}
+.t{white-space:pre-wrap}
+.t.title{font-size:24px;font-weight:550;letter-spacing:-.01em;margin-bottom:4px}
+.katex{font-size:1.04em}
+.code{font-family:"JetBrains Mono",monospace;font-size:14.5px;line-height:1.75;border-left:1px solid var(--line);padding:2px 0 2px 16px;margin:0 0 22px}
+.code .cap{font-family:"Instrument Sans",sans-serif;font-size:12px;color:var(--faint);margin-bottom:2px;display:flex;gap:10px;align-items:center}
+.code .cap .run{border:1px solid var(--line);border-radius:999px;padding:0 10px;color:var(--muted);transition:all .2s}
+.code .cap .run.press{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.code .l{display:block;white-space:pre;min-height:1.75em;transition:color .4s}
+.code .res{font-size:13px;margin-top:4px}
+.code.hidden-test{border-left-color:var(--pink)}
+.code.hidden-test .cap{color:var(--pink)}
+.p{color:var(--green)} .f{color:var(--pink)}
+.ch{opacity:0}.ch.on{opacity:1}
+.caret{display:inline-block;width:1.5px;height:1.1em;background:var(--amber);vertical-align:-.15em;margin-left:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.sketch{margin:-6px 0 24px 0}
+.sketch .who{font-size:12px;color:var(--faint);display:flex;align-items:center;gap:6px}
+.sketch .who::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.sketch svg{display:block;width:100%;height:auto;overflow:visible}
+.swap-out{color:var(--faint)!important;text-decoration:line-through;text-decoration-color:var(--pink)}
+.swap-in{color:var(--green)}
+
+/* the coach, alive in the margin */
+.presence{position:absolute;left:-40px;width:9px;height:9px;border-radius:50%;background:var(--muted);opacity:.55;transition:top .35s ease,opacity .3s,background .3s;z-index:3}
+.presence.think{background:var(--amber);opacity:1;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(242,184,75,.45)}50%{box-shadow:0 0 0 7px rgba(242,184,75,0)}}
+.mnote{position:absolute;left:0;width:330px;padding-left:16px;font-family:Newsreader,serif;font-size:17px;line-height:1.5;color:var(--ink);transition:opacity .5s}
+.mnote::before{content:"";position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--c,var(--muted))}
+.mnote.old{opacity:.42}
+.mnote .obs{font-family:"Instrument Sans",sans-serif;font-size:12px;color:var(--faint);margin-bottom:2px}
+.mnote svg{display:block;width:100%;height:auto;margin-top:6px;overflow:visible}
+
+.ctrl{position:fixed;right:18px;bottom:16px;z-index:10;display:flex;gap:4px;background:#222220;border:1px solid var(--line);border-radius:999px;padding:4px}
+.ctrl button{font:inherit;font-size:13px;color:var(--muted);background:transparent;border:none;border-radius:999px;padding:5px 12px;cursor:pointer}
+.ctrl button:hover{color:var(--ink)}
+.ctrl button.on{background:var(--ink);color:var(--bg)}
+.caption{position:fixed;left:18px;bottom:20px;z-index:10;font-size:13px;color:var(--faint);max-width:calc(100% - 330px)}
+.caption b{color:var(--muted);font-weight:500}
+@media (max-width:900px){.wrap{grid-template-columns:1fr;gap:20px}.margin{min-height:200px}.presence{left:-14px}.caption{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="ink" x="-10%" y="-60%" width="120%" height="220%">
+    <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/>
+  </filter>
+</defs></svg>
+
+<div class="top"><div class="top-inner"><div class="brand">phronesis</div><div class="phase" id="phase">Understand</div></div></div>
+
+<div class="wrap" id="wrap">
+  <div class="page" id="page"><div class="blank" id="blank">A blank page. Start with the problem you want to work on.</div></div>
+  <div class="margin" id="margin"><div class="presence" id="presence" style="top:6px"></div></div>
+  <svg id="overlay"></svg>
+</div>
+
+<div class="caption" id="caption"><b>Watching a session.</b> You type; the coach reads along and marks your page when you pause.</div>
+<div class="ctrl"><button id="play" class="on">❚❚</button><button id="sp1" class="on">1×</button><button id="sp2">2×</button><button id="restart">↺</button></div>
+
+<script>
+const C={ink:'#ebe8e2',a:'#f2b84b',p:'#e8877c',g:'#9bc79f',b:'#9fbbe0',dim:'#7a776f',mut:'#a9a69e'};
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const NS='http://www.w3.org/2000/svg';
+const wrap=$('#wrap'),page=$('#page'),margin=$('#margin'),ov=$('#overlay'),pres=$('#presence');
+let speed=1,paused=false,run=0;
+const sleep=async ms=>{const end=performance.now()+ms/speed;while(performance.now()<end||paused){await new Promise(r=>setTimeout(r,paused?100:Math.min(40,end-performance.now())));if(cancelled())throw 'x';}};
+let myRun=0;const cancelled=()=>myRun!==run;
+
+/* ---------- ink helpers ---------- */
+let seed=5;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;};const J=a=>R()*2*a;
+const ln=(x1,y1,x2,y2,j=1)=>`M${x1+J(.4)} ${y1+J(.4)} Q${(x1+x2)/2+J(j)} ${(y1+y2)/2+J(j)} ${x2+J(.4)} ${y2+J(.4)}`;
+const box=(x,y,w,h)=>[ln(x,y,x+w,y,.6),ln(x+w,y,x+w,y+h,.6),ln(x+w,y+h,x,y+h,.6),ln(x,y+h,x,y,.6)].join(' ');
+function oval(cx,cy,rx,ry){let d='',a0=-2.2+J(.3),n=32;for(let i=0;i<=n;i++){const a=a0+i/n*(Math.PI*2+.4),k=1+J(.03)+(i/n)*.05;d+=(i?'L':'M')+(cx+Math.cos(a)*rx*k).toFixed(1)+' '+(cy+Math.sin(a)*ry*k).toFixed(1)+' ';}return d;}
+const hd=(x1,y1,x2,y2,h=8)=>{const a=Math.atan2(y2-y1,x2-x1);return ` M${x2} ${y2} L${x2-h*Math.cos(a-.45)} ${y2-h*Math.sin(a-.45)} M${x2} ${y2} L${x2-h*Math.cos(a+.45)} ${y2-h*Math.sin(a+.45)}`;};
+const arr=(x1,y1,x2,y2)=>ln(x1,y1,x2,y2,.6)+hd(x1,y1,x2,y2);
+function G(parent){const g=document.createElementNS(NS,'g');g.setAttribute('filter','url(#ink)');parent.appendChild(g);return g;}
+function P(g,d,c=C.ink,w=1.6){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke',c);p.setAttribute('stroke-width',w);p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');p.classList.add('dr');g.appendChild(p);return p;}
+function T(g,x,y,s,c=C.ink,size=16,anchor='middle',italic=false){const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('fill',c);t.setAttribute('font-family','Newsreader, serif');t.setAttribute('font-size',size);t.setAttribute('text-anchor',anchor);if(italic)t.setAttribute('font-style','italic');t.classList.add('dr');t.style.opacity=0;t.textContent=s;g.appendChild(t);return t;}
+async function drawIn(root){for(const e of [...root.querySelectorAll('.dr')]){if(e.dataset.d)continue;e.dataset.d=1;
+  if(e.tagName==='path'){const L=e.getTotalLength()||1,dur=Math.max(120,Math.min(650,L*1.6))/speed;e.style.strokeDasharray=L+' '+L;e.style.strokeDashoffset=L;e.getBoundingClientRect();e.style.transition=`stroke-dashoffset ${dur}ms cubic-bezier(.4,.1,.3,1)`;e.style.strokeDashoffset=0;await sleep(dur*speed*.8);}
+  else{e.style.transition='opacity .3s';e.style.opacity=1;await sleep(110);}}}
+
+/* ---------- geometry ---------- */
+const rel=el=>{const r=el.getBoundingClientRect(),w=wrap.getBoundingClientRect();return{x:r.left-w.left,y:r.top-w.top,w:r.width,h:r.height};};
+const pageRight=()=>rel(page).x+rel(page).w;
+function sizeOv(){ov.setAttribute('height',wrap.scrollHeight+400);ov.setAttribute('viewBox',`0 0 ${wrap.clientWidth} ${wrap.scrollHeight+400}`);ov.style.height=(wrap.scrollHeight+400)+'px';}
+
+/* ---------- building your page ---------- */
+// markers: [[text|id]] wrap a span with id; $...$ is math (one unit)
+function build(cls,src){
+  const el=document.createElement('div');el.className='blk t '+(cls||'');
+  const re=/\[\[(.+?)\|(\w+)\]\]|\$([^$]+)\$/g;let i=0,m;
+  const addText=(par,s)=>{for(const ch of s){const sp=document.createElement('span');sp.className='ch';sp.textContent=ch;par.appendChild(sp);}};
+  while((m=re.exec(src))){addText(el,src.slice(i,m.index));
+    if(m[1]){const w=document.createElement('span');w.id=m[2];addText(w,m[1]);el.appendChild(w);}
+    else{const k=document.createElement('span');k.className='ch';k.innerHTML=katex.renderToString(m[3],{throwOnError:false});el.appendChild(k);}
+    i=re.lastIndex;}
+  addText(el,src.slice(i));return el;
+}
+function buildCode(lines,cap,cls=''){
+  const el=document.createElement('div');el.className='code '+cls;
+  el.innerHTML=`<div class="cap">${cap}</div>`;
+  lines.forEach(([id,txt])=>{const l=document.createElement('span');l.className='l';if(id)l.id=id;for(const ch of txt){const sp=document.createElement('span');sp.className='ch';sp.textContent=ch;l.appendChild(sp);}el.appendChild(l);});
+  const res=document.createElement('div');res.className='res';el.appendChild(res);return el;
+}
+const caret=document.createElement('span');caret.className='caret';
+async function type(el,ms=34,{after}={}){
+  if($('#blank'))$('#blank').remove();
+  if(!el.isConnected){after?after.after(el):page.appendChild(el);}
+  const chs=[...el.querySelectorAll('.ch:not(.on)')];let k=0;
+  for(const c of chs){c.classList.add('on');c.after(caret);
+    if(++k%6===0)follow(c);
+    const ch=c.textContent;await sleep(ch==='\n'?ms*4:/[.,:]/.test(ch)?ms*3:ms*(0.6+Math.random()*0.8));}
+  follow(chs[chs.length-1]||el);sizeOv();return el;
+}
+function follow(node){const r=rel(node);pres.style.top=(r.y-rel(margin).y+r.h/2-4)+'px';
+  const vr=node.getBoundingClientRect();if(vr.bottom>innerHeight*.72||vr.top<80)window.scrollTo({top:scrollY+vr.top-innerHeight*.45,behavior:'smooth'});}
+const think=async ms=>{pres.classList.add('think');await sleep(ms);pres.classList.remove('think');};
+
+/* ---------- the coach's marks (anchored, re-laid-out when the page moves) ---------- */
+let lastNoteBottom=0;const marks=[],notes=[];
+async function addMark(builder,opts={}){const g=G(ov);builder(g);const m={builder,g,...opts};marks.push(m);await drawIn(g);return m;}
+let relayQueued=false;
+function relayout(){relayQueued=false;sizeOv();
+  marks.forEach(m=>{m.g.remove();const g=G(ov);m.builder(g);g.querySelectorAll('.dr').forEach(e=>{e.dataset.d=1;e.style.opacity=1;});if(m.dim)g.style.opacity=.25;m.g=g;});
+  let last=0;const my=rel(margin).y;notes.forEach(({n,anchor})=>{if(!anchor.isConnected)return;const top=Math.max(rel(anchor).y-my-2,last+14);n.style.top=top+'px';last=top+n.offsetHeight;});lastNoteBottom=last;}
+const queueRelayout=()=>{if(!relayQueued){relayQueued=true;requestAnimationFrame(relayout);}};
+addEventListener('resize',queueRelayout);
+new ResizeObserver(()=>{if(marks.length&&!drawing)queueRelayout();}).observe(page);
+let drawing=false;
+async function note(anchor,text,color=C.mut,{obs,sketch}={}){
+  $$('.mnote').forEach(n=>n.classList.add('old'));
+  const r=rel(anchor),mx=rel(margin);let top=Math.max(r.y-mx.y-2,lastNoteBottom+14);
+  const n=document.createElement('div');n.className='mnote';n.style.setProperty('--c',color);n.style.top=top+'px';
+  if(obs)n.innerHTML=`<div class="obs">◷ ${obs}</div>`;
+  const b=document.createElement('div');n.appendChild(b);margin.appendChild(n);
+  for(const ch of text){const s=document.createElement('span');s.className='ch';s.textContent=ch;b.appendChild(s);}
+  let svg=null;if(sketch){svg=document.createElementNS(NS,'svg');n.appendChild(svg);sketch(svg);}
+  for(const s of b.querySelectorAll('.ch')){s.classList.add('on');await sleep(16);}
+  if(svg)await drawIn(svg);
+  lastNoteBottom=top+n.offsetHeight;notes.push({n,anchor});sizeOv();return n;
+}
+const byId=id=>document.getElementById(id);
+const underline=(id,c=C.a)=>addMark(g=>{const w=wrap.getBoundingClientRect();
+  [...byId(id).getClientRects()].filter(q=>q.width>4).forEach(q=>{const r={x:q.left-w.left,y:q.top-w.top,w:q.width,h:q.height};
+    P(g,`M${r.x} ${r.y+r.h-1} Q${r.x+r.w*.3} ${r.y+r.h+2} ${r.x+r.w*.55} ${r.y+r.h} T${r.x+r.w+2} ${r.y+r.h}`,c,1.7);});});
+const circle=(id,c=C.a)=>addMark(g=>{const r=rel(byId(id));P(g,oval(r.x+r.w/2,r.y+r.h/2,r.w/2+10,r.h/2+6),c,1.6);});
+const mark=(id,kind,c)=>addMark(g=>{const r=rel(byId(id)),x=pageRight()+12,y=r.y+r.h/2;
+  if(kind==='check')P(g,`M${x} ${y} L${x+5} ${y+6} L${x+16} ${y-8}`,c||C.g,2);
+  if(kind==='q')T(g,x+6,y+7,'?',c||C.a,24,'middle');
+  if(kind==='x')P(g,ln(x,y-6,x+12,y+6,.3)+' '+ln(x+12,y-6,x,y+6,.3),c||C.p,2);});
+const link=(fromId,toId,label,c=C.g)=>addMark(g=>{ // a bracket in the gutter between page and margin
+  const a=rel(byId(fromId)),b=rel(byId(toId)),pr=pageRight(),x=pr+30,y1=a.y+a.h/2,y2=b.y+b.h/2,bow=46;
+  P(g,`M${pr+6} ${y1} C${x+bow} ${y1} ${x+bow} ${y2} ${pr+8} ${y2}`+hd(x+bow*.6,y2,pr+8,y2),c,1.6);
+  if(label)T(g,x+bow+8,(y1+y2)/2,label,c,15,'start',true);});
+const codeArrow=(fromId,toId,label,c=C.p)=>addMark(g=>{ // from a failing test line to a method, through the gutter
+  const a=rel(byId(fromId)),b=rel(byId(toId)),pr=pageRight(),y1=a.y+a.h/2,y2=b.y+b.h/2;
+  P(g,`M${a.x+a.w+8} ${y1} L${pr+14} ${y1} C${pr+60} ${y1} ${pr+60} ${y2} ${pr+14} ${y2}`+hd(pr+40,y2,pr+12,y2),c,1.6);
+  if(label)T(g,pr+66,(y1+y2)/2,label,c,15,'start',true);},{tag:'breaks'});
+async function sketchAfter(blk,label,build){
+  const s=document.createElement('div');s.className='sketch';s.innerHTML=`<div class="who">${label}</div>`;
+  const svg=document.createElementNS(NS,'svg');s.appendChild(svg);blk.after(s);build(svg);sizeOv();follow(s);await drawIn(svg);return s;}
+const setPhase=p=>$('#phase').textContent=p;
+const cap=s=>$('#caption').innerHTML=s;
+
+/* ---------- the session ---------- */
+const CODE=[
+ [0,'class Node:'],[0,'    def __init__(self, k, v):'],[0,'        self.k, self.v = k, v'],[0,'        self.prev = self.next = None'],[0,''],
+ ['c_cls','class LRUCache:'],[0,'    def __init__(self, cap):'],[0,'        self.cap, self.map = cap, {}'],['c_sent','        self.head, self.tail = Node(0, 0), Node(0, 0)'],[0,'        self.head.next, self.tail.prev = self.tail, self.head'],[0,''],
+ ['c_unl','    def _unlink(self, n):'],['c_unl2','        n.prev.next, n.next.prev = n.next, n.prev'],[0,''],
+ ['c_push','    def _push_front(self, n):'],[0,'        n.prev, n.next = self.head, self.head.next'],[0,'        self.head.next.prev = n'],[0,'        self.head.next = n'],[0,''],
+ ['c_get','    def get(self, k):'],[0,'        if k not in self.map: return -1'],[0,'        n = self.map[k]; self._unlink(n); self._push_front(n)'],[0,'        return n.v'],[0,''],
+ ['c_put','    def put(self, k, v):'],['c_p1','        if len(self.map) == self.cap:'],['c_p2','            lru = self.tail.prev'],['c_p3','            self._unlink(lru); del self.map[lru.k]'],['c_p4','        if k in self.map:'],['c_p5','            self._unlink(self.map[k])'],[0,'        n = Node(k, v); self.map[k] = n; self._push_front(n)']];
+
+async function session(){
+  // 1. you bring the problem
+  setPhase('Understand');cap('<b>A blank page.</b> You bring the problem and start typing. The dot in the margin is the coach, following the line you’re on.');
+  await sleep(900);
+  const b1=await type(build('title','LRU cache'),55);
+  const b2=await type(build('','get(key) and put(key, value) with a fixed capacity. When it’s full, evict the [[least recently used|w_lru]] key. Both in $O(1)$.'));
+  cap('<b>You pause.</b> The coach has read everything so far. It thinks for a moment, then writes in the margin. You never pressed send.');
+  await think(1300);
+  await note(b1,'Before we start: what is this for? An interview, real work, or understanding it properly?',C.a);
+  await sleep(700);
+  const b3=await type(build('','Interview in three weeks. I’ve seen it before, but I [[couldn’t explain why it works|w_why]].'));
+  await think(900);await underline('w_why',C.a);
+  await note(document.getElementById('w_why'),'Then I’ll push on why, not what. Start with a tiny example, written as tests.',C.a);
+  // 2. tests
+  cap('<b>Your own tests first.</b> The coach marks the one that matters most.');
+  const tests=await type(buildCode([[0,"c = LRUCache(2)"],[0,"c.put('a', 1); c.put('b', 2)"],[0,"c.get('a'); c.put('c', 3)"],['t_evict',"assert c.get('b') == -1"],['t_keep',"assert c.get('a') == 1"]],'tests · yours <span class="run" id="run1">Run ▸</span>'),26);
+  await think(800);await mark('t_evict','check');
+  await note(document.getElementById('t_evict'),'Good: this one checks the eviction itself, not just that it runs.',C.g);
+  // 3. memorized plan
+  setPhase('Plan');cap('<b>A memorized answer.</b> The coach notices how fast it came, circles the word that needs a reason, and asks.');
+  const b4=await type(build('','Plan: hashmap + [[doubly|w_doubly]] linked list.'),40);
+  await think(1100);await circle('w_doubly',C.a);await mark('w_doubly','q');
+  await note(document.getElementById('w_doubly'),'Why doubly, not singly? And why not a timestamp per key plus a heap?',C.a,{obs:'written 20 s after the problem · no reasoning yet'});
+  // 4. derivation with math, coach sketches it
+  const b5=await type(build('','A heap re-sorts on every get, so $O(\\log n)$. For $O(1)$: find a key → map. Move it to the front → [[unlink it from the middle|w_unlink]] → I need its prev pointer → doubly linked.'),28);
+  await think(900);await underline('w_unlink',C.g);await mark('w_unlink','check');
+  cap('<b>The coach draws.</b> Your reasoning, sketched right under your words.');
+  const sk=await sketchAfter(b5,'the coach, sketching what you just said',svg=>{
+    svg.setAttribute('viewBox','0 0 620 150');const g=G(svg);
+    const xs=[10,150,290,430],lab=['head','a','b','tail'];
+    xs.forEach((x,i)=>{P(g,box(x,78,84,40),i%3?C.ink:C.mut);T(g,x+42,104,lab[i],i%3?C.ink:C.mut,17);});
+    for(let i=0;i<3;i++){P(g,arr(xs[i]+90,90,xs[i+1]-6,90),C.mut,1.4);P(g,arr(xs[i+1]-6,106,xs[i]+90,106),C.mut,1.4);}
+    P(g,box(200,6,140,34),C.a);T(g,270,29,'map',C.a,17);
+    P(g,arr(240,44,192,74),C.a,1.4);P(g,arr(300,44,332,74),C.a,1.4);
+    T(g,530,98,'unlink b: a ↔ tail',C.g,15,'start',true);
+  });
+  await note(document.getElementById('w_unlink'),'That’s the real reason. Every arrow in the sketch comes from your sentence.',C.g);
+  // 5. code, with diagrams for each method as it appears
+  setPhase('Carry out');cap('<b>You write the code.</b> As each method lands, the coach sketches what it does to the pointers, beside the method.');
+  const code=buildCode(CODE.slice(0,11),'python');page.appendChild(code);await type(code,9);
+  await think(500);await note(document.getElementById('c_sent'),'Sentinels: head and tail are never removed, so no empty-list edge cases.',C.mut,{sketch:svg=>{svg.setAttribute('viewBox','0 0 300 60');const g=G(svg);P(g,box(6,10,70,32),C.mut);T(g,41,32,'head',C.mut,15);P(g,box(210,10,70,32),C.mut);T(g,245,32,'tail',C.mut,15);P(g,arr(82,20,204,20),C.mut,1.3);P(g,arr(204,34,82,34),C.mut,1.3);}});
+  CODE.slice(11,14).forEach(([id,t])=>{const l=document.createElement('span');l.className='l';if(id)l.id=id;for(const ch of t){const s=document.createElement('span');s.className='ch';s.textContent=ch;l.appendChild(s);}code.insertBefore(l,code.querySelector('.res'));});
+  await type(code,9);await think(500);await mark('c_unl2','check');
+  await note(document.getElementById('c_unl'),'_unlink: the neighbours skip over n.',C.g,{sketch:svg=>{svg.setAttribute('viewBox','0 0 300 80');const g=G(svg);[[6,'p'],[115,'n'],[224,'q']].forEach(([x,l])=>{P(g,box(x,34,64,30),l==='n'?C.p:C.ink);T(g,x+32,55,l,l==='n'?C.p:C.ink,16);});
+    P(g,`M38 30 Q150 -6 256 30`+hd(212,8,256,30),C.g,1.5);T(g,150,12,'p.next = q',C.g,13,'middle',true);}});
+  const addLines=arr=>arr.forEach(([id,t])=>{const l=document.createElement('span');l.className='l';if(id)l.id=id;for(const ch of t){const s=document.createElement('span');s.className='ch';s.textContent=ch;l.appendChild(s);}code.insertBefore(l,code.querySelector('.res'));});
+  addLines(CODE.slice(14,24));await type(code,8);await think(400);await mark('c_push','check');
+  addLines(CODE.slice(24));await type(code,9);
+  cap('<b>The coach stays quiet.</b> It has a suspicion about put, but you haven’t run anything yet. A good teacher lets you find it.');
+  await think(1600);
+  // 6. run, then the coach's hidden edge case
+  cap('<b>You run your tests.</b> Both pass. Then the coach adds the edge case it had been holding back.');
+  document.getElementById('run1').classList.add('press');await sleep(500);document.getElementById('run1').classList.remove('press');
+  tests.querySelector('.res').innerHTML='<span class="p">✓ assert c.get(\'b\') == -1   ✓ assert c.get(\'a\') == 1</span>';await sleep(900);
+  const hid=buildCode([[0,"c = LRUCache(2)"],[0,"c.put('a', 1); c.put('b', 2)"],['h_again',"c.put('a', 10)          # a is already there"],['h_fail',"assert c.get('b') == 2"]],'the coach’s edge case · held back until now','hidden-test');
+  for(const s of hid.querySelectorAll('.ch'))s.classList.add('on');page.appendChild(hid);follow(hid);sizeOv();await sleep(700);
+  hid.querySelector('.res').innerHTML='<span class="f">✗ assert c.get(\'b\') == 2   → got -1</span>';await mark('h_fail','x');
+  await codeArrow('h_fail','c_put','breaks put');
+  await note(document.getElementById('h_again'),'Yours passed; mine didn’t. Trace mine through put, line by line, before you change anything.',C.p);
+  // 7. you find it
+  const b8=await type(build('','put(a, 10): the cache is full, so it evicts b before it ever checks that a is already there. [[Wrong order.|w_order]]'),30);
+  await think(700);await mark('w_order','check');
+  cap('<b>You fix it.</b> The coach checks the change the moment you make it.');
+  ['c_p1','c_p2','c_p3','c_p4','c_p5'].forEach(id=>document.getElementById(id).classList.add('swap-out'));await sleep(900);
+  const fixed=[['c_f1','        if k in self.map:'],['c_f2','            self._unlink(self.map.pop(k))'],['c_f3','        elif len(self.map) == self.cap:'],['c_f4','            lru = self.tail.prev'],['c_f5','            self._unlink(lru); del self.map[lru.k]']];
+  const anchorLine=document.getElementById('c_p5');fixed.reverse().forEach(([id,t])=>{const l=document.createElement('span');l.className='l swap-in';l.id=id;l.textContent=t;anchorLine.after(l);});
+  ['c_p1','c_p2','c_p3','c_p4','c_p5'].forEach(id=>document.getElementById(id).remove());sizeOv();
+  marks.forEach(m=>{if(m.tag==='breaks'){m.dim=true;m.g.style.opacity=.25;}});relayout();
+  await sleep(600);await mark('c_f1','check');
+  tests.querySelector('.res').innerHTML='<span class="p">✓ ✓</span>';hid.querySelector('.res').innerHTML='<span class="p">✓ assert c.get(\'b\') == 2</span>';
+  await note(document.getElementById('c_f1'),'All three pass. Checking existence first is the whole fix.',C.g);
+  // 8. look back, and the coach links it to your earlier reasoning
+  setPhase('Look back');cap('<b>Look back.</b> You name the idea; the coach links it to the reasoning you wrote three screens up.');
+  const b9=await type(build('','Look back: [[pair a lookup with an ordering, and point them at each other|w_idea]]. Same trick would give LFU, or insert / delete / getRandom in $O(1)$.'),28);
+  await think(900);await link('w_idea','w_unlink','same idea as your reason, above',C.g);
+  await note(document.getElementById('w_idea'),'That sentence is the keeper. Saved to your moves; it will come back in disguise.',C.b);
+  cap('<b>End of the session.</b> Nothing was sent to a chat. Everything the coach said, it said on your page, at the moment it mattered.');
+  $('#play').textContent='▶';
+}
+
+async function start(){run++;myRun=run;
+  page.innerHTML='<div class="blank" id="blank">A blank page. Start with the problem you want to work on.</div>';
+  $$('.mnote').forEach(n=>n.remove());ov.innerHTML='';lastNoteBottom=0;marks.length=0;notes.length=0;seed=5;window.scrollTo({top:0});paused=false;$('#play').textContent='❚❚';sizeOv();
+  try{await session();}catch(e){if(e!=='x')console.error(e);}}
+$('#play').onclick=()=>{if($('#play').textContent==='▶'&&!paused){start();return;}paused=!paused;$('#play').textContent=paused?'▶':'❚❚';};
+$('#sp1').onclick=()=>{speed=1;$('#sp1').classList.add('on');$('#sp2').classList.remove('on');};
+$('#sp2').onclick=()=>{speed=2;$('#sp2').classList.add('on');$('#sp1').classList.remove('on');};
+$('#restart').onclick=()=>start();
+addEventListener('resize',sizeOv);
+document.fonts.ready.then(start);
+</script>
+</body>
+</html>

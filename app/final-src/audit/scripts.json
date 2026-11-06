@@ -1,0 +1,148 @@
+{
+ "S1": {
+  "who": "intermediate, probability",
+  "events": [
+   {
+    "type": "line",
+    "text": "Roll a fair die until you get two 6s in a row. How many rolls, on average?"
+   },
+   {
+    "type": "line",
+    "text": "Guess: 36, maybe 70% sure. Two 6s in a row has probability 1/36."
+   },
+   {
+    "type": "line",
+    "text": "So about 36 tries... but a try isn't two rolls, the pairs overlap. Not sure how to count that."
+   },
+   {
+    "type": "quiet",
+    "secs": 30
+   },
+   {
+    "type": "line",
+    "text": "? can you draw what's going on"
+   },
+   {
+    "type": "line",
+    "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+   },
+   {
+    "type": "line",
+    "text": "$E_0 = 1 + \\tfrac16 E_1 + \\tfrac56 E_0$ and $E_1 = 1 + \\tfrac16 \\cdot 0 + \\tfrac56 E_0$"
+   },
+   {
+    "type": "line",
+    "text": "So $E_0 = 6 + E_1$ and $E_1 = 1 + \\tfrac56 E_0$, which gives $E_0/6 = 7$, so $E_0 = 42$."
+   },
+   {
+    "type": "code",
+    "text": "import random\ndef trial():\n    n, prev = 0, 0\n    while True:\n        n += 1\n        r = random.randint(1, 6)\n        if r == 6 and prev == 6:\n            return n\n        prev = r\nprint(sum(trial() for _ in range(20000)) / 20000)"
+   },
+   {
+    "type": "run"
+   },
+   {
+    "type": "line",
+    "text": "42. My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+   }
+  ]
+ },
+ "S2": {
+  "who": "beginner coder",
+  "events": [
+   {
+    "type": "line",
+    "text": "Given a string, find the length of the longest substring without repeating characters."
+   },
+   {
+    "type": "line",
+    "text": "I'll check every substring and keep the longest one with no repeats."
+   },
+   {
+    "type": "code",
+    "text": "def longest(s):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if len(set(s[i:j+1])) == j - i + 1:\n                best = max(best, j - i + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"bbbbb\") == 1\nassert longest(\"pwwkew\") == 3"
+   },
+   {
+    "type": "run"
+   },
+   {
+    "type": "line",
+    "text": "? is this fast enough if the string has 50,000 characters"
+   },
+   {
+    "type": "line",
+    "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+   },
+   {
+    "type": "code",
+    "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = seen[c] + 1\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2"
+   },
+   {
+    "type": "run"
+   },
+   {
+    "type": "line",
+    "text": "why does abba fail?? i don't get it"
+   },
+   {
+    "type": "quiet",
+    "secs": 40
+   },
+   {
+    "type": "line",
+    "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+   },
+   {
+    "type": "code",
+    "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = max(left, seen[c] + 1)\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2"
+   },
+   {
+    "type": "run"
+   },
+   {
+    "type": "line",
+    "text": "? can you explain why the max is needed in general, like as a concept"
+   }
+  ]
+ },
+ "S3": {
+  "who": "expert, fast",
+  "events": [
+   {
+    "type": "line",
+    "text": "How many ways can you climb n stairs taking 1 or 2 steps at a time?"
+   },
+   {
+    "type": "line",
+    "text": "f(n) = f(n-1) + f(n-2), f(1)=1, f(2)=2. Fibonacci, shifted by one."
+   },
+   {
+    "type": "code",
+    "text": "def ways(n):\n    a, b = 1, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\nassert ways(1) == 1\nassert ways(2) == 2\nassert ways(5) == 8\nprint(ways(50))"
+   },
+   {
+    "type": "run"
+   },
+   {
+    "type": "line",
+    "text": "? make me a table of n vs ways for n = 1..8"
+   },
+   {
+    "type": "line",
+    "text": "With steps of 1, 2 or 3 it's tribonacci: f(n) = f(n-1) + f(n-2) + f(n-3)."
+   },
+   {
+    "type": "line",
+    "text": "Closed form for the 1-or-2 case: $f(n) = F_{n+1} = \\frac{\\varphi^{n+1} - \\psi^{n+1}}{\\sqrt5}$"
+   },
+   {
+    "type": "line",
+    "text": "? put my recurrence and the closed form side by side"
+   },
+   {
+    "type": "line",
+    "text": "Done. The same trick works for any linear recurrence: the characteristic polynomial."
+   }
+  ]
+ }
+}

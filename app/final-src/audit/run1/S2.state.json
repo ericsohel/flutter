@@ -1,0 +1,597 @@
+{
+ "script": "S2",
+ "ev": 14,
+ "clock": 560,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "Given a string, find the length of the longest substring without repeating characters."
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "I'll check every substring and keep the longest one with no repeats."
+  },
+  {
+   "id": "b3",
+   "owner": "coach",
+   "kind": "text",
+   "text": "Every substring is covered, so this is certainly correct. Before you build it: for a string of length $n$, how many substrings are there?"
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if len(set(s[i:j+1])) == j - i + 1:\n                best = max(best, j - i + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"bbbbb\") == 1\nassert longest(\"pwwkew\") == 3",
+   "output": "",
+   "checks": [
+    {
+     "line": 9,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 10,
+     "ok": true,
+     "got": "1",
+     "want": "1"
+    },
+    {
+     "line": 11,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    }
+   ]
+  },
+  {
+   "id": "b5",
+   "owner": "coach",
+   "kind": "text",
+   "text": "All three asserts pass, so the brute force is a correct reference. Keep it as an oracle. For a string of length $n$, roughly how many times does the $\\texttt{set}$ line run, and how long is each call?"
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? is this fast enough if the string has 50,000 characters"
+  },
+  {
+   "id": "b7",
+   "owner": "coach",
+   "kind": "text",
+   "text": "No. There are about $n^2/2$ substrings, and each one builds a set of up to $n$ characters, so the work is about $n^3/6$. For $n = 50{,}000$ that is roughly $2\\times10^{13}$ steps. What does the set line really need to know about the window that it can't carry forward from the last step?"
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "text",
+   "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+  },
+  {
+   "id": "b9",
+   "owner": "coach",
+   "kind": "text",
+   "text": "That's the move, and you got it from the repeat itself, not from me. Test it where it can break: run your rule on $abba$. What happens at the second $a$, and where is the old copy?"
+  },
+  {
+   "id": "b10",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = seen[c] + 1\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2",
+   "output": "",
+   "checks": [
+    {
+     "line": 12,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 13,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 14,
+     "ok": false,
+     "got": "3",
+     "want": "2"
+    }
+   ]
+  },
+  {
+   "id": "b11",
+   "owner": "coach",
+   "kind": "text",
+   "text": "Only the $abba$ case failed, and it's the case I'd have picked to break it. At the second $a$ the old copy is at index $0$, but the window already starts at $2$. Your rule is right when the old copy is inside the window. What should $left$ do when it isn't?"
+  },
+  {
+   "id": "b12",
+   "owner": "person",
+   "kind": "text",
+   "text": "why does abba fail?? i don't get it"
+  },
+  {
+   "id": "b13",
+   "owner": "coach",
+   "kind": "figure",
+   "alt": "Table tracing left and the window for each index of abba, showing left jumping back to 1 at index 3.",
+   "text": ""
+  },
+  {
+   "id": "b14",
+   "owner": "coach",
+   "kind": "text",
+   "text": "Walk the last row by hand. At $i=3$ the window should be $[2,3]$, but the code sets $left = 1$. Which copies of $b$ are inside $s[1..3]$ now?"
+  },
+  {
+   "id": "b15",
+   "owner": "person",
+   "kind": "text",
+   "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+  },
+  {
+   "id": "b16",
+   "owner": "coach",
+   "kind": "text",
+   "text": "That's exactly it, and you got there from the table row, not from me. A window that can move backwards has no invariant left to rely on. What's the smallest change to the $left$ line that stops it going back?"
+  },
+  {
+   "id": "b17",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = max(left, seen[c] + 1)\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2",
+   "output": "",
+   "checks": [
+    {
+     "line": 12,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 13,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 14,
+     "ok": true,
+     "got": "2",
+     "want": "2"
+    }
+   ]
+  },
+  {
+   "id": "b18",
+   "owner": "coach",
+   "kind": "text",
+   "text": "All three green. The $max$ is what makes $left$ only move forward, which is the whole idea. Looking back over the board, which of your own lines did the real work, and where else would that move apply?"
+  },
+  {
+   "id": "b19",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? can you explain why the max is needed in general, like as a concept"
+  },
+  {
+   "id": "b20",
+   "owner": "coach",
+   "kind": "text",
+   "text": "At each step, $left$ is the earliest index the window is allowed to start at. A repeat of $c$ gives one more constraint: the window must start after the old $c$. Every constraint says \"start no earlier than here\", so the honest starting point is the latest of them: $left = \\max(\\text{all constraints so far})$.\n\nThat is why the max matters. An old copy of $c$ can sit before $left$, which means its constraint is already satisfied, and $seen[c]+1$ would drag $left$ backwards and bring back characters the window had already dropped. Since every constraint only pushes the start forward, $left$ never needs to go back, and the max keeps it that way."
+  },
+  {
+   "id": "b21",
+   "owner": "coach",
+   "kind": "text",
+   "text": "Try it on $abba$ at the second $a$: the constraint from the first $a$ is $start \\ge 1$, but $start \\ge 2$ already holds from the $b$. The max keeps the $2$."
+  }
+ ],
+ "notes": [],
+ "holds": [],
+ "weighs": [],
+ "pin": "the length of the longest substring without repeating characters",
+ "card": {
+  "unknown": "the length of the longest contiguous substring with all characters distinct",
+  "kind": "sliding window over a string; contiguous substring, not subsequence",
+  "smallCases": [
+   "\"abcabcbb\" -> 3 (\"abc\")",
+   "\"bbbbb\" -> 1 (\"b\")",
+   "\"pwwkew\" -> 3 (\"wke\", not \"pwke\" which is a subsequence)"
+  ],
+  "answer": "Two pointers: left index l and right index r. Keep a map of each character's last index. For each r, if s[r] was seen at index j with j >= l, move l to j+1. Update best with r-l+1. O(n) time, O(alphabet) space.",
+  "why": "Each index is entered and left at most once, so the window only ever slides forward and the work is linear.",
+  "traps": [
+   "Moving l backwards when a repeat is seen before the window start: \"abba\" at the second 'a' (index 3) has last index 0, which is before l=2, so l must stay at 2 (answer 2, not 3).",
+   "Counting distinct characters in the whole string: \"aabbcc\" has 3 distinct but the answer is 2.",
+   "Confusing substring with subsequence: \"pwwkew\" gives 4 for the subsequence \"pwke\" but the answer is 3."
+  ],
+  "moves": [
+   "Try the smallest case by hand first (\"abcabcbb\", then \"bbbbb\") and watch the window",
+   "Track the invariant: the window always has all distinct characters, and l only moves forward",
+   "Find the representation where the repeat check is one lookup, a last-seen map, so a duplicate cannot be missed"
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "when I see a repeat I move the start to just after the old copy"
+   }
+  ],
+  "habits": [
+   {
+    "text": "traces the failing case row by row in a table before changing the code"
+   }
+  ],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 560,
+ "seq": 21,
+ "nseq": 0,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "Given a string, find the length of the longest substring without repeating characters."
+   },
+   "acts": [
+    {
+     "do": "pin",
+     "text": "the length of the longest substring without repeating characters"
+    }
+   ],
+   "effects": [
+    "pinned"
+   ],
+   "raw": "{\"do\":\"pin\",\"text\":\"the length of the longest substring without repeating characters\"}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"the length of the longest contiguous substring with all characters distinct\",\"kind\":\"sliding window over a string; contiguous substring, not subsequence\",\"smallCases\":[\"\\\"abcabcbb\\\" -> 3 (\\\"abc\\\")\",\"\\\"bbbbb\\\" -> 1 (\\\"b\\\")\",\"\\\"pwwkew\\\" -> 3 (\\\"wke\\\", not \\\"pwke\\\" which is a subsequence)\"],\"answer\":\"Two pointers: left index l and right index r. Keep a map of each character's last index. For each r, if s[r] was seen at index j with j >= l, move l to j+1. Update best with r-l+1. O(n) time, O(alphabet) space.\",\"why\":\"Each index is entered and left at most once, so the window only ever slides forward and the work is linear.\",\"traps\":[\"Moving l backwards when a repeat is seen before the window start: \\\"abba\\\" at the second 'a' (index 3) has last index 0, which is before l=2, so l must stay at 2 (answer 2, not 3).\",\"Counting distinct characters in the whole string: \\\"aabbcc\\\" has 3 distinct but the answer is 2.\",\"Confusing substring with subsequence: \\\"pwwkew\\\" gives 4 for the subsequence \\\"pwke\\\" but the answer is 3.\"],\"moves\":[\"Try the smallest case by hand first (\\\"abcabcbb\\\", then \\\"bbbbb\\\") and watch the window\",\"Track the invariant: the window always has all distinct characters, and l only moves forward\",\"Find the representation where the repeat check is one lookup, a last-seen map, so a duplicate cannot be missed\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "I'll check every substring and keep the longest one with no repeats."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b2",
+     "quote": "I'll check every substring"
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b2",
+     "text": "Every substring is covered, so this is certainly correct. Before you build it: for a string of length $n$, how many substrings are there?",
+     "aside": "how many?"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b3"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b2\",\"quote\":\"I'll check every substring\"}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b2\",\"text\":\"Every substring is covered, so this is certainly correct. Before you build it: for a string of length $n$, how many substrings are there?\",\"aside\":\"how many?\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b4",
+     "quote": "def longest(s):"
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b4",
+     "text": "All three asserts pass, so the brute force is a correct reference. Keep it as an oracle. For a string of length $n$, roughly how many times does the $\\texttt{set}$ line run, and how long is each call?",
+     "aside": "keep as oracle"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b5"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b4\",\"quote\":\"def longest(s):\"}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b4\",\"text\":\"All three asserts pass, so the brute force is a correct reference. Keep it as an oracle. For a string of length $n$, roughly how many times does the $\\\\texttt{set}$ line run, and how long is each call?\",\"aside\":\"keep as oracle\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "line",
+    "text": "? is this fast enough if the string has 50,000 characters"
+   },
+   "acts": [
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b6",
+     "text": "No. There are about $n^2/2$ substrings, and each one builds a set of up to $n$ characters, so the work is about $n^3/6$. For $n = 50{,}000$ that is roughly $2\\times10^{13}$ steps. What does the set line really need to know about the window that it can't carry forward from the last step?",
+     "aside": "no, too slow"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b7"
+   ],
+   "raw": "{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b6\",\"text\":\"No. There are about $n^2/2$ substrings, and each one builds a set of up to $n$ characters, so the work is about $n^3/6$. For $n = 50{,}000$ that is roughly $2\\\\times10^{13}$ steps. What does the set line really need to know about the window that it can't carry forward from the last step?\",\"aside\":\"no, too slow\"}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b8",
+     "quote": "move the start to just after the old copy"
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b8",
+     "text": "That's the move, and you got it from the repeat itself, not from me. Test it where it can break: run your rule on $abba$. What happens at the second $a$, and where is the old copy?",
+     "aside": "your move, test it"
+    },
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "when I see a repeat I move the start to just after the old copy"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b9"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b8\",\"quote\":\"move the start to just after the old copy\"}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b8\",\"text\":\"That's the move, and you got it from the repeat itself, not from me. Test it where it can break: run your rule on $abba$. What happens at the second $a$, and where is the old copy?\",\"aside\":\"your move, test it\"}\n{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"when I see a repeat I move the start to just after the old copy\"}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "run_failed",
+   "tier": "quick",
+   "block": "b10",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "mark",
+     "block": "b10",
+     "quote": "left = seen[c] + 1",
+     "kind": "circle"
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b10",
+     "text": "Only the $abba$ case failed, and it's the case I'd have picked to break it. At the second $a$ the old copy is at index $0$, but the window already starts at $2$. Your rule is right when the old copy is inside the window. What should $left$ do when it isn't?",
+     "aside": "abba, one line"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b11"
+   ],
+   "raw": "{\"do\":\"mark\",\"block\":\"b10\",\"quote\":\"left = seen[c] + 1\",\"kind\":\"circle\"}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b10\",\"text\":\"Only the $abba$ case failed, and it's the case I'd have picked to break it. At the second $a$ the old copy is at index $0$, but the window already starts at $2$. Your rule is right when the old copy is inside the window. What should $left$ do when it isn't?\",\"aside\":\"abba, one line\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b12",
+   "event": {
+    "type": "line",
+    "text": "why does abba fail?? i don't get it"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "figure",
+     "after": "b12",
+     "content": "abba, step by step",
+     "figure": {
+      "kind": "table",
+      "alt": "Table tracing left and the window for each index of abba, showing left jumping back to 1 at index 3.",
+      "caption": "abba, step by step",
+      "cols": [
+       "i",
+       "char",
+       "left after",
+       "window"
+      ],
+      "rows": [
+       [
+        "0",
+        "a",
+        "0",
+        "a"
+       ],
+       [
+        "1",
+        "b",
+        "0",
+        "ab"
+       ],
+       [
+        "2",
+        "b",
+        "2",
+        "b"
+       ],
+       [
+        "3",
+        "a",
+        "1",
+        "bba"
+       ]
+      ],
+      "lit": [
+       [
+        3,
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b12",
+     "text": "Walk the last row by hand. At $i=3$ the window should be $[2,3]$, but the code sets $left = 1$. Which copies of $b$ are inside $s[1..3]$ now?",
+     "aside": "look at row 3"
+    }
+   ],
+   "effects": [
+    "made figure b13",
+    "wrote in the centre b14"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"figure\",\"after\":\"b12\",\"content\":\"abba, step by step\",\"figure\":{\"kind\":\"table\",\"alt\":\"Table tracing left and the window for each index of abba, showing left jumping back to 1 at index 3.\",\"caption\":\"abba, step by step\",\"cols\":[\"i\",\"char\",\"left after\",\"window\"],\"rows\":[[\"0\",\"a\",\"0\",\"a\"],[\"1\",\"b\",\"0\",\"ab\"],[\"2\",\"b\",\"2\",\"b\"],[\"3\",\"a\",\"1\",\"bba\"]],\"lit\":[[3,2]]}}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b12\",\"text\":\"Walk the last row by hand. At $i=3$ the window should be $[2,3]$, but the code sets $left = 1$. Which copies of $b$ are inside $s[1..3]$ now?\",\"aside\":\"look at row 3\"}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "quiet",
+   "tier": "quick",
+   "block": "b14",
+   "event": {
+    "type": "quiet",
+    "secs": 40
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "they just got a question and are working through the table; forty seconds of quiet is them thinking"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"they just got a question and are working through the table; forty seconds of quiet is them thinking\"}\n"
+  },
+  {
+   "moment": 10,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b15",
+   "event": {
+    "type": "line",
+    "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b15",
+     "quote": "the window moved backwards"
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b15",
+     "text": "That's exactly it, and you got there from the table row, not from me. A window that can move backwards has no invariant left to rely on. What's the smallest change to the $left$ line that stops it going back?",
+     "aside": "yes, that's it"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b16"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b15\",\"quote\":\"the window moved backwards\"}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b15\",\"text\":\"That's exactly it, and you got there from the table row, not from me. A window that can move backwards has no invariant left to rely on. What's the smallest change to the $left$ line that stops it going back?\",\"aside\":\"yes, that's it\"}\n"
+  },
+  {
+   "moment": 11,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b17",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "look_back",
+     "blocks": [
+      "b8",
+      "b15",
+      "b17"
+     ]
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b17",
+     "text": "All three green. The $max$ is what makes $left$ only move forward, which is the whole idea. Looking back over the board, which of your own lines did the real work, and where else would that move apply?",
+     "aside": "all green"
+    },
+    {
+     "do": "remember",
+     "kind": "habit",
+     "text": "traces the failing case row by row in a table before changing the code"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b18"
+   ],
+   "raw": "{\"do\":\"look_back\",\"blocks\":[\"b8\",\"b15\",\"b17\"]}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b17\",\"text\":\"All three green. The $max$ is what makes $left$ only move forward, which is the whole idea. Looking back over the board, which of your own lines did the real work, and where else would that move apply?\",\"aside\":\"all green\"}\n{\"do\":\"remember\",\"kind\":\"habit\",\"text\":\"traces the failing case row by row in a table before changing the code\"}\n"
+  },
+  {
+   "moment": 12,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b19",
+   "event": {
+    "type": "line",
+    "text": "? can you explain why the max is needed in general, like as a concept"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "text",
+     "after": "b19",
+     "content": "At each step, $left$ is the earliest index the window is allowed to start at. A repeat of $c$ gives one more constraint: the window must start after the old $c$. Every constraint says \"start no earlier than here\", so the honest starting point is the latest of them: $left = \\max(\\text{all constraints so far})$.\n\nThat is why the max matters. An old copy of $c$ can sit before $left$, which means its constraint is already satisfied, and $seen[c]+1$ would drag $left$ backwards and bring back characters the window had already dropped. Since every constraint only pushes the start forward, $left$ never needs to go back, and the max keeps it that way."
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b19",
+     "text": "Try it on $abba$ at the second $a$: the constraint from the first $a$ is $start \\ge 1$, but $start \\ge 2$ already holds from the $b$. The max keeps the $2$.",
+     "aside": "abba, again"
+    }
+   ],
+   "effects": [
+    "made text b20",
+    "wrote in the centre b21"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"text\",\"after\":\"b19\",\"content\":\"At each step, $left$ is the earliest index the window is allowed to start at. A repeat of $c$ gives one more constraint: the window must start after the old $c$. Every constraint says \\\"start no earlier than here\\\", so the honest starting point is the latest of them: $left = \\\\max(\\\\text{all constraints so far})$.\\n\\nThat is why the max matters. An old copy of $c$ can sit before $left$, which means its constraint is already satisfied, and $seen[c]+1$ would drag $left$ backwards and bring back characters the window had already dropped. Since every constraint only pushes the start forward, $left$ never needs to go back, and the max keeps it that way.\"}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b19\",\"text\":\"Try it on $abba$ at the second $a$: the constraint from the first $a$ is $start \\\\ge 1$, but $start \\\\ge 2$ already holds from the $b$. The max keeps the $2$.\",\"aside\":\"abba, again\"}\n"
+  }
+ ],
+ "moment": 12,
+ "recent": "",
+ "current": null
+}

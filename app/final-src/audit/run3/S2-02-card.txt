@@ -1,0 +1,6 @@
+You are preparing private notes for a coach before a session. The person has just posed the problem below. Write a compact JSON object (one line, no prose) with:
+{"unknown":"what is asked, in one line","kind":"what kind of problem this is","smallCases":["2-3 tiny cases worth trying by hand"],"answer":"the correct answer or approach, briefly","why":"one-line reason","traps":["2-4 likely wrong turns, each with the smallest case that exposes it"],"moves":["2-3 Pólya/Jane Street moves that fit"]}
+These notes are never shown to the person. Be correct; check your answer.
+
+PROBLEM:
+Given a string, find the length of the longest substring without repeating characters.

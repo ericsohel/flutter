@@ -1,0 +1,480 @@
+{
+ "script": "S1",
+ "ev": 11,
+ "clock": 430,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "Roll a fair die until you get two 6s in a row. How many rolls, on average?"
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "Guess: 36, maybe 70% sure. Two 6s in a row has probability 1/36."
+  },
+  {
+   "id": "b3",
+   "owner": "person",
+   "kind": "text",
+   "text": "So about 36 tries... but a try isn't two rolls, the pairs overlap. Not sure how to count that."
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? can you draw what's going on"
+  },
+  {
+   "id": "b5",
+   "owner": "coach",
+   "kind": "figure",
+   "alt": "Three states: no 6 yet, one 6 in a row, and two 6s done, with arrows for rolling a 6 or not.",
+   "text": ""
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "text",
+   "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+  },
+  {
+   "id": "b7",
+   "owner": "person",
+   "kind": "text",
+   "text": "$E_0 = 1 + \\tfrac16 E_1 + \\tfrac56 E_0$ and $E_1 = 1 + \\tfrac16 \\cdot 0 + \\tfrac56 E_0$"
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "text",
+   "text": "So $E_0 = 6 + E_1$ and $E_1 = 1 + \\tfrac56 E_0$, which gives $E_0/6 = 7$, so $E_0 = 42$."
+  },
+  {
+   "id": "b9",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "import random\ndef trial():\n    n, prev = 0, 0\n    while True:\n        n += 1\n        r = random.randint(1, 6)\n        if r == 6 and prev == 6:\n            return n\n        prev = r\nprint(sum(trial() for _ in range(20000)) / 20000)",
+   "output": "41.84095\n",
+   "checks": []
+  },
+  {
+   "id": "b10",
+   "owner": "person",
+   "kind": "text",
+   "text": "42. My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "side": "right",
+   "about": "b2",
+   "text": "$1/36$ is right for one fixed pair of rolls. Your 36 is the wait for that pair. Take the case $1,6,6$: where does the count start again after the $1$?"
+  },
+  {
+   "id": "n2",
+   "side": "right",
+   "about": "b3",
+   "text": "That's the catch in the 36, and you found it yourself. Each pair of rolls is a try, but the tries share rolls. Try the rolls $1,6,6,6$ and count which pairs were tried before the game stopped."
+  },
+  {
+   "id": "n3",
+   "side": "right",
+   "about": "b6",
+   "text": "That's the move the 36 was missing: the state remembers the last roll, so the overlap is counted. You've built the whole chain. What is the expected number of rolls from $E_0$ (no 6 yet), in terms of $E_1$?"
+  },
+  {
+   "id": "n4",
+   "side": "right",
+   "about": "b7",
+   "text": "Both equations are right, and the $E_1$ one has no $E_1$ term because a non-6 sends you back. Solve them. Then check the answer a second way: the 36 counted pairs as if they never overlapped, so should your number be above or below 36?"
+  },
+  {
+   "id": "n5",
+   "side": "right",
+   "about": "b8",
+   "text": "The unexpected part is $E_0 = 6 + E_1$: you took the 6 from $1/p$ as the wait for the first 6 and kept the restart inside $E_1$. Now check it a second way before you trust it. Does 42 agree with the 36 once you add back the cost of a miss?"
+  },
+  {
+   "id": "n6",
+   "side": "right",
+   "about": "b9",
+   "text": "Your simulation gives $41.84$ over 20000 trials, which is $42$ to within sampling noise. The check agrees with the algebra, and you wrote it without being asked. Where would this simulation break, if the restart rule were wrong?"
+  },
+  {
+   "id": "n7",
+   "side": "right",
+   "about": "b10",
+   "text": "$42$, and your reason for why $36$ was low is the whole solve in one line. Where else would the state trick work: say, two 6s in a row on a die that lands on 6 only one time in four?"
+  }
+ ],
+ "holds": [],
+ "weighs": [],
+ "pin": "How many rolls, on average?",
+ "card": {
+  "unknown": "expected number of rolls of a fair die until two 6s appear in a row",
+  "kind": "expected waiting time in a Markov chain on run-length states (0, one 6, two 6s)",
+  "smallCases": [
+   "If the first roll is 6 and the second is 6, the count is 2 (the minimum).",
+   "Sequence 6,1,6,6 takes 4 rolls: the first 6 is wasted once a non-6 appears.",
+   "Sequence 1,6,6 takes 3 rolls: after the 1 you restart from zero."
+  ],
+  "answer": "E = (1 - p^2)/((1 - p) p^2) with p = 1/6, which gives 42 rolls.",
+  "why": "Let E0 be the expected rolls from no 6 in a row, E1 from one 6 in a row. E0 = 1 + (5/6)E0 + (1/6)E1 and E1 = 1 + (5/6)E0 + (1/6)*0, so E0 = 42.",
+  "traps": [
+   "Answer 12 by adding two single-6 waiting times (6+6): the 6,1,6,6 case shows the first 6 is lost after a non-6.",
+   "Answer 36 from 1/p^2 alone with no restart term: the 1,6,6 case takes 3 rolls, not the 36 a pure product suggests.",
+   "Answer 6 from the first 6 alone: the 2-roll case 6,6 already breaks it, since a single 6 is not enough."
+  ],
+  "moves": [
+   "Estimate first: each roll has 1/6 chance, so two 6s in a row should take a few dozen rolls.",
+   "Set up states (no 6, one 6) and write a first-step equation for each.",
+   "Check the closed form against the small-case count by hand before trusting it."
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "a miss right after one 6 throws away the progress I'd made"
+   }
+  ],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 430,
+ "seq": 10,
+ "nseq": 7,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "Roll a fair die until you get two 6s in a row. How many rolls, on average?"
+   },
+   "acts": [
+    {
+     "do": "pin",
+     "text": "How many rolls, on average?"
+    },
+    {
+     "do": "bet",
+     "about": "b1",
+     "value": "42",
+     "p": 0.5
+    }
+   ],
+   "effects": [
+    "pinned"
+   ],
+   "raw": "{\"do\":\"pin\",\"text\":\"How many rolls, on average?\"}\n{\"do\":\"bet\",\"about\":\"b1\",\"value\":\"42\",\"p\":0.5}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"expected number of rolls of a fair die until two 6s appear in a row\",\"kind\":\"expected waiting time in a Markov chain on run-length states (0, one 6, two 6s)\",\"smallCases\":[\"If the first roll is 6 and the second is 6, the count is 2 (the minimum).\",\"Sequence 6,1,6,6 takes 4 rolls: the first 6 is wasted once a non-6 appears.\",\"Sequence 1,6,6 takes 3 rolls: after the 1 you restart from zero.\"],\"answer\":\"E = (1 - p^2)/((1 - p) p^2) with p = 1/6, which gives 42 rolls.\",\"why\":\"Let E0 be the expected rolls from no 6 in a row, E1 from one 6 in a row. E0 = 1 + (5/6)E0 + (1/6)E1 and E1 = 1 + (5/6)E0 + (1/6)*0, so E0 = 42.\",\"traps\":[\"Answer 12 by adding two single-6 waiting times (6+6): the 6,1,6,6 case shows the first 6 is lost after a non-6.\",\"Answer 36 from 1/p^2 alone with no restart term: the 1,6,6 case takes 3 rolls, not the 36 a pure product suggests.\",\"Answer 6 from the first 6 alone: the 2-roll case 6,6 already breaks it, since a single 6 is not enough.\"],\"moves\":[\"Estimate first: each roll has 1/6 chance, so two 6s in a row should take a few dozen rolls.\",\"Set up states (no 6, one 6) and write a first-step equation for each.\",\"Check the closed form against the small-case count by hand before trusting it.\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "Guess: 36, maybe 70% sure. Two 6s in a row has probability 1/36."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b2",
+     "quote": "Two 6s in a row has probability 1/36."
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b2",
+     "text": "$1/36$ is right for one fixed pair of rolls. Your 36 is the wait for that pair. Take the case $1,6,6$: where does the count start again after the $1$?",
+     "aside": "one fixed pair"
+    }
+   ],
+   "effects": [
+    "note n1"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b2\",\"quote\":\"Two 6s in a row has probability 1/36.\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b2\",\"text\":\"$1/36$ is right for one fixed pair of rolls. Your 36 is the wait for that pair. Take the case $1,6,6$: where does the count start again after the $1$?\",\"aside\":\"one fixed pair\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "line",
+    "text": "So about 36 tries... but a try isn't two rolls, the pairs overlap. Not sure how to count that."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b3",
+     "quote": "the pairs overlap"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b3",
+     "text": "That's the catch in the 36, and you found it yourself. Each pair of rolls is a try, but the tries share rolls. Try the rolls $1,6,6,6$ and count which pairs were tried before the game stopped.",
+     "aside": "the pairs overlap"
+    }
+   ],
+   "effects": [
+    "note n2"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b3\",\"quote\":\"the pairs overlap\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b3\",\"text\":\"That's the catch in the 36, and you found it yourself. Each pair of rolls is a try, but the tries share rolls. Try the rolls $1,6,6,6$ and count which pairs were tried before the game stopped.\",\"aside\":\"the pairs overlap\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "quiet",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "quiet",
+    "secs": 30
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "I just asked them a question and they are probably counting rolls; thirty seconds is too soon to add anything"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"I just asked them a question and they are probably counting rolls; thirty seconds is too soon to add anything\"}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "line",
+    "text": "? can you draw what's going on"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "figure",
+     "after": "b4",
+     "figure": {
+      "kind": "states",
+      "alt": "Three states: no 6 yet, one 6 in a row, and two 6s done, with arrows for rolling a 6 or not.",
+      "caption": "Where the rolls can go",
+      "nodes": [
+       {
+        "id": "S0",
+        "label": "no 6",
+        "start": true
+       },
+       {
+        "id": "S1",
+        "label": "one 6"
+       },
+       {
+        "id": "S2",
+        "label": "66 done",
+        "end": true
+       }
+      ],
+      "edges": [
+       {
+        "from": "S0",
+        "to": "S0",
+        "label": "not 6, 5/6"
+       },
+       {
+        "from": "S0",
+        "to": "S1",
+        "label": "6, 1/6"
+       },
+       {
+        "from": "S1",
+        "to": "S0",
+        "label": "not 6, 5/6"
+       },
+       {
+        "from": "S1",
+        "to": "S2",
+        "label": "6, 1/6"
+       }
+      ]
+     }
+    }
+   ],
+   "effects": [
+    "made figure b5"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"figure\",\"after\":\"b4\",\"figure\":{\"kind\":\"states\",\"alt\":\"Three states: no 6 yet, one 6 in a row, and two 6s done, with arrows for rolling a 6 or not.\",\"caption\":\"Where the rolls can go\",\"nodes\":[{\"id\":\"S0\",\"label\":\"no 6\",\"start\":true},{\"id\":\"S1\",\"label\":\"one 6\"},{\"id\":\"S2\",\"label\":\"66 done\",\"end\":true}],\"edges\":[{\"from\":\"S0\",\"to\":\"S0\",\"label\":\"not 6, 5/6\"},{\"from\":\"S0\",\"to\":\"S1\",\"label\":\"6, 1/6\"},{\"from\":\"S1\",\"to\":\"S0\",\"label\":\"not 6, 5/6\"},{\"from\":\"S1\",\"to\":\"S2\",\"label\":\"6, 1/6\"}]}}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "line",
+    "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b6",
+     "quote": "anything but a 6 sends me back to the start"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b6",
+     "text": "That's the move the 36 was missing: the state remembers the last roll, so the overlap is counted. You've built the whole chain. What is the expected number of rolls from $E_0$ (no 6 yet), in terms of $E_1$?",
+     "aside": "the state remembers"
+    }
+   ],
+   "effects": [
+    "note n3"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b6\",\"quote\":\"anything but a 6 sends me back to the start\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b6\",\"text\":\"That's the move the 36 was missing: the state remembers the last roll, so the overlap is counted. You've built the whole chain. What is the expected number of rolls from $E_0$ (no 6 yet), in terms of $E_1$?\",\"aside\":\"the state remembers\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "line",
+    "text": "$E_0 = 1 + \\tfrac16 E_1 + \\tfrac56 E_0$ and $E_1 = 1 + \\tfrac16 \\cdot 0 + \\tfrac56 E_0$"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b7",
+     "quote": "$E_0 = 1 + "
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b7",
+     "text": "Both equations are right, and the $E_1$ one has no $E_1$ term because a non-6 sends you back. Solve them. Then check the answer a second way: the 36 counted pairs as if they never overlapped, so should your number be above or below 36?",
+     "aside": "two equations, check"
+    }
+   ],
+   "effects": [
+    "note n4"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b7\",\"quote\":\"$E_0 = 1 + \"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b7\",\"text\":\"Both equations are right, and the $E_1$ one has no $E_1$ term because a non-6 sends you back. Solve them. Then check the answer a second way: the 36 counted pairs as if they never overlapped, so should your number be above or below 36?\",\"aside\":\"two equations, check\"}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "So $E_0 = 6 + E_1$ and $E_1 = 1 + \\tfrac56 E_0$, which gives $E_0/6 = 7$, so $E_0 = 42$."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b8",
+     "quote": "So $E_0 = 6 + E_1$"
+    },
+    {
+     "do": "mark",
+     "block": "b8",
+     "quote": "which gives $E_0/6 = 7$, so $E_0 = 42$",
+     "kind": "tick"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b8",
+     "text": "The unexpected part is $E_0 = 6 + E_1$: you took the 6 from $1/p$ as the wait for the first 6 and kept the restart inside $E_1$. Now check it a second way before you trust it. Does 42 agree with the 36 once you add back the cost of a miss?",
+     "aside": "42, now check"
+    }
+   ],
+   "effects": [
+    "note n5"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b8\",\"quote\":\"So $E_0 = 6 + E_1$\"}\n{\"do\":\"mark\",\"block\":\"b8\",\"quote\":\"which gives $E_0/6 = 7$, so $E_0 = 42$\",\"kind\":\"tick\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b8\",\"text\":\"The unexpected part is $E_0 = 6 + E_1$: you took the 6 from $1/p$ as the wait for the first 6 and kept the restart inside $E_1$. Now check it a second way before you trust it. Does 42 agree with the 36 once you add back the cost of a miss?\",\"aside\":\"42, now check\"}\n"
+  },
+  {
+   "moment": 10,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b9",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b9",
+     "quote": "def trial():"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b9",
+     "text": "Your simulation gives $41.84$ over 20000 trials, which is $42$ to within sampling noise. The check agrees with the algebra, and you wrote it without being asked. Where would this simulation break, if the restart rule were wrong?",
+     "aside": "simulation agrees"
+    }
+   ],
+   "effects": [
+    "note n6"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b9\",\"quote\":\"def trial():\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b9\",\"text\":\"Your simulation gives $41.84$ over 20000 trials, which is $42$ to within sampling noise. The check agrees with the algebra, and you wrote it without being asked. Where would this simulation break, if the restart rule were wrong?\",\"aside\":\"simulation agrees\"}\n"
+  },
+  {
+   "moment": 11,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b10",
+   "event": {
+    "type": "line",
+    "text": "42. My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+   },
+   "acts": [
+    {
+     "do": "look_back",
+     "blocks": [
+      "b3",
+      "b10"
+     ]
+    },
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "a miss right after one 6 throws away the progress I'd made"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b10",
+     "text": "$42$, and your reason for why $36$ was low is the whole solve in one line. Where else would the state trick work: say, two 6s in a row on a die that lands on 6 only one time in four?",
+     "aside": "the whole solve"
+    }
+   ],
+   "effects": [
+    "note n7"
+   ],
+   "raw": "{\"do\":\"look_back\",\"blocks\":[\"b3\",\"b10\"]}\n{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"a miss right after one 6 throws away the progress I'd made\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b10\",\"text\":\"$42$, and your reason for why $36$ was low is the whole solve in one line. Where else would the state trick work: say, two 6s in a row on a die that lands on 6 only one time in four?\",\"aside\":\"the whole solve\"}\n"
+  }
+ ],
+ "moment": 11,
+ "recent": "",
+ "current": null
+}

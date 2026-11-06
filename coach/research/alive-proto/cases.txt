@@ -1,0 +1,12 @@
+c01-sliding-window | Person wrote: "keep a window [l, r] over 'abcabcbb'; when s[r] is already inside, move l past the old copy". Draw their window at the moment r reaches the second 'a', and one step after.
+c02-dice-states | Person wrote: "expected rolls of a fair die until two 6s in a row. States: no 6 yet, just rolled a 6, done". Draw their states.
+c03-guess-line | Person guessed "expected rolls ~ 20, 60% sure". The true answer is not known yet. Put their guess on a number line from 0 to 60.
+c04-coin-tree | Person wrote: "flip a fair coin up to 3 times, stop at the first heads". Draw the probability tree they described.
+c05-lcs-table | Person is filling the LCS dp table for "ab" vs "acb" and wrote the first row. Draw the table with rows for "", a, b and columns "", a, c, b, filled only where they have filled it (first row and first column zeros, plus row a: 0 1 1 1), highlighting the cell they should consider next (row b, column a).
+c06-sum-hist | Person asks: what does the sum of two dice look like? Draw it so the board computes it (do not type the numbers yourself).
+c07-lru-links | Person wrote: "LRU: doubly linked list head <-> k1 <-> k2 <-> k3 <-> tail, dict maps key to node. get(k2) moves k2 to the front". Draw the list before the move, with a step after the move.
+c08-two-sum-cells | Person wrote: "sorted [1,3,4,6,8,11], target 10, i at the start, j at the end, move inward". Draw the first three pointer positions as steps.
+c09-quadratic | Person wrote: "f(x) = x^2 - 5x + 6, I think the roots are between 1 and 4". Draw f on a domain that shows that, marking x = 1 and x = 4.
+c10-fib-recursion | Person wrote: "fib(4) calls fib(3) and fib(2), and so on". Draw the call tree for fib(4).
+c11-geometric-hist | Person guessed "rolls until first 6: mostly 1 to 10". Show the distribution, computed by the board, with their guess range in mind (mark 10).
+c12-dont-draw | Person wrote: "maybe I can use a heap here?" and is thinking. Decide whether a figure helps; if not, reply exactly {"kind":"none","alt":"no figure"}.

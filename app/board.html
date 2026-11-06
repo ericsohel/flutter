@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chalkboard Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+:root{
+  --bg:#1a1a19; --ink:#e9e7e2; --muted:#a9a69e; --faint:#7a776f; --line:#33322f; --card:#1f1f1d;
+  --amber:#f6cf5a; --red:#f59aaa; --green:#93e2b0; --blue:#8ccaf5; --violet:#c9a9f4; --orange:#f7a76c;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased}
+
+.top{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;gap:16px;padding:14px 18px;pointer-events:none}
+.top > *{pointer-events:auto}
+.brand{font-weight:500;font-size:15px;color:var(--muted)}
+.phase{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.phase::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.clock{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+
+#vp{position:fixed;inset:0;cursor:default;
+  background-image:radial-gradient(rgba(233,231,226,.07) 1px, transparent 1.2px);background-size:28px 28px}
+#vp.pan{cursor:grabbing}
+#vp.tool-scribble{cursor:crosshair}
+#vp.tool-link .item{cursor:crosshair}
+#board{position:absolute;left:0;top:0;transform-origin:0 0}
+#links,#ink{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+
+.item{position:absolute;min-width:40px;width:max-content}
+.item .grip{position:absolute;left:-2px;top:-22px;height:20px;display:none;align-items:center;gap:6px;font-size:11px;color:var(--faint);cursor:grab;user-select:none;padding:0 4px}
+.item:hover .grip,.item.sel .grip{display:flex}
+.item .grip .x{cursor:pointer;color:var(--faint);padding:0 4px}
+.item .grip .x:hover{color:var(--red)}
+.item.dragging{opacity:.85}
+.item.flash{animation:flash 1.2s ease}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--amber)}100%{box-shadow:0 0 0 0 transparent}}
+
+.txt{max-width:340px;min-width:60px;outline:none;white-space:pre-wrap;word-wrap:break-word;padding:2px 4px;border-radius:4px;caret-color:var(--amber)}
+.txt:empty::before{content:"type… ( /draw  ```  /tests )";color:var(--faint)}
+.txt:focus{background:rgba(255,255,255,.025)}
+.katex{color:var(--green);font-size:1.04em}
+
+.codecard{width:470px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px}
+.codecard.tests{width:430px;border-color:#3a3a30}
+.cbar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint);margin-bottom:4px}
+.cbar .lbl{color:var(--muted)}
+.cbar .tests-lbl{color:var(--amber)}
+.cbar .coach-lbl{color:var(--red)}
+.cbar button{font:inherit;font-size:12px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;margin-left:auto}
+.cbar button.run{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+textarea{width:100%;resize:none;background:transparent;border:none;outline:none;color:var(--ink);font-family:"JetBrains Mono",monospace;font-size:13.5px;line-height:1.65;padding:0;overflow:hidden;caret-color:var(--amber);tab-size:4;white-space:pre}
+.out{font-family:"JetBrains Mono",monospace;font-size:12.5px;color:var(--muted);white-space:pre-wrap;margin-top:4px}
+.out .p{color:var(--green)} .out .f{color:var(--red)}
+
+.coach{max-width:290px;font-family:Caveat,cursive;font-weight:600;font-size:23px;line-height:1.2;color:var(--amber);filter:url(#chalkT)}
+.coach.ok{color:var(--green)} .coach.warn{color:var(--red)} .coach.info{color:var(--blue)}
+.coach .who{font-family:"Instrument Sans",sans-serif;font-weight:400;font-size:11px;color:var(--faint);filter:none;margin-bottom:1px}
+.drawing svg{display:block;overflow:visible}
+.drawing .cmd{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--faint);margin-bottom:2px}
+.drawing .cmd b{color:var(--amber);font-weight:400}
+
+.dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;display:flex;gap:4px;background:#232321;border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.dock button{font:inherit;font-size:13px;padding:6px 13px;border-radius:999px;border:none;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
+.dock button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.dock button.on{background:var(--ink);color:var(--bg)}
+.dock .sep{width:1px;background:var(--line);margin:4px 3px}
+.dock button.demo{color:var(--amber)}
+
+.log{position:fixed;right:16px;bottom:74px;z-index:20;width:290px;max-height:40vh;overflow:auto;background:rgba(26,26,25,.92);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.log h4{margin:0 0 4px;font-size:11px;font-weight:500;color:var(--faint);display:flex;justify-content:space-between}
+.log h4 span{cursor:pointer}
+.log.min #logbody{display:none}
+.obs{font-family:Caveat,cursive;font-weight:600;font-size:18px;line-height:1.2;color:var(--orange);filter:url(#chalkT);margin:2px 0}
+.obs .t{font-family:"Instrument Sans",sans-serif;font-weight:400;font-size:10.5px;color:var(--faint);margin-right:5px;filter:none}
+.help{position:fixed;left:16px;bottom:74px;z-index:20;font-size:12px;color:var(--faint);line-height:1.7;max-width:330px}
+.help kbd{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--muted);background:#232321;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.empty{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1}
+.empty div{font-family:Caveat,cursive;font-size:34px;color:rgba(233,231,226,.22);text-align:center;line-height:1.3}
+.ch{opacity:0}.ch.on{opacity:1;transition:opacity .1s}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="chalkL" filterUnits="userSpaceOnUse" x="-300" y="-300" width="2600" height="2400">
+    <feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="4" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.1 1.55" result="mask"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in"/>
+  </filter>
+  <filter id="chalk" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1400" height="900">
+    <feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="4" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.1 1.55" result="mask"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in" result="speckled"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="9" result="warp"/>
+    <feDisplacementMap in="speckled" in2="warp" scale="1.1" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="chalkT" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1400" height="900">
+    <feTurbulence type="fractalNoise" baseFrequency="2.6" numOctaves="1" seed="2" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -.7 1.45" result="mask"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in"/>
+  </filter>
+</defs></svg>
+
+<div class="top">
+  <div class="brand">phronesis</div>
+  <div class="phase" id="phase">Understand</div>
+  <div class="clock" id="clock">0:00</div>
+</div>
+
+<div id="vp"><div id="board"><svg id="links"></svg><svg id="ink"></svg></div></div>
+<div class="empty" id="empty"><div>a blank board.<br>click anywhere and write the problem you want to work on.</div></div>
+
+<div class="help" id="help">
+  <b style="color:var(--muted);font-weight:500">Click</b> empty board to write · <b style="color:var(--muted);font-weight:500">drag</b> empty board to pan · <kbd>⌘</kbd>+scroll to zoom<br>
+  In a card: <kbd>```</kbd> Enter → code · <kbd>/tests</kbd> Enter → tests · <kbd>/draw a &lt;-&gt; b</kbd> Enter → diagram · <kbd>$x^2$</kbd> → math<br>
+  Hover a card to move it by its top edge. <kbd>L</kbd> link · <kbd>S</kbd> scribble · <kbd>Esc</kbd> back to write
+</div>
+
+<div class="log" id="log"><h4>What the board noticed <span id="logmin">–</span></h4><div id="logbody"></div></div>
+
+<div class="dock">
+  <button data-tool="write" class="on">✎ Write</button>
+  <button data-tool="link">↗ Link</button>
+  <button data-tool="scribble">〰 Scribble</button>
+  <button id="tidyBtn">Tidy ✓</button>
+  <div class="sep"></div>
+  <button id="fitBtn">Fit</button>
+  <button id="clearBtn">Clear</button>
+  <div class="sep"></div>
+  <button id="demoBtn" class="demo">▶ Watch a session</button>
+</div>
+
+<script>
+const C={chalk:'#ece9e2',y:'#f6cf5a',r:'#f59aaa',g:'#93e2b0',b:'#8ccaf5',v:'#c9a9f4',o:'#f7a76c',dim:'#8d8a82',scrib:'#9b978e'};
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
+const NS='http://www.w3.org/2000/svg';
+let T0=performance.now(); const el=()=>(performance.now()-T0)/1000;
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+setInterval(()=>$('#clock').textContent=fmt(el()),500);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------------- chalk helpers ---------------- */
+let seed=11;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;};const J=a=>R()*2*a;
+function line(x1,y1,x2,y2,j=1.2){return `M${x1+J(.5)} ${y1+J(.5)} Q${(x1+x2)/2+J(j)} ${(y1+y2)/2+J(j)} ${x2+J(.5)} ${y2+J(.5)}`;}
+function box(x,y,w,h,j=.8){return [line(x,y,x+w,y,j),line(x+w,y,x+w,y+h,j),line(x+w,y+h,x,y+h,j),line(x,y+h,x,y,j)].join(' ');}
+function oval(cx,cy,rx,ry){let d='',a0=-2.3+J(.3),n=30;for(let i=0;i<=n;i++){const a=a0+i/n*(Math.PI*2+.45),k=1+J(.05)+(i/n)*.06;d+=(i?'L':'M')+(cx+Math.cos(a)*rx*k).toFixed(1)+' '+(cy+Math.sin(a)*ry*k).toFixed(1)+' ';}return d;}
+function head(x1,y1,x2,y2,h=9){const a=Math.atan2(y2-y1,x2-x1);return ` M${x2} ${y2} L${x2-h*Math.cos(a-.45)} ${y2-h*Math.sin(a-.45)} M${x2} ${y2} L${x2-h*Math.cos(a+.45)} ${y2-h*Math.sin(a+.45)}`;}
+const arrow=(x1,y1,x2,y2,j)=>line(x1,y1,x2,y2,j)+head(x1,y1,x2,y2);
+function P(p,d,color,w=2.5){const e=document.createElementNS(NS,'path');e.setAttribute('d',d);e.setAttribute('fill','none');e.setAttribute('stroke',color);e.setAttribute('stroke-width',w);e.setAttribute('stroke-linecap','round');e.setAttribute('stroke-linejoin','round');e.setAttribute('filter','url(#chalk)');e.classList.add('dr');p.appendChild(e);return e;}
+function Tx(p,x,y,str,color,size=22,anchor='middle'){const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('fill',color);t.setAttribute('font-family','Caveat, cursive');t.setAttribute('font-size',size);t.setAttribute('font-weight','600');t.setAttribute('text-anchor',anchor);t.setAttribute('filter','url(#chalkT)');t.classList.add('dr');t.style.opacity=0;t.textContent=str;p.appendChild(t);return t;}
+function draw(root,t=0){[...root.querySelectorAll('.dr')].forEach(e=>{if(e.dataset.drawn)return;e.dataset.drawn=1;
+  if(e.tagName==='path'){const len=e.getTotalLength()||1;e.style.strokeDasharray=len+' '+len;e.style.strokeDashoffset=len;const dur=Math.max(140,Math.min(700,len*1.5));
+    setTimeout(()=>{e.style.transition=`stroke-dashoffset ${dur}ms cubic-bezier(.4,.1,.3,1)`;e.style.strokeDashoffset=0;},t);t+=dur*.8;}
+  else{setTimeout(()=>{e.style.transition='opacity .3s';e.style.opacity=1;},t);t+=150;}});return t;}
+function writeIn(node,msPer=22){const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),ns=[];while(w.nextNode())ns.push(w.currentNode);
+  ns.forEach(n=>{const f=document.createDocumentFragment();for(const c of n.textContent){const s=document.createElement('span');s.className='ch';s.textContent=c;f.appendChild(s);}n.parentNode.replaceChild(f,n);});
+  const chs=[...node.querySelectorAll('.ch')];chs.forEach((c,i)=>setTimeout(()=>c.classList.add('on'),i*msPer));return chs.length*msPer;}
+
+/* ---------------- camera ---------------- */
+const vp=$('#vp'),board=$('#board');let cam={x:60,y:70,z:1};
+function applyCam(){board.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.z})`;}
+applyCam();
+const toBoard=(cx,cy)=>({x:(cx-cam.x)/cam.z,y:(cy-cam.y)/cam.z});
+function tweenCam(to,ms=700){const from={...cam},t0=performance.now();return new Promise(res=>{const st=n=>{const k=Math.min(1,(n-t0)/ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  cam.x=from.x+(to.x-from.x)*e;cam.y=from.y+(to.y-from.y)*e;cam.z=from.z+(to.z-from.z)*e;applyCam();if(k<1)requestAnimationFrame(st);else res();};requestAnimationFrame(st);});}
+function focusOn(it,ms=700){const r=rect(it),W=innerWidth,H=innerHeight;const z=cam.z;const tx=W*0.42-(r.x+r.w/2)*z, ty=H*0.45-(r.y+r.h/2)*z;
+  const vx=(r.x)*z+cam.x, vy=(r.y)*z+cam.y; if(vx>60&&vx+r.w*z<W-330&&vy>60&&vy+r.h*z<H-120) return Promise.resolve();
+  return tweenCam({x:tx,y:ty,z},ms);}
+function fit(){if(!items.size)return;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;items.forEach(it=>{const r=rect(it);x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h);});
+  const W=innerWidth-80,H=innerHeight-190,z=Math.min(1.1,Math.max(.35,Math.min(W/(x1-x0),H/(y1-y0))));return tweenCam({x:40+(W-(x1-x0)*z)/2-x0*z,y:60+(H-(y1-y0)*z)/2-y0*z,z});}
+
+/* ---------------- items ---------------- */
+const items=new Map();let nid=1;
+function rect(it){return{x:it.x,y:it.y,w:it.el.offsetWidth,h:it.el.offsetHeight};}
+function place(it,x,y){it.x=x;it.y=y;it.el.style.left=x+'px';it.el.style.top=y+'px';updateLinks();}
+function makeItem(type,x,y,{who='you'}={}){
+  const id='i'+(nid++);const e=document.createElement('div');e.className='item '+type;e.dataset.id=id;
+  e.innerHTML=`<div class="grip"><span class="mv">⠿ ${who==='coach'?'coach':type==='txt'?'':type}</span><span class="x" title="remove">×</span></div><div class="body"></div>`;
+  board.appendChild(e);const it={id,type,x,y,el:e,who,t:el(),phase:phaseNow};items.set(id,it);place(it,x,y);
+  e.querySelector('.x').onclick=ev=>{ev.stopPropagation();removeItem(it);};
+  e.querySelector('.mv').addEventListener('mousedown',ev=>startDrag(ev,it));
+  $('#empty').style.display='none';
+  if(items.size>2) $('#help').style.display='none';
+  return it;
+}
+function removeItem(it){links=links.filter(l=>{if(l.a===it||l.b===it){l.g.remove();return false;}return true;});it.el.remove();items.delete(it.id);if(!items.size)$('#empty').style.display='';}
+function startDrag(ev,it){ev.preventDefault();ev.stopPropagation();const s={mx:ev.clientX,my:ev.clientY,x:it.x,y:it.y};it.el.classList.add('dragging');
+  const mv=e=>place(it,s.x+(e.clientX-s.mx)/cam.z,s.y+(e.clientY-s.my)/cam.z);
+  const up=()=>{it.el.classList.remove('dragging');removeEventListener('mousemove',mv);removeEventListener('mouseup',up);observe('move','moved an idea');};
+  addEventListener('mousemove',mv);addEventListener('mouseup',up);}
+
+/* text card */
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function renderMath(raw){return esc(raw).replace(/\$([^$]+)\$/g,(m,tex)=>{try{return katex.renderToString(tex.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'),{throwOnError:false});}catch(_){return m;}});}
+function caretEnd(n){const r=document.createRange();r.selectNodeContents(n);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);}
+function makeText(x,y,text=''){
+  const it=makeItem('txt',x,y);const d=document.createElement('div');d.className='txt';d.contentEditable='true';it.el.querySelector('.body').appendChild(d);it.ed=d;
+  if(text){d.dataset.raw=text;d.innerHTML=renderMath(text);}
+  d.addEventListener('focus',()=>{if(d.dataset.raw!==undefined){d.textContent=d.dataset.raw;caretEnd(d);}});
+  d.addEventListener('blur',()=>{const raw=d.innerText.replace(/\n$/,'');if(!raw.trim()){if(!demoOn)removeItem(it);return;}d.dataset.raw=raw;if(raw.includes('$'))d.innerHTML=renderMath(raw);onTextDone(it,raw);});
+  d.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){d.blur();return;}
+    if(e.key==='Enter'&&!e.shiftKey){const raw=d.innerText.trim();
+      if(raw.startsWith('```')){e.preventDefault();const c=makeCode(it.x,it.y);removeItem(it);c.ta.focus();return;}
+      if(raw==='/tests'){e.preventDefault();const c=makeCode(it.x,it.y,'',true);removeItem(it);c.ta.focus();return;}
+      if(raw.startsWith('/draw ')){e.preventDefault();const dr=makeDrawing(it.x,it.y,raw.slice(6));removeItem(it);return;}
+    }
+  });
+  return it;
+}
+
+/* code + tests cards, real Python via Pyodide */
+let py=null,pyLoading=null;
+function loadPy(){if(py)return Promise.resolve(py);if(pyLoading)return pyLoading;pyLoading=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js';s.onload=async()=>{try{py=await loadPyodide();res(py);}catch(e){rej(e);}};s.onerror=rej;document.head.appendChild(s);});return pyLoading;}
+function makeCode(x,y,code='',isTests=false,{who='you',label}={}){
+  const it=makeItem(isTests?'tests':'code',x,y,{who});it.isTests=isTests;
+  const card=document.createElement('div');card.className='codecard'+(isTests?' tests':'');
+  const lbl=label||(isTests?'<span class="tests-lbl">tests · your own examples</span>':'<span class="lbl">python</span>');
+  card.innerHTML=`<div class="cbar">${lbl}<button class="run">${isTests?'Run tests ▸':'Run ▸'}</button></div><textarea rows="2" spellcheck="false" placeholder="${isTests?'c = LRUCache(2)\\nc.put(1, 1)\\nassert c.get(1) == 1':'# Python. Tab indents.'}"></textarea><div class="out"></div>`;
+  it.el.querySelector('.body').appendChild(card);
+  const ta=card.querySelector('textarea');it.ta=ta;it.out=card.querySelector('.out');ta.value=code;
+  const fitTa=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';updateLinks();};it.fit=fitTa;
+  ta.addEventListener('input',fitTa);
+  ta.addEventListener('keydown',e=>{
+    if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');fitTa();}
+    if(e.key==='Enter'&&e.shiftKey){e.preventDefault();runCard(it);}
+    else if(e.key==='Enter'){const a=ta.selectionStart,ln=ta.value.slice(0,a).split('\n').pop(),ind=ln.match(/^\s*/)[0]+(ln.trim().endsWith(':')?'    ':'');e.preventDefault();ta.setRangeText('\n'+ind,a,ta.selectionEnd,'end');fitTa();}
+  });
+  card.querySelector('.run').onclick=()=>runCard(it);
+  setTimeout(fitTa,0);
+  if(who==='you'){observe('code',isTests?'started writing tests':'opened a code block');onCodeCard(it);}
+  return it;
+}
+async function runCard(it){
+  const out=it.out;out.innerHTML='<span>'+(py?'running…':'loading Python (first run takes a few seconds)…')+'</span>';
+  const codes=[...items.values()].filter(i=>i.type==='code').sort((a,b)=>a.t-b.t).map(i=>i.ta.value).join('\n\n');
+  const tests=it.isTests?it.ta.value:([...items.values()].filter(i=>i.type==='tests').map(i=>i.ta.value).join('\n'));
+  try{
+    const p=await loadPy();const buf=[];p.setStdout({batched:s=>buf.push(s)});p.setStderr({batched:s=>buf.push(s)});
+    p.globals.set('CODE',codes);p.globals.set('TESTS',tests);
+    const res=await p.runPythonAsync(`
+import json, traceback
+g={}
+out=[]
+try:
+    exec(compile(CODE,'your code','exec'),g)
+except Exception as e:
+    out.append(['code',False,type(e).__name__+': '+str(e)])
+for ln in TESTS.split('\\n'):
+    s=ln.strip()
+    if not s or s.startswith('#'): continue
+    try:
+        exec(s,g)
+        if s.startswith('assert'): out.append([s,True,''])
+    except AssertionError:
+        out.append([s,False,'failed'])
+    except Exception as e:
+        out.append([s,False,type(e).__name__+': '+str(e)])
+json.dumps(out)`);
+    const r=JSON.parse(res);showResults(it,r,buf);
+  }catch(e){const m=String(e.message||e);out.innerHTML=`<span class="f">${/loadPyodide/.test(m)?'Python could not load in this preview. Open the board from its local link to run code.':esc(m.split('\n').slice(-2).join(' '))}</span>`;}
+}
+function showResults(it,r,buf=[]){
+  const asserts=r.filter(x=>x[0]!=='code'),pass=asserts.filter(x=>x[1]).length,codeErr=r.find(x=>x[0]==='code');
+  let h='';if(buf.length)h+=esc(buf.join('\n'))+'\n';
+  if(codeErr)h+=`<span class="f">your code: ${esc(codeErr[2])}</span>\n`;
+  r.filter(x=>x[0]!=='code').forEach(([s,ok,m])=>{h+=ok?`<span class="p">✓ ${esc(s)}</span>\n`:`<span class="f">✗ ${esc(s)}  → ${esc(m)}</span>\n`;});
+  if(!asserts.length&&!codeErr)h+='<span class="p">ran, no errors</span>';
+  it.out.innerHTML=h.trim();updateLinks();
+  observe(codeErr||pass<asserts.length?'fail':'pass',`ran ${asserts.length} tests: ${pass} passed`);
+  onRun(it,pass,asserts.length,!!codeErr);
+}
+
+/* drawings: /draw spec → chalk boxes and arrows */
+function drawingSVG(spec){
+  const svg=document.createElementNS(NS,'svg');const pos={},order=[],edges=[];const BW=78,BH=40,GAP=112;
+  spec.split(',').map(s=>s.trim()).filter(Boolean).forEach((chain,ci)=>{const tok=chain.split(/\s*(<->|->|<-)\s*/).filter(x=>x!=='');
+    for(let i=0;i<tok.length;i+=2){const n=tok[i];if(!(n in pos)){pos[n]={row:ci===0?1:0,x:null};order.push(n);}if(i+2<tok.length)edges.push([n,tok[i+1],tok[i+2]]);}});
+  let col=0;order.filter(n=>pos[n].row===1).forEach(n=>{pos[n].x=10+col*GAP;col++;});
+  let free=0;order.filter(n=>pos[n].row===0).forEach(n=>{const nb=edges.filter(e=>e[0]===n||e[2]===n).map(e=>e[0]===n?e[2]:e[0]).filter(m=>pos[m].row===1);pos[n].x=nb.length?nb.reduce((a,m)=>a+pos[m].x,0)/nb.length:10+(free++)*GAP;});
+  const top=order.some(n=>pos[n].row===0),Y=r=>top?(r===0?6:100):6;
+  const W=Math.max(...order.map(n=>pos[n].x))+BW+14,H=(top?100:6)+BH+10;svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  order.forEach(n=>{const p=pos[n],c=p.row===1?C.b:C.y;P(svg,box(p.x,Y(p.row),BW,BH),c);Tx(svg,p.x+BW/2,Y(p.row)+28,n,c,23);});
+  edges.forEach(([a,op,b])=>{const A=pos[a],B=pos[b];
+    if(A.row===B.row){const l=A.x<B.x?[A,B]:[B,A],x1=l[0].x+BW+4,x2=l[1].x-4,y=Y(A.row)+BH/2;const fwd=(A.x<B.x)===(op!=='<-');
+      if(op==='<->'){P(svg,arrow(x1,y-7,x2,y-7,.5),C.chalk,2.1);P(svg,arrow(x2,y+7,x1,y+7,.5),C.chalk,2.1);}else P(svg,fwd?arrow(x1,y,x2,y,.5):arrow(x2,y,x1,y,.5),C.chalk,2.1);}
+    else{const up=A.row===0?A:B,dn=A.row===0?B:A,x1=up.x+BW/2,y1=Y(0)+BH+4,x2=dn.x+BW/2,y2=Y(1)-4;const toDown=(A===up)===(op!=='<-');
+      P(svg,toDown?arrow(x1,y1,x2,y2,.7):arrow(x2,y2,x1,y1,.7),C.y,2.1);}});
+  return {svg,n:order.length,e:edges.length};
+}
+function makeDrawing(x,y,spec,{who='you'}={}){
+  const it=makeItem('drawing',x,y,{who});const b=it.el.querySelector('.body');
+  b.innerHTML=`<div class="cmd"><b>/draw</b> ${esc(spec)}</div>`;const d=drawingSVG(spec);b.appendChild(d.svg);draw(d.svg);
+  if(who==='you'){observe('draw',`described a diagram: ${d.n} boxes, ${d.e} links`);onDrawing(it);}
+  return it;
+}
+
+/* coach cards */
+function makeCoach(x,y,text,kind='q',tag='coach'){
+  const it=makeItem('coach',x,y,{who:'coach'});it.el.querySelector('.body').innerHTML=`<div class="coach ${kind}"><div class="who">${tag}</div><div class="b"></div></div>`;
+  const b=it.el.querySelector('.b');b.textContent=text;it.dur=writeIn(b,demoOn?20:22);setTimeout(updateLinks,30);return it;
+}
+function freeSpotRightOf(it,w=300,h=110){const r=rect(it);let x=r.x+r.w+70,y=r.y;
+  for(let k=0;k<12;k++){const hit=[...items.values()].some(o=>{const q=rect(o);return !(x+w<q.x||x>q.x+q.w||y+h<q.y||y>q.y+q.h);});if(!hit)break;y+=60;}return{x,y};}
+
+/* ---------------- links ---------------- */
+let links=[];const L=$('#links');
+function edgePoint(r,tx,ty){const cx=r.x+r.w/2,cy=r.y+r.h/2,dx=tx-cx,dy=ty-cy,sx=(r.w/2+8)/Math.abs(dx||1e-6),sy=(r.h/2+8)/Math.abs(dy||1e-6),k=Math.min(sx,sy);return{x:cx+dx*k,y:cy+dy*k};}
+function linkPath(a,b,bend){const ra=rect(a),rb=rect(b);const ca={x:ra.x+ra.w/2,y:ra.y+ra.h/2},cb={x:rb.x+rb.w/2,y:rb.y+rb.h/2};
+  const p1=edgePoint(ra,cb.x,cb.y),p2=edgePoint(rb,ca.x,ca.y);const mx=(p1.x+p2.x)/2,my=(p1.y+p2.y)/2,nx=-(p2.y-p1.y),ny=p2.x-p1.x,len=Math.hypot(nx,ny)||1;
+  const qx=mx+nx/len*bend,qy=my+ny/len*bend;const a2=Math.atan2(p2.y-qy,p2.x-qx),h=10;
+  return `M${p1.x} ${p1.y} Q${qx} ${qy} ${p2.x} ${p2.y} M${p2.x} ${p2.y} L${p2.x-h*Math.cos(a2-.45)} ${p2.y-h*Math.sin(a2-.45)} M${p2.x} ${p2.y} L${p2.x-h*Math.cos(a2+.45)} ${p2.y-h*Math.sin(a2+.45)}`;}
+function addLink(a,b,color=C.chalk,label='',{animate=true}={}){
+  const g=document.createElementNS(NS,'g');L.appendChild(g);const bend=(R()>0?1:-1)*(18+Math.abs(J(14)));
+  const p=document.createElementNS(NS,'path');p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width','2.2');p.setAttribute('stroke-linecap','round');p.setAttribute('filter','url(#chalkL)');g.appendChild(p);
+  let t=null;if(label){t=document.createElementNS(NS,'text');t.setAttribute('fill',color);t.setAttribute('font-family','Caveat, cursive');t.setAttribute('font-size','19');t.setAttribute('font-weight','600');t.setAttribute('text-anchor','middle');t.textContent=label;g.appendChild(t);}
+  const l={a,b,g,p,t,bend};links.push(l);updateLinks();
+  if(animate){const len=p.getTotalLength();p.style.strokeDasharray=len+' '+len;p.style.strokeDashoffset=len;requestAnimationFrame(()=>{p.style.transition='stroke-dashoffset .7s ease';p.style.strokeDashoffset=0;});setTimeout(()=>{p.style.strokeDasharray='';},800);
+    if(t){t.style.opacity=0;setTimeout(()=>{t.style.transition='opacity .4s';t.style.opacity=1;},600);}}
+  return l;
+}
+function updateLinks(){links.forEach(l=>{if(!l.a.el.isConnected||!l.b.el.isConnected)return;l.p.setAttribute('d',linkPath(l.a,l.b,l.bend));
+  if(l.t){const ra=rect(l.a),rb=rect(l.b);l.t.setAttribute('x',(ra.x+ra.w/2+rb.x+rb.w/2)/2+l.bend*.4);l.t.setAttribute('y',(ra.y+ra.h/2+rb.y+rb.h/2)/2-8);}});}
+addEventListener('resize',updateLinks);
+
+/* ---------------- tools: write / link / scribble ---------------- */
+let tool='write';
+function setTool(t){tool=t;$$('.dock [data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));vp.className='tool-'+t;}
+$$('.dock [data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+addEventListener('keydown',e=>{if(e.target.closest('.txt,textarea'))return;if(e.key==='l'||e.key==='L')setTool('link');if(e.key==='s'||e.key==='S')setTool('scribble');if(e.key==='Escape')setTool('write');});
+
+let pan=null,linkStart=null,tmp=null,stroke=null,strokes=[];const ink=$('#ink');
+vp.addEventListener('mousedown',e=>{
+  if(e.button!==0)return;
+  const itemEl=e.target.closest('.item');
+  if(tool==='link'&&itemEl){e.preventDefault();linkStart=items.get(itemEl.dataset.id);tmp=document.createElementNS(NS,'path');tmp.setAttribute('stroke',C.dim);tmp.setAttribute('stroke-width','2');tmp.setAttribute('stroke-dasharray','5 6');tmp.setAttribute('fill','none');L.appendChild(tmp);return;}
+  if(tool==='scribble'&&!itemEl){e.preventDefault();const p=toBoard(e.clientX,e.clientY);stroke={pts:[p],el:document.createElementNS(NS,'path')};stroke.el.setAttribute('stroke',C.scrib);stroke.el.setAttribute('stroke-width','2.2');stroke.el.setAttribute('fill','none');stroke.el.setAttribute('stroke-linecap','round');stroke.el.setAttribute('stroke-linejoin','round');ink.appendChild(stroke.el);strokes.push(stroke);return;}
+  if(itemEl)return;
+  pan={mx:e.clientX,my:e.clientY,cx:cam.x,cy:cam.y,moved:false};
+});
+addEventListener('mousemove',e=>{
+  if(pan){const dx=e.clientX-pan.mx,dy=e.clientY-pan.my;if(Math.abs(dx)+Math.abs(dy)>4){pan.moved=true;vp.classList.add('pan');}if(pan.moved){cam.x=pan.cx+dx;cam.y=pan.cy+dy;applyCam();}}
+  if(tmp&&linkStart){const r=rect(linkStart),p=toBoard(e.clientX,e.clientY);tmp.setAttribute('d',`M${r.x+r.w/2} ${r.y+r.h/2} L${p.x} ${p.y}`);}
+  if(stroke){stroke.pts.push(toBoard(e.clientX,e.clientY));stroke.el.setAttribute('d','M'+stroke.pts.map(p=>p.x+' '+p.y).join(' L'));}
+});
+addEventListener('mouseup',e=>{
+  if(pan){const wasMove=pan.moved;pan=null;vp.classList.remove('pan');
+    if(!wasMove&&tool==='write'&&!e.target.closest('.item,.dock,.log,.top')){if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.txt,textarea')){document.activeElement.blur();return;}const p=toBoard(e.clientX,e.clientY);const t=makeText(p.x,p.y-12);t.ed.focus();}}
+  if(tmp){tmp.remove();tmp=null;const tEl=e.target.closest('.item');const b=tEl&&items.get(tEl.dataset.id);
+    if(linkStart&&b&&b!==linkStart){addLink(linkStart,b,C.chalk);observe('link','linked two ideas');onLink(linkStart,b);}linkStart=null;}
+  if(stroke){stroke=null;}
+});
+vp.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey){const z=Math.min(2,Math.max(.3,cam.z*Math.exp(-e.deltaY*.0025)));const p=toBoard(e.clientX,e.clientY);cam.x=e.clientX-p.x*z;cam.y=e.clientY-p.y*z;cam.z=z;}else{cam.x-=e.deltaX;cam.y-=e.deltaY;}applyCam();},{passive:false});
+
+/* tidy the scribble into a clean chalk drawing card */
+$('#tidyBtn').onclick=()=>tidy();
+function tidy(){
+  const ss=strokes.filter(s=>s.pts.length>1);if(!ss.length)return;
+  const all=ss.flatMap(s=>s.pts),X0=Math.min(...all.map(p=>p.x))-20,Y0=Math.min(...all.map(p=>p.y))-20,X1=Math.max(...all.map(p=>p.x))+20,Y1=Math.max(...all.map(p=>p.y))+20;
+  const boxes=[],lines=[];
+  ss.forEach(s=>{const xs=s.pts.map(p=>p.x-X0),ys=s.pts.map(p=>p.y-Y0),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),bw=x1-x0,bh=y1-y0,a={x:xs[0],y:ys[0]},b={x:xs[xs.length-1],y:ys[ys.length-1]},gap=Math.hypot(a.x-b.x,a.y-b.y),big=Math.max(bw,bh);
+    if(big<10)return;if(gap<.35*big&&bw>24&&bh>18)boxes.push({x:x0,y:y0,w:bw,h:bh});else lines.push({s:a,e:b});});
+  const near=p=>{let best=null,bd=1e9;boxes.forEach(bx=>{const cx=Math.max(bx.x,Math.min(p.x,bx.x+bx.w)),cy=Math.max(bx.y,Math.min(p.y,bx.y+bx.h)),inside=p.x>bx.x&&p.x<bx.x+bx.w&&p.y>bx.y&&p.y<bx.y+bx.h,d=inside?0:Math.hypot(p.x-cx,p.y-cy);if(d<bd){bd=d;best=bx;}});return bd<24?best:null;};
+  const edgeP=(bx,f)=>{const cx=bx.x+bx.w/2,cy=bx.y+bx.h/2,dx=f.x-cx,dy=f.y-cy,k=Math.min((bx.w/2+4)/Math.abs(dx||1e-6),(bx.h/2+4)/Math.abs(dy||1e-6));return{x:cx+dx*k,y:cy+dy*k};};
+  const it=makeItem('drawing',X0,Y0);const b=it.el.querySelector('.body');b.innerHTML='<div class="cmd">your scribble, tidied · nothing corrected</div>';
+  const svg=document.createElementNS(NS,'svg');svg.setAttribute('width',X1-X0);svg.setAttribute('height',Y1-Y0);svg.setAttribute('viewBox',`0 0 ${X1-X0} ${Y1-Y0}`);b.appendChild(svg);
+  const cols=[C.b,C.v,C.g,C.y];boxes.forEach((bx,i)=>P(svg,box(bx.x,bx.y,bx.w,bx.h),cols[i%4]));let unclear=0;
+  lines.forEach(l=>{let s=l.s,e=l.e;const ns=near(s),ne=near(e);if(ns)s=edgeP(ns,e);if(ne)e=edgeP(ne,s);P(svg,arrow(s.x,s.y,e.x,e.y,.6),C.chalk,2.1);if(!ne){unclear++;P(svg,oval(e.x,e.y,16,13),C.r,2.1);Tx(svg,e.x+20,e.y-10,'where to?',C.r,19,'start');}});
+  draw(svg);strokes.forEach(s=>s.el.remove());strokes=[];setTool('write');
+  observe('draw',`scribbled → ${boxes.length} boxes, ${lines.length} arrows`);
+  const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,unclear?'One arrow doesn’t land on anything. I circled it instead of guessing. Where does it go?':'Tidied. Every box and arrow is yours; I fixed nothing.',unclear?'warn':'ok');addLink(c,it,C.y);
+}
+
+/* ---------------- what the board noticed ---------------- */
+const TL={pause:'paused',rewrite:'rewrote'};
+function observe(type,text){const o=document.createElement('div');o.className='obs';o.innerHTML=`<span class="t">${fmt(el())}</span><span class="b"></span>`;o.querySelector('.b').textContent=text;$('#logbody').prepend(o);writeIn(o.querySelector('.b'),14);}
+$('#logmin').onclick=()=>{$('#log').classList.toggle('min');$('#logmin').textContent=$('#log').classList.contains('min')?'+':'–';};
+let firstKey=null,lastKey=null,del=0,delT=null;
+document.addEventListener('keydown',e=>{if(demoOn||!e.target.closest('.txt,textarea'))return;const n=el();
+  if(firstKey===null){firstKey=n;observe('write',`started writing after ${Math.round(n)} s`);}else if(n-lastKey>6)observe('pause',`paused ${Math.round(n-lastKey)} s`);lastKey=n;
+  if(e.key==='Backspace'||e.key==='Delete'){del++;clearTimeout(delT);delT=setTimeout(()=>{if(del>=8)observe('rewrite',`deleted ${del} characters and rewrote`);del=0;},2500);}},true);
+
+/* ---------------- scripted coach for free play ---------------- */
+let phaseNow='Understand';function setPhase(p){phaseNow=p;$('#phase').textContent=p;}
+const said=new Set();const once=(k,f)=>{if(demoOn||said.has(k))return;said.add(k);f();};
+let firstText=null;
+function onTextDone(it,raw){
+  if(demoOn)return;
+  if(!firstText&&raw.length>12){firstText=it;once('intent',()=>{const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,'Before we start: what is this for? An interview, real work, or understanding it properly? That changes how I push.');addLink(c,it,C.y);observe('write','wrote the problem');});return;}
+  if(firstText&&it!==firstText)once('tests',()=>{const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,'Got it. First, two tiny examples, written as tests: click the board, type /tests and press Enter.');addLink(c,it,C.y);});
+  if(raw.includes('$'))once('math',()=>observe('write','wrote math'));
+}
+function onCodeCard(it){ if(it.isTests){setPhase('Understand');return;} setPhase('Carry out');
+  if(![...items.values()].some(i=>i.type==='tests'))once('testsfirst',()=>{const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,'Code before tests? Your own example, written as asserts, first. It’s the cheapest bug-finder you have.','warn');addLink(c,it,C.r);});}
+function onRun(it,pass,total,err){
+  if(demoOn)return;
+  if(err||pass<total){once('fail',()=>{const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,'Before touching the code: say in words, on the board, what you think went wrong.','warn');addLink(c,it,C.r);});}
+  else if(total>0){setPhase('Look back');once('pass',()=>{const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,'All yours pass. Now try to break it: which input would you least like to see?','ok');addLink(c,it,C.g);});}
+}
+function onDrawing(it){once('drawn',()=>{const sp=freeSpotRightOf(it);const c=makeCoach(sp.x,sp.y,'Drawn exactly as you described. If an arrow is wrong here, it was wrong in your words too.','ok');addLink(c,it,C.g);});}
+function onLink(a,b){}
+
+/* ---------------- dock buttons ---------------- */
+$('#fitBtn').onclick=()=>fit();
+$('#clearBtn').onclick=()=>clearBoard();
+function clearBoard(){[...items.values()].forEach(removeItem);links.forEach(l=>l.g.remove());links=[];strokes.forEach(s=>s.el.remove());strokes=[];$('#logbody').innerHTML='';said.clear();firstText=null;firstKey=null;T0=performance.now();setPhase('Understand');cam={x:60,y:70,z:1};applyCam();}
+
+/* ---------------- ▶ a scripted session ---------------- */
+let demoOn=false,demoRun=0;
+async function typeText(it,text,ms=22){const d=it.ed;d.textContent='';for(const ch of text){d.textContent+=ch;await sleep(ms);if(!demoOn)return;}d.dataset.raw=text;if(text.includes('$'))d.innerHTML=renderMath(text);updateLinks();}
+async function typeCode(it,text,ms=9){for(const ch of text){it.ta.value+=ch;if(ch==='\n')it.fit();await sleep(ms);if(!demoOn)return;}it.fit();}
+const coachAt=async(x,y,text,kind,tag,linkTo,lc,lab)=>{const c=makeCoach(x,y,text,kind,tag);if(linkTo)addLink(c,linkTo,lc||C.y,lab||'');await focusOn(c);await sleep((c.dur||800)+500);return c;};
+const CODE1=`class Node:
+    def __init__(self, k, v):
+        self.k, self.v = k, v
+        self.prev = self.next = None
+
+class LRUCache:
+    def __init__(self, cap):
+        self.cap, self.map = cap, {}
+        self.head, self.tail = Node(0, 0), Node(0, 0)
+        self.head.next, self.tail.prev = self.tail, self.head
+
+    def _unlink(self, n):
+        n.prev.next, n.next.prev = n.next, n.prev
+
+    def _push_front(self, n):
+        n.prev, n.next = self.head, self.head.next
+        self.head.next.prev = n
+        self.head.next = n
+
+    def get(self, k):
+        if k not in self.map:
+            return -1
+        n = self.map[k]
+        self._unlink(n); self._push_front(n)
+        return n.v
+
+    def put(self, k, v):
+        if len(self.map) == self.cap:
+            lru = self.tail.prev
+            self._unlink(lru); del self.map[lru.k]
+        if k in self.map:
+            self._unlink(self.map[k])
+        n = Node(k, v)
+        self.map[k] = n
+        self._push_front(n)`;
+async function demo(){
+  const my=++demoRun;clearBoard();demoOn=true;$('#demoBtn').textContent='■ Stop';await sleep(500);
+  const alive=()=>demoOn&&my===demoRun;
+  // 1. you write the problem
+  setPhase('Understand');
+  const prob=makeText(40,40);await focusOn(prob,300);await typeText(prob,'LRU cache. get(key), put(key, value), fixed capacity.\nWhen full, evict the least recently used key.\nBoth in $O(1)$.');if(!alive())return;observe('write','wrote the problem');
+  // 2. coach asks intent
+  const q1=await coachAt(470,30,'Before we start: what is this for? An interview, real work, or understanding it properly?','q','coach · intent',prob);if(!alive())return;
+  const ans=makeText(470,160);await typeText(ans,'Interview in 3 weeks. I’ve seen it,\nbut I couldn’t explain why it works.');addLink(ans,q1,C.chalk);if(!alive())return;
+  const q2=await coachAt(860,140,'Then I’ll push on why, not what. First: two tiny examples, as tests.','q','coach',ans);if(!alive())return;
+  // 3. tests
+  const tests=makeCode(40,240,'',true,{who:'you'});await focusOn(tests);await typeCode(tests,`c = LRUCache(2)
+c.put('a', 1); c.put('b', 2)
+c.get('a'); c.put('c', 3)
+assert c.get('b') == -1
+assert c.get('a') == 1`,14);if(!alive())return;addLink(q2,tests,C.y);
+  // 4. memory answer, observation, why
+  setPhase('Plan');
+  const memo=makeText(40,450);await focusOn(memo);await typeText(memo,'hashmap + doubly linked list');observe('pause','answer written 20 s after reading · no reasoning');if(!alive())return;
+  const q3=await coachAt(470,420,'You’ve seen this one. Why doubly linked, not singly? Why not a timestamp per key and a heap?','q','coach · plan',memo);if(!alive())return;
+  const why=makeText(470,560);await typeText(why,'heap: every get changes a time → $O(\\log n)$.\nNeed $O(1)$: find → map, move to front →\nunlink from the middle → need prev → doubly.');addLink(why,q3,C.chalk);if(!alive())return;
+  // 5. coach draws the structure, linked to the derivation
+  const dr=makeDrawing(900,520,'head <-> a <-> b <-> tail, map -> a, map -> b',{who:'coach'});addLink(why,dr,C.b,'that, drawn');await focusOn(dr);await sleep(2600);if(!alive())return;
+  // 6. code
+  setPhase('Carry out');
+  const code=makeCode(40,700,'',false,{who:'you'});await focusOn(code);await typeCode(code,CODE1,6);if(!alive())return;
+  addLink(tests,code,C.chalk,'runs against');
+  showResults(tests,[["assert c.get('b') == -1",true,''],["assert c.get('a') == 1",true,'']]);await sleep(900);
+  const ok=await coachAt(560,820,'Both of yours pass. How sure are you? Say a number.','ok','coach',tests,C.g);if(!alive())return;
+  const conf=makeText(880,830);await typeText(conf,'90%');addLink(conf,ok,C.chalk);
+  // 7. hidden edge case from the coach
+  const hid=makeCode(560,950,`c = LRUCache(2)
+c.put('a', 1); c.put('b', 2)
+c.put('a', 10)
+assert c.get('b') == 2`,true,{who:'coach',label:'<span class="coach-lbl">coach’s edge case · hidden until now</span>'});await focusOn(hid);await sleep(500);
+  showResults(hid,[["assert c.get('b') == 2",false,'failed']]);addLink(hid,code,C.r,'breaks put');await sleep(900);if(!alive())return;
+  const q4=await coachAt(1040,960,'Your tests passed; mine didn’t. Trace mine through put, line by line, before changing anything.','warn','coach · hint 1',hid,C.r);if(!alive())return;
+  const trace=makeText(1040,1110);await typeText(trace,'put(a,10): cache is full → evicts b first,\nthen notices a already exists. Wrong order.');addLink(trace,q4,C.chalk);if(!alive())return;
+  // 8. fix and rerun
+  code.ta.value=CODE1.replace(`        if len(self.map) == self.cap:
+            lru = self.tail.prev
+            self._unlink(lru); del self.map[lru.k]
+        if k in self.map:
+            self._unlink(self.map[k])`,`        if k in self.map:
+            self._unlink(self.map.pop(k))
+        elif len(self.map) == self.cap:
+            lru = self.tail.prev
+            self._unlink(lru); del self.map[lru.k]`);code.fit();code.el.classList.add('flash');await focusOn(code);await sleep(700);
+  showResults(hid,[["assert c.get('b') == 2",true,'']]);showResults(tests,[["assert c.get('b') == -1",true,''],["assert c.get('a') == 1",true,'']]);observe('pass','fixed put: all 3 tests pass');await sleep(800);if(!alive())return;
+  // 9. look back: coach links ideas across the board
+  setPhase('Look back');
+  const lb=await coachAt(1040,1240,'What’s the one idea? Where else would it work?','q','coach · look back',trace);if(!alive())return;
+  const idea=makeText(1040,1360);await typeText(idea,'Pair a lookup with an ordering,\nand point them at each other.\nAlso: LFU, getRandom in $O(1)$.');addLink(idea,lb,C.chalk);if(!alive())return;
+  addLink(idea,why,C.g,'same idea as your derivation');addLink(idea,dr,C.g);await sleep(1200);
+  const fin=makeCoach(1440,1330,'Saved to your moves: “lookup + ordering, linked”. Next time it shows up in disguise.','info','coach');addLink(fin,idea,C.b);await sleep(fin.dur+600);
+  await fit();demoOn=false;$('#demoBtn').textContent='▶ Watch a session';
+}
+$('#demoBtn').onclick=()=>{if(demoOn){demoOn=false;$('#demoBtn').textContent='▶ Watch a session';}else demo();};
+</script>
+</body>
+</html>

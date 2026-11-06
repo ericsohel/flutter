@@ -1,0 +1,4 @@
+/* his pencil: the same voice, lighter and slower, in his own margin */
+.coach.pencil{color:rgba(182,195,236,.62);font-style:italic;font-size:16.5px;border-left:1px dashed rgba(182,195,236,.25);padding-left:12px;margin-top:4px}
+.coach.pencil .pfig{margin:6px 0 8px}
+.coach.pencil .pfig svg{display:block;width:100%;height:auto;overflow:visible;opacity:.8}

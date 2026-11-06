@@ -1,0 +1,381 @@
+{
+ "script": "S3",
+ "ev": 9,
+ "clock": 360,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "How many ways can you climb n stairs taking 1 or 2 steps at a time?"
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "f(n) = f(n-1) + f(n-2), f(1)=1, f(2)=2. Fibonacci, shifted by one."
+  },
+  {
+   "id": "b3",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def ways(n):\n    a, b = 1, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\nassert ways(1) == 1\nassert ways(2) == 2\nassert ways(5) == 8\nprint(ways(50))",
+   "output": "20365011074\n",
+   "checks": [
+    {
+     "line": 7,
+     "ok": true,
+     "got": "1",
+     "want": "1"
+    },
+    {
+     "line": 8,
+     "ok": true,
+     "got": "2",
+     "want": "2"
+    },
+    {
+     "line": 9,
+     "ok": true,
+     "got": "8",
+     "want": "8"
+    }
+   ]
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? make me a table of n vs ways for n = 1..8"
+  },
+  {
+   "id": "b5",
+   "owner": "coach",
+   "kind": "figure",
+   "alt": "A table of n from 1 to 8 against the number of ways: 1, 2, 3, 5, 8, 13, 21, 34.",
+   "text": ""
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "text",
+   "text": "With steps of 1, 2 or 3 it's tribonacci: f(n) = f(n-1) + f(n-2) + f(n-3)."
+  },
+  {
+   "id": "b7",
+   "owner": "person",
+   "kind": "text",
+   "text": "Closed form for the 1-or-2 case: $f(n) = F_{n+1} = \\frac{\\varphi^{n+1} - \\psi^{n+1}}{\\sqrt5}$"
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? put my recurrence and the closed form side by side"
+  },
+  {
+   "id": "b9",
+   "owner": "person",
+   "kind": "text",
+   "text": "Done. The same trick works for any linear recurrence: the characteristic polynomial."
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "side": "right",
+   "about": "b3",
+   "text": "Python shrugs at 20365011074. Port this to Java or C with an `int` and it goes wrong quietly: ways(45) = 1836311903 is the last that fits in signed 32 bits; ways(46) = 2971215073 wraps negative."
+  },
+  {
+   "id": "n2",
+   "side": "right",
+   "about": "b6",
+   "text": "Push k all the way: allow any step size up to n. The same last-step sum telescopes, $f(n) - f(n-1) = f(n-1)$, and the whole family collapses to $2^{n-1}$."
+  },
+  {
+   "id": "n3",
+   "side": "right",
+   "about": "b9",
+   "text": "Where it quietly breaks: a repeated root. $f(n)=4f(n-1)-4f(n-2)$ has only $r=2$, and $c\\cdot 2^n$ can't hit two initial values. The fix is $(a+bn)\\,2^n$, an extra factor of $n$ per repeat."
+  }
+ ],
+ "holds": [],
+ "weighs": [],
+ "pin": null,
+ "card": {
+  "unknown": "the number of ordered ways to sum 1s and 2s to n",
+  "kind": "counting compositions; linear recurrence",
+  "smallCases": [
+   "n=1: 1",
+   "n=2: 2 (1+1, 2)",
+   "n=3: 3 (1+1+1, 1+2, 2+1)"
+  ],
+  "answer": "f(n)=f(n-1)+f(n-2) with f(1)=1, f(2)=2, so f(n)=F(n+1)",
+  "why": "split on the size of the last step",
+  "traps": [
+   "answering 2^(n-1): that counts compositions with any part size; n=3 gives 4, but only 3 use 1s and 2s",
+   "off-by-one base cases: f(2) must be 2, so check n=2 by hand"
+  ],
+  "moves": [
+   "smallest cases by hand",
+   "split on the last step",
+   "check a table against the recurrence"
+  ],
+  "doors": [
+   "Fibonacci grows past 2^31 at F(47), so ways(46) is the last value that fits a signed 32-bit int",
+   "with steps of any size up to n the count is 2^(n-1); with steps up to k it is the k-bonacci numbers, all from the same last-step split"
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "split on the last step, then generalised it straight away: 1-or-2 is Fibonacci, 1-2-3 is tribonacci, closed form via the characteristic polynomial"
+   }
+  ],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 360,
+ "seq": 9,
+ "nseq": 3,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "How many ways can you climb n stairs taking 1 or 2 steps at a time?"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They just posted the problem; their turn to try."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They just posted the problem; their turn to try.\"}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"the number of ordered ways to sum 1s and 2s to n\",\"kind\":\"counting compositions; linear recurrence\",\"smallCases\":[\"n=1: 1\",\"n=2: 2 (1+1, 2)\",\"n=3: 3 (1+1+1, 1+2, 2+1)\"],\"answer\":\"f(n)=f(n-1)+f(n-2) with f(1)=1, f(2)=2, so f(n)=F(n+1)\",\"why\":\"split on the size of the last step\",\"traps\":[\"answering 2^(n-1): that counts compositions with any part size; n=3 gives 4, but only 3 use 1s and 2s\",\"off-by-one base cases: f(2) must be 2, so check n=2 by hand\"],\"moves\":[\"smallest cases by hand\",\"split on the last step\",\"check a table against the recurrence\"],\"doors\":[\"Fibonacci grows past 2^31 at F(47), so ways(46) is the last value that fits a signed 32-bit int\",\"with steps of any size up to n the count is 2^(n-1); with steps up to k it is the k-bonacci numbers, all from the same last-step split\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "f(n) = f(n-1) + f(n-2), f(1)=1, f(2)=2. Fibonacci, shifted by one."
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "b2 is right and complete; they are quick and still moving. The board already says it; let them take the next step."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"b2 is right and complete; they are quick and still moving. The board already says it; let them take the next step.\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "ran",
+   "tier": "default",
+   "block": "b3",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b3",
+     "quote": "print(ways(50))"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b3",
+     "text": "Python shrugs at 20365011074. Port this to Java or C with an `int` and it goes wrong quietly: ways(45) = 1836311903 is the last that fits in signed 32 bits; ways(46) = 2971215073 wraps negative."
+    }
+   ],
+   "effects": [
+    "note n1"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b3\",\"quote\":\"print(ways(50))\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b3\",\"text\":\"Python shrugs at 20365011074. Port this to Java or C with an `int` and it goes wrong quietly: ways(45) = 1836311903 is the last that fits in signed 32 bits; ways(46) = 2971215073 wraps negative.\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "line",
+    "text": "? make me a table of n vs ways for n = 1..8"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "figure",
+     "after": "b4",
+     "content": "n vs ways(n), n = 1..8",
+     "figure": {
+      "kind": "table",
+      "alt": "A table of n from 1 to 8 against the number of ways: 1, 2, 3, 5, 8, 13, 21, 34.",
+      "caption": "n vs ways(n)",
+      "cols": [
+       "n",
+       "ways(n)"
+      ],
+      "rows": [
+       [
+        "1",
+        "1"
+       ],
+       [
+        "2",
+        "2"
+       ],
+       [
+        "3",
+        "3"
+       ],
+       [
+        "4",
+        "5"
+       ],
+       [
+        "5",
+        "8"
+       ],
+       [
+        "6",
+        "13"
+       ],
+       [
+        "7",
+        "21"
+       ],
+       [
+        "8",
+        "34"
+       ]
+      ]
+     }
+    }
+   ],
+   "effects": [
+    "made figure b5"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"figure\",\"after\":\"b4\",\"content\":\"n vs ways(n), n = 1..8\",\"figure\":{\"kind\":\"table\",\"alt\":\"A table of n from 1 to 8 against the number of ways: 1, 2, 3, 5, 8, 13, 21, 34.\",\"caption\":\"n vs ways(n)\",\"cols\":[\"n\",\"ways(n)\"],\"rows\":[[\"1\",\"1\"],[\"2\",\"2\"],[\"3\",\"3\"],[\"4\",\"5\"],[\"5\",\"8\"],[\"6\",\"13\"],[\"7\",\"21\"],[\"8\",\"34\"]]}}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "line",
+    "text": "With steps of 1, 2 or 3 it's tribonacci: f(n) = f(n-1) + f(n-2) + f(n-3)."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b6",
+     "quote": "With steps of 1, 2 or 3 it's tribonacci"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b6",
+     "text": "Push k all the way: allow any step size up to n. The same last-step sum telescopes, $f(n) - f(n-1) = f(n-1)$, and the whole family collapses to $2^{n-1}$."
+    }
+   ],
+   "effects": [
+    "note n2"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b6\",\"quote\":\"With steps of 1, 2 or 3 it's tribonacci\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b6\",\"text\":\"Push k all the way: allow any step size up to n. The same last-step sum telescopes, $f(n) - f(n-1) = f(n-1)$, and the whole family collapses to $2^{n-1}$.\"}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "line",
+    "text": "Closed form for the 1-or-2 case: $f(n) = F_{n+1} = \\frac{\\varphi^{n+1} - \\psi^{n+1}}{\\sqrt5}$"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "b7 is correct and they are rolling on their own; I have written two notes in a row already. Quiet board."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"b7 is correct and they are rolling on their own; I have written two notes in a row already. Quiet board.\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "? put my recurrence and the closed form side by side"
+   },
+   "acts": [
+    {
+     "do": "arrange",
+     "blocks": [
+      "b2",
+      "b7"
+     ]
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"arrange\",\"blocks\":[\"b2\",\"b7\"]}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "wrote",
+   "tier": "default",
+   "block": "b9",
+   "event": {
+    "type": "line",
+    "text": "Done. The same trick works for any linear recurrence: the characteristic polynomial."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b9",
+     "quote": "the characteristic polynomial"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b9",
+     "text": "Where it quietly breaks: a repeated root. $f(n)=4f(n-1)-4f(n-2)$ has only $r=2$, and $c\\cdot 2^n$ can't hit two initial values. The fix is $(a+bn)\\,2^n$, an extra factor of $n$ per repeat."
+    },
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "split on the last step, then generalised it straight away: 1-or-2 is Fibonacci, 1-2-3 is tribonacci, closed form via the characteristic polynomial"
+    }
+   ],
+   "effects": [
+    "note n3"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b9\",\"quote\":\"the characteristic polynomial\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b9\",\"text\":\"Where it quietly breaks: a repeated root. $f(n)=4f(n-1)-4f(n-2)$ has only $r=2$, and $c\\\\cdot 2^n$ can't hit two initial values. The fix is $(a+bn)\\\\,2^n$, an extra factor of $n$ per repeat.\"}\n{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"split on the last step, then generalised it straight away: 1-or-2 is Fibonacci, 1-2-3 is tribonacci, closed form via the characteristic polynomial\"}\n"
+  }
+ ],
+ "moment": 9,
+ "recent": "",
+ "current": null
+}

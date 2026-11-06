@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Butterfly Lab</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{--slate:#1a1a19;--chalk:#ece9e2;--chalk2:#c9c5bc;--coach:#a9c4f2;--faint:#6d6a64}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--slate);color:var(--chalk);-webkit-font-smoothing:antialiased;overflow:hidden;font-family:"Instrument Sans",system-ui,sans-serif}
+#bar{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:14px 18px}
+#bar .lbl{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-right:8px}
+#bar button{font:500 12.5px "Instrument Sans",sans-serif;color:var(--chalk2);background:rgba(236,233,226,.04);border:1px solid rgba(236,233,226,.12);border-radius:999px;padding:6px 12px;cursor:pointer}
+#bar button:hover{background:rgba(236,233,226,.09);color:var(--chalk)}
+#bar button.on{border-color:rgba(255,255,255,.5);color:#fff}
+#board{position:absolute;inset:0;overflow:hidden}
+.coach{position:absolute;font-family:Newsreader,serif;font-size:15.5px;line-height:1.55;color:var(--coach);width:300px}
+.coach p{margin:0 0 .45em}
+.coach .aside{font-family:"Instrument Sans",sans-serif;font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:rgba(169,196,242,.55);margin-bottom:.35em}
+.code{position:absolute;font-family:"JetBrains Mono",monospace;font-size:13.5px;line-height:1.8;color:var(--chalk);white-space:pre}
+.code .l{display:block}
+.glint{text-shadow:0 0 10px rgba(255,255,255,.9),0 0 2px #fff;color:#fff;transition:text-shadow .6s,color .6s}
+#track{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#read{position:fixed;right:16px;bottom:12px;z-index:10;font:11px "JetBrains Mono",monospace;color:var(--faint);text-align:right;line-height:1.6}
+#read b{color:var(--chalk2);font-weight:400}
+.cap{position:absolute;font:11px "Instrument Sans",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.dot{position:absolute;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:#7fd1ff;opacity:.55;pointer-events:none;z-index:1}
+
+/* ================= BUTTERFLY CSS — copy into chalkboard.html (replaces the old #nubCoach rules and @keyframes bob) ================= */
+/* the coach's body: a glowing butterfly. All motion (path, wings, bob, glow, trail) comes from one setTimeout loop in JS */
+.nub{position:absolute;z-index:3;pointer-events:none}
+#nubCoach{width:38px;height:32px;margin:-16px 0 0 0;border-radius:0;background:none;transition:opacity .4s;
+  filter:drop-shadow(0 0 4px rgba(255,255,255,.9)) drop-shadow(0 0 14px rgba(255,255,255,.35))}
+#nubCoach .bob,#nubCoach .tilt{width:100%;height:100%}
+#nubCoach svg{width:100%;height:100%;overflow:visible}
+.spark{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.85);pointer-events:none;z-index:3;transition:transform 1.4s ease-out,opacity 1.4s ease-out}
+/* ================= END BUTTERFLY CSS ================= */
+</style>
+</head>
+<body>
+<div id="bar">
+  <span class="lbl">Butterfly lab</span>
+  <button data-a="rest">Rest / hover</button>
+  <button data-a="writing">Writing</button>
+  <button data-a="think">Thinking</button>
+  <button data-a="long">Long flight</button>
+  <button data-a="hop">Short hop</button>
+  <button data-a="point">Point</button>
+  <button data-a="ride">Ride along</button>
+  <button data-a="stress">Retarget ×12</button>
+  <button data-a="tour">▶ Tour</button>
+  <button data-a="trace" id="traceBtn">Trace path</button>
+</div>
+
+<div id="board">
+  <svg id="track"></svg>
+  <div class="coach" id="note"><div class="aside">Pólya</div><p>What is the unknown? Say it in one line before you write any code.</p></div>
+  <div class="code" id="code"><span class="cap" style="top:-26px">your code</span><span class="l">def <span id="t1">get</span>(self, key):</span><span class="l">    node = self.<span id="t2">map</span>.get(key)</span><span class="l">    if node is None: return -1</span><span class="l">    self.<span id="t3">move_to_front</span>(node)</span><span class="l">    return node.val</span></div>
+
+  <!-- ================= BUTTERFLY MARKUP — copy into chalkboard.html (replaces the old <div class="nub" id="nubCoach">…</div>) ================= -->
+  <div class="nub" id="nubCoach"><div class="bob"><div class="tilt"><svg viewBox="-20 -16 40 32" aria-label="the coach">
+    <defs><radialGradient id="wingG" cx="0" cy="0" r="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".98"/><stop offset=".55" stop-color="#f1efe9" stop-opacity=".72"/><stop offset="1" stop-color="#cfcbc2" stop-opacity=".35"/></radialGradient></defs>
+    <g class="w" data-side="1">
+      <path class="hw" d="M1 1 C9 3 14 8 10 13 C6 16 2 9 1 3 Z" fill="url(#wingG)" fill-opacity=".9" stroke="#fff" stroke-width=".55" stroke-opacity=".8"/>
+      <path class="hv" d="M1.5 2 C6 5 9 8 9.5 11.5" fill="none" stroke="#fff" stroke-width=".35" stroke-opacity=".45"/>
+      <path class="fw" d="M1 -1 C5 -14 18 -16 17 -5 C16 1 8 2 1 1 Z" fill="url(#wingG)" stroke="#fff" stroke-width=".6" stroke-opacity=".85"/>
+      <path class="fv" d="M1 -.6 C6 -7 11 -11 15.5 -10.5" fill="none" stroke="#fff" stroke-width=".35" stroke-opacity=".45"/>
+    </g>
+    <g class="w" data-side="-1">
+      <path class="hw" d="M-1 1 C-9 3 -14 8 -10 13 C-6 16 -2 9 -1 3 Z" fill="url(#wingG)" fill-opacity=".9" stroke="#fff" stroke-width=".55" stroke-opacity=".8"/>
+      <path class="hv" d="M-1.5 2 C-6 5 -9 8 -9.5 11.5" fill="none" stroke="#fff" stroke-width=".35" stroke-opacity=".45"/>
+      <path class="fw" d="M-1 -1 C-5 -14 -18 -16 -17 -5 C-16 1 -8 2 -1 1 Z" fill="url(#wingG)" stroke="#fff" stroke-width=".6" stroke-opacity=".85"/>
+      <path class="fv" d="M-1 -.6 C-6 -7 -11 -11 -15.5 -10.5" fill="none" stroke="#fff" stroke-width=".35" stroke-opacity=".45"/>
+    </g>
+    <path class="abd" d="M-1.15 .4 Q-1.3 4.7 0 9.4 Q1.3 4.7 1.15 .4 Z" fill="#fff"/>
+    <ellipse class="thx" cx="0" cy="-2" rx="1.7" ry="2.7" fill="#fff"/>
+    <circle cx="0" cy="-5.6" r="1.25" fill="#fff"/>
+    <path class="ant" d="M-.4 -6.4 C-2 -10.5 -3.8 -12.4 -5.6 -13.2 M.4 -6.4 C2 -10.5 3.8 -12.4 5.6 -13.2" stroke="#fff" stroke-width=".7" fill="none" stroke-linecap="round"/>
+    <circle class="club" cx="-5.6" cy="-13.2" r=".6" fill="#fff"/><circle class="club" cx="5.6" cy="-13.2" r=".6" fill="#fff"/>
+  </svg></div></div></div>
+  <!-- ================= END BUTTERFLY MARKUP ================= -->
+</div>
+<div id="read">max step <b id="rStep">–</b> px · max jerk <b id="rJerk">–</b> px<br><span id="rState">rest</span></div>
+
+<script>
+/* ---------- lab scaffolding (chalkboard.html already has these) ---------- */
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+let speed=1;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
+const board=$('board'),nubC=$('nubCoach');
+const rel=el=>{const r=el.getBoundingClientRect(),b=board.getBoundingClientRect();return{x:r.left-b.left,y:r.top-b.top,w:r.width,h:r.height,r:r.right-b.left,b:r.bottom-b.top};};
+
+/* ================= BUTTERFLY JS — copy into chalkboard.html =================
+   Replaces, in chalkboard.html: the `let flyTok=0,bank=0;` line through the end of the old wings() IIFE, and the old spark().
+   Keeps: visTop, ease, flyC(x,y), spark(x,y), the mood classes think / writing / fly / glide on #nubCoach.
+   Adds (optional): beam(x,y,ms) — the butterfly turns to face a point and shines a ray of light from its head to it.
+   Needs from the page: board, nubC, NS, and (optionally) speed. */
+let flyTok=0,bank=0;
+const visTop=()=>-board.getBoundingClientRect().top; // the board y that is at the top of the window right now
+const ease=t=>-(Math.cos(Math.PI*t)-1)/2;
+const BF=(()=>{
+  const n=nubC,bob=n.querySelector('.bob'),tilt=n.querySelector('.tilt');
+  const spd=()=>typeof speed==='number'&&speed>0?speed:1,R=Math.random,TAU=Math.PI*2,D2R=Math.PI/180;
+  const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,k)=>a+(b-a)*k;
+  // wing outlines (right side, x>0); the hinge is the body axis x=0
+  const SH={fw:[1,-1,5,-14,18,-16,17,-5,16,1,8,2,1,1],hw:[1,1,9,3,14,8,10,13,6,16,2,9,1,3],fv:[1,-.6,6,-7,11,-11,15.5,-10.5],hv:[1.5,2,6,5,9,8,9.5,11.5]};
+  const sides=[...n.querySelectorAll('.w')].map(g=>({s:+(g.dataset.side||1),fw:g.querySelector('.fw'),hw:g.querySelector('.hw'),fv:g.querySelector('.fv'),hv:g.querySelector('.hv')}));
+  const abd=n.querySelector('.abd'),ant=n.querySelector('.ant'),clubs=[...n.querySelectorAll('.club')];
+  // moods: wingbeat period (s), wing angle range (deg, 0 = flat open, 90 = closed upright), wing-coupled bob (px), hover drift
+  const M={rest:{per:2.1,lo:0,hi:66,bob:.35,drift:1},write:{per:.5,lo:4,hi:74,bob:.9,drift:.5},think:{per:.15,lo:16,hi:52,bob:.45,drift:.35},
+           hop:{per:.34,lo:-6,hi:80,bob:1.3,drift:.25},fly:{per:.3,lo:-12,hi:82,bob:1.9,drift:0}};
+  const S={x:0,y:0,vx:0,vy:0,wl:null,wt:null,t:performance.now(),plan:null,done:null,
+    ph:0,rate:TAU/2.1,bf:1,af:1,hold:0,beat:0,p:{...M.rest},gl:0,fa:0,G:1,rot:0,rotV:0,ox:0,oy:0,vxs:0,vys:0,
+    land:-1e9,exc:null,lastCmd:performance.now(),idleNext:6000+R()*5000,cls:'',aim:null,aimK:0,beam:null,trail:[],tr:0,sparkT:0,filt:''};
+  // light trail: a pooled set of fading segments behind the body
+  const trail=document.createElementNS(NS,'svg');trail.setAttribute('aria-hidden','true');
+  trail.setAttribute('style','position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:2;filter:drop-shadow(0 0 3px rgba(255,255,255,.75))');
+  n.parentNode.insertBefore(trail,n);
+  const segs=[...Array(44)].map(()=>{const l=document.createElementNS(NS,'line');l.setAttribute('stroke','#fff');l.setAttribute('stroke-linecap','round');l.setAttribute('opacity',0);trail.appendChild(l);return l;});
+  // keep our own copy of the position; if other code moves the element by hand, adopt that
+  function sync(){const L=parseFloat(n.style.left)||0,T=parseFloat(n.style.top)||0;
+    if(S.wl===null||Math.abs(L-S.wl)>.05||Math.abs(T-S.wt)>.05){S.x=L;S.y=T;S.vx=S.vy=0;if(S.plan){S.plan=null;S.done&&S.done();}S.wl=L;S.wt=T;}}
+  function put(){const l=S.x.toFixed(2),t=S.y.toFixed(2);n.style.left=l+'px';n.style.top=t+'px';S.wl=+l;S.wt=+t;}
+  // timing along the path: cubic Hermite from the current speed (m0) down to rest
+  const herm=(u,m)=>(u*u*u-2*u*u+u)*m+(-2*u*u*u+3*u*u),hermD=(u,m)=>(3*u*u-4*u+1)*m+(-6*u*u+6*u);
+  const bz=(s,a,b,c,d)=>{const v=1-s;return v*v*v*a+3*v*v*s*b+3*v*s*s*c+s*s*s*d;},bzD=(s,a,b,c,d)=>{const v=1-s;return 3*(v*v*(b-a)+2*v*s*(c-b)+s*s*(d-c));};
+  function plan(x,y){sync();const px=S.x,py=S.y,dx=x-px,dy=y-py,d=Math.hypot(dx,dy),v0=Math.hypot(S.vx,S.vy);
+    if(S.done){const f=S.done;S.done=null;f();}
+    if(d<1.5&&v0<30){S.plan=null;n.classList.remove('fly','glide');return Promise.resolve();}
+    const back=v0>25&&d?Math.max(0,-(S.vx*dx+S.vy*dy)/(v0*d)):0,hop=d<60,T=((hop?420+d*4:Math.min(1900,700+d*.95))+back*v0*.5)/spd(),Ts=T/1000;
+    let nx=d?-dy/d:0,ny=d?dx/d:-1;if(ny>0){nx=-nx;ny=-ny;}              // bend the path upward: butterflies lift, then drop in
+    const lift=hop?d*.18:Math.min(90,30+d*.16),side=(R()-.5)*d*.08;
+    const W=board.clientWidth,top=Math.min(py,y,visTop()+28),cx=v=>clamp(v,12,W-50),cy=v=>Math.max(v,top);
+    let c1,m0=0;
+    if(v0>25){const dot=d?(S.vx*dx+S.vy*dy)/(v0*d):1;let a=Math.max(d*.3,18,v0*.11*(1.4-dot)); /* a target behind it: wider, rounder turn */m0=v0*Ts/(3*a);if(m0>2.6){m0=2.6;a=v0*Ts/(3*m0);}c1=[px+S.vx/v0*a,py+S.vy/v0*a];} // leave along the current velocity: no kink
+    else c1=[cx(px+dx*.28+nx*lift+side),cy(py+dy*.28+ny*lift)];
+    const c2=[cx(px+dx*.72+nx*lift*.55-side),cy(py+dy*.72+ny*lift*.55)];
+    const gw=[];if(!hop&&d>220){const c=.4+R()*.18,h=.06+R()*.05;gw.push([c-h,c+h]);if(d>650&&R()<.6)gw.push([.7,.76+R()*.04]);}
+    S.plan={p0:[px,py],c1,c2,p3:[x,y],t0:S.t,T,m0,hop,gw}; // clock starts at the last drawn frame, where (x,y,v) were measured: no lost frame on retarget
+    n.classList.toggle('fly',!hop);if(hop)n.classList.remove('glide');
+    S.lastCmd=performance.now();               // an idle flutter in progress is left to ease out on its own
+    return new Promise(r=>S.done=r);}
+  function tick(){const now=performance.now(),dt=clamp((now-S.t)/1000,0,.25),ts=now/1000;S.t=now;sync();
+    const c=n.classList,K=k=>1-Math.exp(-dt*k);
+    // 1. the path
+    const P=S.plan;
+    if(P){const u=Math.min(1,(now-P.t0)/P.T),s=herm(u,P.m0),ds=hermD(u,P.m0)/(P.T/1000);
+      S.x=bz(s,P.p0[0],P.c1[0],P.c2[0],P.p3[0]);S.y=bz(s,P.p0[1],P.c1[1],P.c2[1],P.p3[1]);
+      S.vx=bzD(s,P.p0[0],P.c1[0],P.c2[0],P.p3[0])*ds;S.vy=bzD(s,P.p0[1],P.c1[1],P.c2[1],P.p3[1])*ds;
+      if(!P.hop)c.toggle('glide',P.gw.some(g=>u>g[0]&&u<g[1]));
+      if(u>=1){S.plan=null;S.vx=S.vy=0;c.remove('fly','glide');if(!P.hop)S.land=now;const f=S.done;S.done=null;f&&f();}
+      put();}
+    // 2. mood → wing parameters (all eased, so nothing ever snaps)
+    if(c.value!==S.cls){S.cls=c.value;S.lastCmd=now;}
+    const flying=!!S.plan&&!S.plan.hop||c.contains('fly'),glide=c.contains('glide'),think=c.contains('think'),writing=c.contains('writing');
+    const m=flying||glide?M.fly:(S.plan||S.exc)?M.hop:think?M.think:writing?M.write:M.rest,restMood=m===M.rest;
+    for(const k of['lo','hi','bob','drift'])S.p[k]+=(m[k]-S.p[k])*K(7);
+    S.gl+=((glide?1:0)-S.gl)*K(glide?9:6);S.fa+=((flying?1:0)-S.fa)*K(4);
+    if(now>S.hold&&restMood===false)S.hold=0;
+    const rt=S.hold>now?.05:TAU/m.per*S.bf;S.rate+=(rt-S.rate)*K(restMood?3:9);
+    S.ph+=S.rate*dt*spd();
+    const beat=Math.floor(S.ph/TAU);if(beat!==S.beat){S.beat=beat;S.bf=.86+R()*.3;S.af=.84+R()*.16;  // irregular beats
+      if(restMood&&!S.exc&&R()<.38)S.hold=now+1100+R()*2200;}                                    // basking: wings stay open a while
+    // 3. wings, in perspective: each wing rotates up about the body axis; the near edge grows as it rises toward you
+    const span=(S.p.hi-S.p.lo)*S.af,shut=ph=>.5-.5*Math.cos(ph),g=S.gl,hover=14+1.6*Math.sin(ts*37);
+    const thF=lerp(S.p.lo+span*shut(S.ph),hover,g)*D2R,thH=lerp((S.p.lo+span*shut(S.ph-.45))*.93,hover-2,g)*D2R; // hindwing trails the forewing
+    const sw=(-4+6*Math.sin(S.ph))*(1-g)*D2R;
+    const pj=(pts,th,al,sd,cmd)=>{const cs=Math.cos(th),sn=Math.sin(th),ca=Math.cos(al),sa=Math.sin(al),o=[];
+      for(let i=0;i<pts.length;i+=2){const x=pts[i],y=pts[i+1],xr=x*ca-y*sa,yr=x*sa+y*ca,k=90/(90-xr*sn);o.push((sd*xr*cs*k).toFixed(2)+' '+(yr*k).toFixed(2));}
+      return cmd(o);};
+    const closed=o=>`M${o[0]} C${o[1]} ${o[2]} ${o[3]} C${o[4]} ${o[5]} ${o[6]} Z`,open=o=>`M${o[0]} C${o[1]} ${o[2]} ${o[3]}`;
+    for(const w of sides){w.fw.setAttribute('d',pj(SH.fw,thF,sw*w.s,w.s,closed));w.fv.setAttribute('d',pj(SH.fv,thF,sw*w.s,w.s,open));
+      w.hw.setAttribute('d',pj(SH.hw,thH,-sw*.5*w.s,w.s,closed));w.hv.setAttribute('d',pj(SH.hv,thH,-sw*.5*w.s,w.s,open));}
+    // 4. the body's small motions, kept apart from the path (style.left/top stay the path)
+    let ox=0,oy=0;const D=S.p.drift;
+    ox+=(2.4*Math.sin(ts*.83)+1.2*Math.sin(ts*1.91+1))*D;oy+=(3*Math.sin(ts*1.07+2)+1.3*Math.sin(ts*2.3))*D; // hover drift
+    oy+=-S.p.bob*(1-g)*Math.sin(S.ph);                                                                         // each downstroke lifts it
+    ox+=S.fa*(3*Math.sin(ts*2.9)+1.6*Math.sin(ts*5.3+1));oy+=S.fa*2.2*Math.sin(ts*3.7+.5);                    // the wobble of real flight
+    const lt=(now-S.land)/1000;if(lt<2.5)oy+=1.6*(1-Math.cos(lt*6))*Math.exp(-lt*2.4);                         // soft landing: sink, settle
+    if(!S.plan&&!S.exc&&restMood&&now-S.lastCmd>S.idleNext){const sd=R()<.5?-1:1;S.exc={t0:now,T:1500+R()*700,dx:sd*(8+R()*9),dy:-(5+R()*9)};S.idleNext=7000+R()*8000;}
+    if(S.exc){const q=(now-S.exc.t0)/S.exc.T;if(q>=1){S.exc=null;S.lastCmd=now;}else{const e=Math.sin(Math.PI*q)**2;ox+=e*(S.exc.dx+3*Math.sin(TAU*q));oy+=e*S.exc.dy;}} // idle: flutter off, come back
+    const vox=(ox-S.ox)/(dt||.016),voy=(oy-S.oy)/(dt||.016);S.ox=ox;S.oy=oy;
+    S.vxs+=(S.vx+vox-S.vxs)*K(6);S.vys+=(S.vy+voy-S.vys)*K(6);
+    bob.style.transform=`translate(${ox.toFixed(2)}px,${oy.toFixed(2)}px)`;
+    // 5. heading and bank: lean into the direction of travel; turn to face what it points at
+    const cxB=S.x+19+ox,cyB=S.y+oy;
+    S.aimK+=((S.aim?1:0)-S.aimK)*K(5);
+    let rt2=34*Math.tanh(S.vxs/380)+S.fa*4*Math.sin(ts*2.3)+1.8*Math.sin(ts*.6)*D;
+    if(S.aim||S.aimK>.01){const a=S.aim||S.lastAim;if(a){S.lastAim=a;rt2=lerp(rt2,clamp(Math.atan2(a.x-cxB,cyB-a.y)/D2R,-80,80),S.aimK);}}
+    const r0=S.rot;S.rot+=(rt2-S.rot)*K(5);S.rotV+=((S.rot-r0)/(dt||.016)-S.rotV)*K(8);bank=S.rot;
+    tilt.style.transform=`rotate(${S.rot.toFixed(2)}deg)`;
+    // 6. body flex: the abdomen trails turns and pumps with the beat; the antennae lag behind motion
+    const bx=clamp(-S.rotV*.025,-2.2,2.2)+.25*Math.sin(S.ph)*S.p.bob,len=9.4+.45*Math.cos(S.ph)*Math.min(1,S.p.bob);
+    abd.setAttribute('d',`M-1.15 .4 Q${(bx*.4-1.3).toFixed(2)} ${(len*.5).toFixed(2)} ${bx.toFixed(2)} ${len.toFixed(2)} Q${(bx*.4+1.3).toFixed(2)} ${(len*.5).toFixed(2)} 1.15 .4 Z`);
+    const tdx=clamp(-S.vxs*.0035,-1.4,1.4),tdy=clamp(S.vys*.003,-1,1.4)+.35*Math.sin(ts*1.3),aL=[-5.6+tdx,-13.2+tdy],aR=[5.6+tdx,-13.2+tdy*.9];
+    ant.setAttribute('d',`M-.4 -6.4 C-2 -10.5 ${(-3.8+tdx*.5).toFixed(2)} ${(-12.4+tdy*.5).toFixed(2)} ${aL[0].toFixed(2)} ${aL[1].toFixed(2)} M.4 -6.4 C2 -10.5 ${(3.8+tdx*.5).toFixed(2)} ${(-12.4+tdy*.5).toFixed(2)} ${aR[0].toFixed(2)} ${aR[1].toFixed(2)}`);
+    clubs[0].setAttribute('cx',aL[0].toFixed(2));clubs[0].setAttribute('cy',aL[1].toFixed(2));clubs[1].setAttribute('cx',aR[0].toFixed(2));clubs[1].setAttribute('cy',aR[1].toFixed(2));
+    // 7. glow that breathes; brighter and quicker while it thinks
+    S.G+=((1+(think?.55:0)+(writing?.12:0)+(flying?.15:0))-S.G)*K(3);
+    const gg=S.G*(1+(think?.16*Math.sin(ts*TAU/1.4):.09*Math.sin(ts*TAU/4.6))),f=`drop-shadow(0 0 ${(3.6*gg).toFixed(1)}px rgba(255,255,255,${Math.min(1,.82*gg).toFixed(2)})) drop-shadow(0 0 ${(13*gg).toFixed(1)}px rgba(255,255,255,${(.3*gg).toFixed(2)}))`;
+    if(f!==S.filt){n.style.filter=f;S.filt=f;}
+    // 8. a faint light trail, strong only at speed
+    const sp=Math.hypot(S.vxs,S.vys);S.tr+=(clamp((sp-40)/420,0,1)-S.tr)*K(5);
+    const L=S.trail,last=L[L.length-1];
+    if(!last||Math.hypot(cxB-last.x,cyB+2-last.y)>.8)L.push({x:cxB,y:cyB+2,t:now,a:S.tr});
+    while(L.length&&(now-L[0].t>650||L.length>segs.length+1))L.shift();
+    for(let i=0;i<segs.length;i++){const l=segs[i],a=L[i],b=L[i+1];
+      if(!a||!b){l.setAttribute('opacity',0);continue;}
+      const age=1-(now-a.t)/650,o=age*age*.42*Math.min(a.a,b.a);
+      l.setAttribute('x1',a.x.toFixed(1));l.setAttribute('y1',a.y.toFixed(1));l.setAttribute('x2',b.x.toFixed(1));l.setAttribute('y2',b.y.toFixed(1));
+      l.setAttribute('stroke-width',(.5+1.4*age).toFixed(2));l.setAttribute('opacity',o.toFixed(3));}
+    if(flying&&now-S.sparkT>150){S.sparkT=now;if(R()<.45){const a=S.rot*D2R;spark(cxB-Math.sin(a)*8,cyB+Math.cos(a)*8);}}
+    // 9. the beam, if pointing
+    if(S.beam)drawBeam(now,cxB,cyB);}
+  // beam: turn toward (x,y), then a thin ray of light grows from the head to it, holds, and slides off
+  function beam(x,y,ms=2400){if(S.beam)S.beam.end();S.aim={x,y};S.lastCmd=performance.now();
+    const g=document.createElementNS(NS,'g'),id='bmG'+(++flyTok),grad=document.createElementNS(NS,'linearGradient'),ln=document.createElementNS(NS,'line'),dot=document.createElementNS(NS,'circle');
+    grad.id=id;grad.setAttribute('gradientUnits','userSpaceOnUse');grad.innerHTML='<stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/>';
+    ln.setAttribute('stroke',`url(#${id})`);ln.setAttribute('stroke-width','1.3');ln.setAttribute('stroke-linecap','round');
+    dot.setAttribute('r','2.6');dot.setAttribute('fill','#fff');dot.setAttribute('opacity',0);
+    g.append(grad,ln,dot);trail.appendChild(g);
+    return new Promise(res=>{const b=S.beam={x,y,t0:performance.now()+380/spd(),ms:ms/spd(),g,grad,ln,dot,end(){g.remove();if(S.beam===b){S.beam=null;S.aim=null;}res();}};});}
+  function drawBeam(now,cx,cy){const b=S.beam,a=S.rot*D2R,hx=cx+Math.sin(a)*6.6,hy=cy-Math.cos(a)*6.6,e=t=>t<0?0:t>1?1:1-Math.pow(1-t,3);
+    const t=now-b.t0,grow=e(t/380),tail=e((t-(b.ms-420))/420),A=[lerp(hx,b.x,tail),lerp(hy,b.y,tail)],B=[lerp(hx,b.x,grow),lerp(hy,b.y,grow)];
+    for(const[k,v]of[['x1',A[0]],['y1',A[1]],['x2',B[0]],['y2',B[1]]]){b.ln.setAttribute(k,v.toFixed(1));b.grad.setAttribute(k,v.toFixed(1));}
+    b.ln.setAttribute('opacity',t<0?0:(1-tail*.6).toFixed(2));
+    b.dot.setAttribute('cx',b.x);b.dot.setAttribute('cy',b.y);b.dot.setAttribute('opacity',(grow>.98?(1-tail)*.8:0).toFixed(2));
+    if(t>b.ms)b.end();}
+  (function loop(){try{tick();}catch(e){console.error(e);}setTimeout(loop,16);})();
+  return{plan,beam,S};
+})();
+// the butterfly's flight: a curved path that leaves along its current heading, lifts, glides a little, and settles. Safe to call every frame.
+function flyC(x,y){const n=nubC;n._tx=x;n._ty=y;++flyTok;return BF.plan(x,y);}
+const beam=(x,y,ms)=>BF.beam(x,y,ms);
+function spark(x,y){const sp=document.createElement('div');sp.className='spark';sp.style.left=x+(Math.random()-.5)*8+'px';sp.style.top=y+(Math.random()-.5)*8+'px';board.appendChild(sp);
+  setTimeout(()=>{sp.style.transform=`translate(${(Math.random()-.5)*12}px,${12+Math.random()*14}px)`;sp.style.opacity=0;},30);setTimeout(()=>sp.remove(),1600);}
+/* ================= END BUTTERFLY JS ================= */
+
+/* ---------- lab: demos ---------- */
+const note=$('note'),code=$('code'),track=$('track');
+let W,H,trackPath,tokenEl;
+function layout(){W=board.clientWidth;H=board.clientHeight;
+  Object.assign(note.style,{left:W*.56+'px',top:H*.2+'px'});Object.assign(code.style,{left:W*.1+'px',top:H*.42+'px'});
+  track.innerHTML='';const y0=H*.84;
+  const d=`M${W*.12} ${y0} C${W*.3} ${y0-90} ${W*.42} ${y0+40} ${W*.55} ${y0-20} S${W*.78} ${y0-80} ${W*.88} ${y0-10}`;
+  trackPath=document.createElementNS(NS,'path');trackPath.setAttribute('d',d);trackPath.setAttribute('fill','none');trackPath.setAttribute('stroke','rgba(236,233,226,.14)');trackPath.setAttribute('stroke-width','1.3');trackPath.setAttribute('stroke-dasharray','3 6');track.appendChild(trackPath);
+  tokenEl=document.createElementNS(NS,'circle');tokenEl.setAttribute('r',6);tokenEl.setAttribute('fill','#ece9e2');const p=trackPath.getPointAtLength(0);tokenEl.setAttribute('cx',p.x);tokenEl.setAttribute('cy',p.y);track.appendChild(tokenEl);}
+layout();
+const home=()=>{const r=rel(note);return[r.x-48,r.y+16];};
+nubC.style.left=home()[0]+'px';nubC.style.top=home()[1]+'px';
+let run=0;const live=()=>run;const state=s=>$('rState').textContent=s;
+function clearMood(){nubC.classList.remove('think','writing');document.querySelectorAll('.glint').forEach(e=>e.classList.remove('glint'));}
+
+const demos={
+  async rest(){state('rest / hover — slow wingbeats, basking holds, drift; idle flutter after a few seconds');clearMood();await flyC(...home());},
+  async writing(){const my=++run;state('writing — hovering beside the note, hopping down line by line');clearMood();
+    const r=rel(note);await flyC(r.x-48,rel(note.lastElementChild).b-8);if(my!==run)return;
+    nubC.classList.add('writing');const p=document.createElement('p');note.appendChild(p);
+    const txt='Good. Now: have you seen a problem with the same unknown? An LRU cache is a map plus an order. Which structure gives you order in O(1)?';
+    for(let i=0;i<txt.length;i++){if(my!==run)break;const s=document.createElement('span');s.textContent=txt[i];p.appendChild(s);
+      if(i%3===0){const q=rel(s),x=rel(note).x-48,y=q.y+q.h*.55;if(nubC._ty==null||Math.abs(nubC._ty-y)>8||Math.abs(nubC._tx-x)>4)flyC(x,y);}
+      await sleep(/[.,:?]/.test(txt[i])?110:24+Math.random()*20);}
+    nubC.classList.remove('writing');await sleep(500);if(my!==run)return;
+    const nr=rel(note);await flyC(nr.x-48,nr.b-10);
+    if(note.children.length>3)note.children[2].remove();},
+  async think(){const my=++run;state('thinking — rapid shallow shiver (warming up), brighter quicker glow');clearMood();nubC.classList.add('think');await sleep(2800);if(my===run)nubC.classList.remove('think');},
+  async long(){run++;state('long flight — lifts on an arc, irregular flaps, glides, banks, soft landing');clearMood();
+    const x=parseFloat(nubC.style.left);await (x>W/2?flyC(W*.08,H*.2):flyC(W*.84,H*.68));},
+  async hop(){run++;state('short hop');clearMood();const x=parseFloat(nubC.style.left),y=parseFloat(nubC.style.top);await flyC(clamp(x+(Math.random()<.5?-1:1)*(25+Math.random()*20),20,W-60),clamp(y+(Math.random()-.5)*50,90,H-40));},
+  async point(){const my=++run;clearMood();const ids=['t1','t2','t3'],t=$(ids[Math.floor(Math.random()*3)]);state('point — flies beside your code, turns, and lights the token');
+    const cr=rel(code),q=rel(t);await flyC(cr.r+40,q.y+q.h/2);if(my!==run)return;
+    setTimeout(()=>t.classList.add('glint'),600);await beam(q.r+3,q.y+q.h/2,2600);t.classList.remove('glint');},
+  async ride(){const my=++run;clearMood();state('ride along — follows a moving token, re-aiming ~11×/s');
+    const L=trackPath.getTotalLength(),stops=[0,.3,.55,.78,1],at=f=>trackPath.getPointAtLength(L*f);
+    const p0=at(0);tokenEl.setAttribute('cx',p0.x);tokenEl.setAttribute('cy',p0.y);await flyC(p0.x-19,p0.y-34);await sleep(300);
+    for(let i=1;i<stops.length&&my===run;i++){const a=stops[i-1],b=stops[i],t0=performance.now(),dur=1300;let lastF=0;
+      for(;;){const k=Math.min(1,(performance.now()-t0)/dur),f=a+(b-a)*ease(k),p=at(f);tokenEl.setAttribute('cx',p.x);tokenEl.setAttribute('cy',p.y);
+        if(performance.now()-lastF>90){lastF=performance.now();flyC(p.x-19,p.y-34);}if(k>=1||my!==run)break;await new Promise(r=>setTimeout(r,16));}
+      const p=at(b);flyC(p.x-19,p.y-34);await sleep(650);}
+    },
+  async stress(){const my=++run;clearMood();state('retarget ×12 — new target every 220 ms, mid-flight');
+    for(let i=0;i<12&&my===run;i++){flyC(80+Math.random()*(W-200),110+Math.random()*(H-200));await sleep(220);}
+    if(my===run)await flyC(...home());},
+  async tour(){const t=++tourTok;for(const k of['rest','think','writing','hop','long','point','ride','long','rest']){if(t!==tourTok)break;await demos[k]();await sleep(900);}},
+};
+let tourTok=0;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+/* ---------- jump detector: samples the rendered thorax every ~16 ms ---------- */
+const thx=nubC.querySelector('.thx'),samp=[];let maxStep=0,maxJerk=0,tracing=false;
+(function sample(){const r=thx.getBoundingClientRect(),b=board.getBoundingClientRect(),p={x:r.left+r.width/2-b.left,y:r.top+r.height/2-b.top,t:performance.now()};
+  samp.push(p);if(samp.length>4000)samp.shift();const n=samp.length;
+  if(n>2){const a=samp[n-3],c=samp[n-2],dtc=p.t-c.t;if(dtc<40){const st=Math.hypot(p.x-c.x,p.y-c.y),jk=Math.hypot(p.x-2*c.x+a.x,p.y-2*c.y+a.y);
+    maxStep=Math.max(maxStep,st);maxJerk=Math.max(maxJerk,jk);$('rStep').textContent=maxStep.toFixed(1);$('rJerk').textContent=maxJerk.toFixed(1);}}
+  if(tracing&&n%2===0){const d=document.createElement('div');d.className='dot';d.style.left=p.x+'px';d.style.top=p.y+'px';board.appendChild(d);setTimeout(()=>d.remove(),6000);}
+  setTimeout(sample,16);})();
+window.labStats=()=>{const out=[];for(let i=2;i<samp.length;i++){const a=samp[i-2],c=samp[i-1],p=samp[i];if(p.t-c.t>40)continue;out.push({step:Math.hypot(p.x-c.x,p.y-c.y),jerk:Math.hypot(p.x-2*c.x+a.x,p.y-2*c.y+a.y),dt:p.t-c.t});}
+  const mx=k=>Math.max(...out.map(o=>o[k]));return{n:out.length,maxStep:+mx('step').toFixed(2),maxJerk:+mx('jerk').toFixed(2),maxDt:+mx('dt').toFixed(1)};};
+window.labReset=()=>{samp.length=0;maxStep=maxJerk=0;};
+
+document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+  if(a==='trace'){tracing=!tracing;b.classList.toggle('on',tracing);return;}
+  if(a!=='tour')tourTok++;maxStep=maxJerk=0;demos[a]();});
+addEventListener('resize',layout);
+</script>
+</body>
+</html>

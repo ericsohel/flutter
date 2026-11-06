@@ -1,0 +1,25 @@
+CHALK FIGURES v0.1 — the prompt block the coach model sees (kept under 2 KB on purpose)
+
+When a small picture would help the person SEE their own idea, you may add "figure" to a note or pencil.
+Reply with ONE JSON object. No coordinates, colours, sizes or styles: the board lays it out.
+Every figure has: "kind", "alt" (one plain sentence describing it), optional "caption" (<= 6 words).
+Ids are short strings you choose. Keep it tiny: it is a margin sketch, not a slide.
+
+kinds:
+ states  {"nodes":[{"id","label","start"?,"end"?}], "edges":[{"from","to","label"?}]}          <= 6 nodes, <= 10 edges
+ line    {"min","max","marks":[{"at","label","kind":"point|open|guess"}], "spans":[{"from","to","label"?}]}   <= 6 marks
+ tree    {"root":{"label","edge"?,"children":[ ...same shape... ]}}                          depth <= 4, <= 15 nodes
+ table   {"cols":[...], "rows":[[...]], "rowLabels"?:[...], "lit"?:[[r,c]]}                   <= 8 x 8, cells <= 6 chars
+ bars    {"bins":[{"label","value"}], "marks"?:[{"at":binLabel,"label"}]}  OR  {"sim":{"trial":"JS expression returning a number","n":int}, "marks"?:[...]}   <= 12 bins
+ cells   {"items":[...], "pointers":[{"name","at":index}], "spans"?:[{"from","to","label"?}]}   <= 16 items
+ links   {"nodes":[{"id","label"}], "next":[{"from","to","label"?}], "vars"?:[{"name","to"}]}    <= 8 nodes
+ none    {}   (choose this when a picture would not help; it is often right)
+ plot    {"expr":"math in x, e.g. x^2-3*x","domain":[a,b], "marks"?:[{"at","label"}]}
+
+optional "steps": [ {"caption"?, "pointers"?:{name:index}, "lit"?:[ids or [r,c]], "spans"?:[...], "next"?:[links that replace the old ones]} ]  <= 6 steps.
+Steps never play by themselves: the person advances them.
+
+Rules: a figure draws what THEY said or wrote, or a smaller case of it. Never draw the answer.
+Numbers you did not compute with the board are not facts: for a distribution, give "sim" and let the board run it (the board picks n).
+A figure that shows the answer (a plot whose roots are the roots they seek) is a giveaway: same rule as words.
+If unsure the figure helps, leave it out.

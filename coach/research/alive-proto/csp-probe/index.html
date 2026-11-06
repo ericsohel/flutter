@@ -1,0 +1,48 @@
+<title>Flutter CSP Probe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* one column of test rows; a lab printout */
+:root { --bg:#f6f5f2; --fg:#1d1c1a; --soft:#6b6862; --ok:#1f7a70; --bad:#b4472a; --rule:#dcd9d2;
+  --mono: "Geist Mono", ui-monospace, Menlo, monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#1a1a19; --fg:#e9e7e2; --soft:#a9a69e; --ok:#93d6d0; --bad:#e47e5e; --rule:#33322f; color-scheme: dark } }
+:root[data-theme="dark"] { --bg:#1a1a19; --fg:#e9e7e2; --soft:#a9a69e; --ok:#93d6d0; --bad:#e47e5e; --rule:#33322f; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--mono); font-size: 13px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px; }
+h1 { font-size: 16px; font-weight: 500; margin: 0 0 4px }
+p { color: var(--soft); margin: 0 0 16px; max-width: 65ch }
+#out { display: grid; gap: 6px; max-width: 900px }
+.r { display: grid; grid-template-columns: 14ch 1fr; gap: 12px; border-top: 1px solid var(--rule); padding-top: 6px }
+.r span:last-child { min-width: 0; overflow-wrap: anywhere }
+.ok { color: var(--ok) } .bad { color: var(--bad) }
+</style>
+<h1>CSP probe</h1>
+<p>Checks what this artifact frame allows for self-hosting Pyodide: fetching published files, compiling WebAssembly, and loading same-origin scripts and workers.</p>
+<div id="out"></div>
+<script>
+const out = document.getElementById('out');
+const R = {};
+function row(k, v) { R[k] = v; const d = document.createElement('div'); d.className = 'r'; const a = document.createElement('span'); a.textContent = k; const b = document.createElement('span'); b.textContent = v; b.className = /^(FAIL|blocked)/.test(v) ? 'bad' : 'ok'; d.append(a, b); out.append(d); window.__R = R; }
+const viol = [];
+addEventListener('securitypolicyviolation', e => { viol.push(e.violatedDirective + ' ← ' + e.blockedURI); if (!R.policy) row('policy', e.originalPolicy); });
+(async () => {
+  row('location', location.href);
+  let bytes;
+  try { const r = await fetch('tiny.wasm'); bytes = await r.arrayBuffer(); row('fetch rel', 'ok ' + r.status + ' ' + bytes.byteLength + 'B ' + (r.headers.get('content-type') || '')); } catch (e) { row('fetch rel', 'FAIL ' + e); }
+  try { const m = await WebAssembly.instantiate(bytes || new Uint8Array([0,97,115,109,1,0,0,0])); row('wasm page', 'ok ' + (m.instance.exports.add ? m.instance.exports.add(2, 3) : 'empty')); } catch (e) { row('wasm page', 'FAIL ' + e); }
+  try { const r = await fetch('tiny.wasm'); await WebAssembly.instantiateStreaming(r); row('wasm stream', 'ok'); } catch (e) { row('wasm stream', 'FAIL ' + e); }
+  try { new Function('return 1')(); row('new Function', 'ok'); } catch (e) { row('new Function', 'FAIL ' + e); }
+  await new Promise(res => { const s = document.createElement('script'); s.src = 'probe.js'; s.onload = () => { row('script self', self.__probeScript ? 'ok' : 'loaded, no global'); res(); }; s.onerror = () => { row('script self', 'FAIL onerror'); res(); }; document.head.append(s); });
+  await new Promise(res => { const u = URL.createObjectURL(new Blob(['self.__blobScript=1'], { type: 'text/javascript' })); const s = document.createElement('script'); s.src = u; s.onload = () => { row('script blob', self.__blobScript ? 'ok' : 'loaded, no global'); res(); }; s.onerror = () => { row('script blob', 'FAIL onerror'); res(); }; document.head.append(s); });
+  try { const m = await import(new URL('probe.js', location.href).href); row('import()', 'ok'); } catch (e) { row('import()', 'FAIL ' + e); }
+  const runW = (w, label) => new Promise(res => { const t = setTimeout(() => { row(label, 'FAIL timeout'); res(); }, 5000); w.onerror = e => { clearTimeout(t); row(label, 'FAIL ' + (e.message || 'error')); res(); }; w.onmessage = e => { clearTimeout(t); row(label, 'ok ' + JSON.stringify(e.data)); res(); }; w.postMessage(0); });
+  try { await runW(new Worker('worker.js'), 'worker file'); } catch (e) { row('worker file', 'FAIL ' + e); }
+  try {
+    const base = new URL('.', location.href).href;
+    const src = `self.onmessage=async()=>{const r={};try{const b=await (await fetch(${JSON.stringify(base)}+'tiny.wasm')).arrayBuffer();const m=await WebAssembly.instantiate(b);r.wasm='ok '+m.instance.exports.add(2,3)}catch(e){r.wasm='FAIL '+e}try{importScripts(${JSON.stringify(base)}+'probe.js');r.importScripts=self.__probeScript||'no global'}catch(e){r.importScripts='FAIL '+e}try{new Function('return 1')();r.fn='ok'}catch(e){r.fn='FAIL '+e}postMessage(r)}`;
+    await runW(new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))), 'worker blob');
+  } catch (e) { row('worker blob', 'FAIL ' + e); }
+  await new Promise(r => setTimeout(r, 300));
+  row('violations', viol.length ? viol.join(' | ') : 'none');
+  row('done', 'yes');
+})();
+</script>

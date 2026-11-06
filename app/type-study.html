@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyrite Type Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wdth,wght@0,75..100,400..700;1,75..100,400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&family=JetBrains+Mono:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ---------- Lamplight palette (from palette-notes.md); identical for every system so only the type changes ---------- */
+:root{
+  --slate:#1a1a19; --chalk:#ebe8e2; --soft:#aba79f; --faint:#7a776f; --rule:#33322f;
+  --coach:#b6c3ec; --attn:#f2b84b; --correct:#93d6d0; --wrong:#e47e5e; --stroke:#d9d5cc;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--slate);color:var(--chalk);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:hidden;text-rendering:optimizeLegibility;font-kerning:normal}
+
+/* ---------- study chrome (deliberately quiet, not part of any system) ---------- */
+.bar{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 3vw;background:rgba(26,26,25,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);font:500 13px/1.3 "Instrument Sans",system-ui,sans-serif;color:var(--soft)}
+.bar .name{color:var(--chalk);font-weight:600;letter-spacing:-.005em;margin-right:6px}
+.tabs{display:flex;gap:4px}
+.tabs button{all:unset;cursor:pointer;padding:6px 12px;border-radius:999px;color:var(--soft);font:500 13px/1 "Instrument Sans",sans-serif;box-shadow:inset 0 0 0 1px var(--rule)}
+.tabs button:hover{color:var(--chalk)}
+.tabs button[aria-pressed=true]{background:var(--chalk);color:var(--slate);box-shadow:none}
+.tabs button .rec{color:var(--attn);margin-left:4px}
+.tabs button[aria-pressed=true] .rec{color:#9a6a12}
+.bar .meas{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--faint)}
+.bar .meas b{color:var(--soft);font-weight:500}
+.lede{padding:22px 3vw 0;max-width:1100px;font:400 14px/1.6 "Instrument Sans",sans-serif;color:var(--soft)}
+.lede strong{color:var(--chalk);font-weight:600}
+.lede kbd{font:500 11.5px "Geist Mono",monospace;padding:1px 5px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--rule);color:var(--chalk)}
+
+/* ---------- the board: same grid as chalkboard.html ---------- */
+#board{position:relative;padding:7vh 3vw 6vh;background:radial-gradient(ellipse at 50% 40%,transparent 40%,rgba(0,0,0,.35) 100%)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,680px) minmax(0,1fr);gap:var(--gap);margin-bottom:var(--row-gap);align-items:start}
+.row > .side-l{justify-self:end;width:100%;max-width:300px;padding-top:3px}
+.row > .side-r{justify-self:start;width:100%;max-width:300px;padding-top:3px}
+
+/* ---------- every role reads its values from the active system's variables ---------- */
+.you{font-family:var(--you-font);font-size:var(--you-size);line-height:var(--you-lh);letter-spacing:var(--you-ls);font-weight:var(--you-wt);color:var(--chalk);white-space:pre-wrap;font-variation-settings:"wdth" 100}
+.you + .you{margin-top:var(--para-gap)}
+.title{font-size:var(--title-size);font-weight:var(--title-wt);letter-spacing:var(--title-ls);line-height:var(--title-lh);margin-bottom:var(--title-gap);white-space:normal}
+.coach{font-family:var(--coach-font);font-size:var(--coach-size);line-height:var(--coach-lh);letter-spacing:var(--coach-ls);font-weight:var(--coach-wt);font-variation-settings:var(--coach-fvs);color:var(--coach)}
+.coach p{margin:0 0 .45em}
+.coach .reply{font-family:var(--you-font);font-variation-settings:normal;font-size:var(--reply-size);line-height:var(--reply-lh);letter-spacing:var(--reply-ls);font-weight:400;color:var(--soft);margin:.5em 0 .8em;padding-left:12px;border-left:1px solid var(--rule)}
+.coach .aside{font-family:var(--aside-font);font-variation-settings:var(--aside-fvs);font-size:var(--aside-size);font-weight:var(--aside-wt);letter-spacing:var(--aside-ls);text-transform:var(--aside-tt);font-style:var(--aside-style);line-height:1.35;color:var(--aside-color);margin-bottom:.4em}
+.code{font-family:var(--code-font);font-size:var(--code-size);line-height:var(--code-lh);color:var(--chalk);font-variant-ligatures:none}
+.code .l{display:block;white-space:pre;min-height:1em}
+.code .cm{color:var(--soft)}
+.coach.code{font-family:var(--code-font);font-variation-settings:normal;font-size:var(--ccode-size);line-height:var(--code-lh);letter-spacing:0;font-weight:400;color:var(--coach)}
+.coach.code .l{white-space:pre-wrap;padding-left:2ch;text-indent:-2ch}
+.coach.code .cm{color:rgba(182,195,236,.62)}
+
+/* math: KaTeX scaled so its x-height matches the text it sits in */
+.you .katex{font-size:var(--katex)}
+.coach .katex{font-size:var(--katex-coach)}
+.disp{display:block;text-align:center;margin:var(--disp-margin)}
+.disp .katex-display{margin:0;display:flex;justify-content:center;align-items:center}
+.disp .katex{font-size:var(--katex-disp)}
+.katex{-webkit-text-stroke:var(--math-stroke) currentColor}
+.hl{color:var(--attn)}
+.ok{color:var(--correct)}
+.tick{display:inline-block;width:.95em;height:.8em;margin-left:.5em;vertical-align:-.05em}
+.circ{position:relative;display:inline-block}
+.circ::after{content:"";position:absolute;inset:-.28em -.4em -.3em -.42em;border:1.6px solid var(--coach);border-radius:50%;transform:rotate(-3deg);opacity:.9}
+
+/* diagrams: SVG text is sized in rendered px by JS (see sizeDiagram), never in raw viewBox units */
+.fig svg{display:block;width:100%;height:auto;overflow:visible}
+.fig text{font-kerning:normal}
+
+/* spec table under the board */
+.spec{padding:10px 3vw 80px;font:400 13px/1.5 "Instrument Sans",sans-serif;color:var(--soft)}
+.spec h2{font:600 15px/1.3 "Instrument Sans",sans-serif;color:var(--chalk);margin:0 0 4px;letter-spacing:-.005em}
+.spec .why{max-width:860px;margin:0 0 14px;color:var(--soft)}
+.spec table{border-collapse:collapse;width:100%;max-width:1180px}
+.spec th,.spec td{text-align:left;padding:7px 14px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.spec th{font-weight:500;color:var(--faint);font-size:12px}
+.spec td:first-child{color:var(--chalk);white-space:nowrap}
+.spec td.v{font-family:"Geist Mono",monospace;font-size:12px;color:var(--chalk)}
+@media (max-width:1360px){.coach:not(.code){font-size:var(--coach-size-narrow)}}
+@media (max-width:980px){.row{grid-template-columns:1fr;gap:2vh}.row > .side-l,.row > .side-r{justify-self:stretch;max-width:none}}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <span class="name">Pyrite · type study</span>
+  <div class="tabs" id="tabs"></div>
+  <span class="meas" id="meas"></span>
+</div>
+<p class="lede">Every system is shown <strong>at real size</strong> on the same grid as <code>chalkboard.html</code> (680px centre, side notes up to 300px), with the Lamplight palette held constant so only the type changes. Switch with the buttons or <kbd>1</kbd>–<kbd>4</kbd>. The readout on the right measures characters per line for your writing and for a coach note at this window width. Resize the window to about 1280px to see the side columns at their narrowest.</p>
+
+<div id="board">
+  <!-- row 1: title, problem, guess -->
+  <div class="row">
+    <div class="side-l">
+      <div class="coach" style="margin-top:9.2em">
+        <div class="aside">guess first, then check</div>
+        <p>Good. A guess on the board is something we can test.</p>
+      </div>
+    </div>
+    <div>
+      <div class="you title">Dice, conditioned</div>
+      <div class="you">Roll a fair die until the first 6. Given that every roll was even, what is the expected number of rolls?</div>
+      <div class="you">Guess: <span data-tex="E[N] = 3"></span>, 80% sure.</div>
+    </div>
+    <div class="side-r">
+      <div class="coach" style="margin-top:3.3em">
+        <p>Before any math: guess. A number, and how sure you are.</p>
+        <div class="reply">3. Only 2, 4 and 6 can show up, so it’s like a 3-sided die. 80% sure.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- row 2: inline math with fractions and a sum -->
+  <div class="row">
+    <div class="side-l">
+      <div class="coach" style="margin-top:4.6em">
+        <div class="aside">a heuristic</div>
+        <p>When a model fails on a tiny case, draw what the condition throws away.</p>
+      </div>
+    </div>
+    <div>
+      <div class="you"><span data-tex="P(N=1,\ \text{all even}) = \tfrac16"></span>
+<span data-tex="P(\text{all even}) = \sum_{n\ge1}\left(\tfrac13\right)^{n-1}\tfrac16 = \tfrac14"></span>
+so <span data-tex="P(N=1 \mid \text{all even}) = \dfrac{1/6}{1/4} ="></span> <span class="circ"><span data-tex="\tfrac23"></span></span></div>
+    </div>
+    <div class="side-r">
+      <div class="coach">
+        <p>Test it on the smallest case. What is <span data-tex="P(N=1 \mid \text{all even})"></span>?</p>
+        <p style="margin-top:1.2em">A 3-sided die would give <span data-tex="\tfrac13"></span> here. Your model breaks on the smallest case.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- row 3: diagram -->
+  <div class="row">
+    <div class="side-l">
+      <div class="coach">
+        <p>Three runs. Watch which ones survive.</p>
+        <p>4, 2, 6: kept, <span data-tex="N=3"></span>.</p>
+        <p>2, 3: thrown away.</p>
+      </div>
+    </div>
+    <div class="fig"><svg id="tree" viewBox="0 0 900 450"></svg></div>
+    <div class="side-r">
+      <div class="coach" style="margin-top:6em">
+        <p>The odd rolls don’t disappear. They end the run, and then the run is thrown away. Long runs get thrown away more often.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- row 4: display formula -->
+  <div class="row">
+    <div class="side-l">
+      <div class="coach" style="margin-top:7.4em">
+        <div class="aside">looking back</div>
+        <p>A condition changes which runs you average over.</p>
+      </div>
+    </div>
+    <div>
+      <div class="you">So a run stops at the first roll in <span data-tex="\{1,3,5,6\}"></span>: geometric, with <span data-tex="p = \tfrac23"></span>.
+Which of the four it stops on doesn’t depend on when it stops. So<span class="disp" data-disp="E[N \mid \text{all even}] \;=\; E[N] \;=\; \frac{1}{2/3} \;=\; \textcolor{#f2b84b}{\frac{3}{2}}"></span></div>
+    </div>
+    <div class="side-r">
+      <div class="coach" style="margin-top:2.2em">
+        <p>You guessed 3 at 80%. Where did the intuition go wrong?</p>
+        <div class="reply">“All even” doesn’t just remove the odd faces. It removes long runs, since a long run is more likely to hit an odd number.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- row 5: code + coach code -->
+  <div class="row">
+    <div class="side-l">
+      <div class="coach" style="margin-top:9em">
+        <p>It settles at <span data-tex="1.5"></span>. Your <span data-tex="3"></span> was twice too high.</p>
+      </div>
+    </div>
+    <div class="code" id="code"></div>
+    <div class="side-r">
+      <div class="coach" style="margin-bottom:.6em"><p>Can you check the small case too?</p></div>
+      <div class="coach code" id="ccode"></div>
+    </div>
+  </div>
+</div>
+
+<div class="spec" id="spec"></div>
+
+<script>
+/* =====================================================================
+   The systems. Every value here is what type-notes.md hands to chalkboard.html.
+   ===================================================================== */
+const IS='"Instrument Sans", ui-sans-serif, system-ui, sans-serif';
+const NR='Newsreader, ui-serif, Georgia, serif';
+const SS='"Source Serif 4", ui-serif, Georgia, serif';
+const JB='"JetBrains Mono", ui-monospace, monospace';
+const GM='"Geist Mono", ui-monospace, monospace';
+const SYS={
+  now:{label:'Current',why:'What chalkboard.html ships today, on the Lamplight palette. The coach (15.5px serif) reads much smaller than your writing (17px sans), because Newsreader has a smaller x-height than Instrument Sans. Labels are 11px uppercase at 55% alpha, which is below a comfortable floor on near-black. KaTeX at 1.12em sits a little small and thin next to Instrument Sans. Diagram labels authored in viewBox units shrink by a quarter: the sim chart\'s 15-unit labels render at 11.3px.',
+    v:{gap:'56px','row-gap':'44px','para-gap':'0px',
+      'you-font':IS,'you-size':'17px','you-lh':'1.65','you-ls':'-0.004em','you-wt':'400',
+      'title-size':'32px','title-wt':'600','title-ls':'-0.022em','title-lh':'1.2','title-gap':'.5em',
+      'coach-font':NR,'coach-size':'15.5px','coach-size-narrow':'15.5px','coach-lh':'1.55','coach-ls':'0em','coach-wt':'400','coach-fvs':'normal',
+      'reply-size':'14px','reply-lh':'1.55','reply-ls':'-0.004em',
+      'aside-font':IS,'aside-fvs':'normal','aside-size':'11px','aside-wt':'500','aside-ls':'0.05em','aside-tt':'uppercase','aside-style':'normal','aside-color':'rgba(182,195,236,.55)',
+      'code-font':JB,'code-size':'13.5px','code-lh':'1.8','ccode-size':'12.5px',
+      katex:'1.12em','katex-coach':'1.12em','katex-disp':'1.32em','disp-margin':'.55em 0 .35em','math-stroke':'0px'},
+    d:{head:[21*.756,NR,'italic',400],label:[18*.756,NR,'italic',400],note:[17*.756,NR,'italic',400],frac:[21*.756],cap:[22*.756]}},
+
+  a:{label:'A · Riddled',why:'Riddled\'s own numbers carried over literally: notes at 18px with line-height 1.8, a 44px weight-500 title, and the coach\'s voice in Newsreader pinned at opsz 14, weight 420, at 19px, larger than your writing, exactly as Riddled sets its riddle voice (19px) against your trail (17px). It is the most beautiful at 1440px, but the 19px serif gets only about 22–26 characters per line in a 205–280px side column, so coach notes become tall, ragged stacks. It is also more page than board: everything is big, and long sessions scroll a lot.',
+    v:{gap:'56px','row-gap':'52px','para-gap':'.35em',
+      'you-font':IS,'you-size':'18px','you-lh':'1.8','you-ls':'-0.004em','you-wt':'400',
+      'title-size':'44px','title-wt':'500','title-ls':'-0.032em','title-lh':'1.1','title-gap':'.45em',
+      'coach-font':NR,'coach-size':'19px','coach-size-narrow':'19px','coach-lh':'1.5','coach-ls':'0.004em','coach-wt':'420','coach-fvs':'"opsz" 14',
+      'reply-size':'16px','reply-lh':'1.55','reply-ls':'-0.004em',
+      'aside-font':IS,'aside-fvs':'normal','aside-size':'13.5px','aside-wt':'400','aside-ls':'0em','aside-tt':'none','aside-style':'normal','aside-color':'var(--faint)',
+      'code-font':GM,'code-size':'14.5px','code-lh':'1.65','ccode-size':'13.5px',
+      katex:'1.18em','katex-coach':'1.06em','katex-disp':'1.4em','disp-margin':'.6em 0 .4em','math-stroke':'0px'},
+    d:{head:[17,NR,'italic',420],label:[16,NR,'italic',420],note:[15,NR,'italic',420],frac:[18],cap:[18]}},
+
+  b:{label:'B · Between',rec:true,why:'Recommended. Riddled\'s faces, weights and voice, at a scale between Riddled and Notion. Your writing stays at 17px but gets more air (1.72) and a 36px title at weight 560. The coach moves up to 18px in Newsreader pinned at opsz 14, weight 430. Pinning the optical size at 14 gives a sturdier serif with a 6% taller x-height than the automatic setting, so the coach\'s lowercase is now 94% as tall as yours (today it is 77%) and still fits about 31 characters per line in the narrowest side column (17px below 1360px wide) and 41 at 1440px. Labels become 12.5px sentence case at weight 550: quieter than uppercase and legible on near-black. KaTeX is scaled to match the x-height of the text it sits in and gets a hairline of stroke so Computer Modern does not look anaemic on the dark board. Geist Mono is closest to Riddled\'s SF Mono and has the same sober, narrow grotesque feel as Instrument Sans.',
+    v:{gap:'48px','row-gap':'48px','para-gap':'.3em',
+      'you-font':IS,'you-size':'17px','you-lh':'1.72','you-ls':'-0.006em','you-wt':'400',
+      'title-size':'36px','title-wt':'560','title-ls':'-0.028em','title-lh':'1.12','title-gap':'.45em',
+      'coach-font':NR,'coach-size':'18px','coach-size-narrow':'17px','coach-lh':'1.5','coach-ls':'0.004em','coach-wt':'430','coach-fvs':'"opsz" 14',
+      'reply-size':'15px','reply-lh':'1.55','reply-ls':'-0.004em',
+      'aside-font':IS,'aside-fvs':'normal','aside-size':'12.5px','aside-wt':'550','aside-ls':'0.01em','aside-tt':'none','aside-style':'normal','aside-color':'rgba(182,195,236,.72)',
+      'code-font':GM,'code-size':'14px','code-lh':'1.7','ccode-size':'13px',
+      katex:'1.18em','katex-coach':'1.06em','katex-disp':'1.38em','disp-margin':'.55em 0 .4em','math-stroke':'0.25px'},
+    d:{head:[16,NR,'italic',430],label:[15.5,NR,'italic',430],note:[14.5,NR,'italic',430],frac:[17],cap:[16.5]}},
+
+  c:{label:'C · Notion-leaning',why:'A tighter, more product-like scale in the manner of Notion and Linear: 16px text at 1.6, a 30px title at weight 650, Linear\'s −0.011em body tracking, and uppercase 11.5px labels. The coach uses Source Serif 4 (the closest free cousin of Notion\'s Lyon serif option) at 16px with automatic optical size. It fits the most on screen and feels like a tool. It loses the Riddled warmth: the serif is more bookish than Newsreader, the uppercase labels feel like a dashboard, and 16px on a full-screen board starts to feel small again, which was the user\'s first complaint.',
+    v:{gap:'48px','row-gap':'36px','para-gap':'.2em',
+      'you-font':IS,'you-size':'16px','you-lh':'1.6','you-ls':'-0.011em','you-wt':'400',
+      'title-size':'30px','title-wt':'650','title-ls':'-0.02em','title-lh':'1.2','title-gap':'.4em',
+      'coach-font':SS,'coach-size':'16px','coach-size-narrow':'16px','coach-lh':'1.5','coach-ls':'0em','coach-wt':'400','coach-fvs':'normal',
+      'reply-size':'14.5px','reply-lh':'1.5','reply-ls':'-0.008em',
+      'aside-font':IS,'aside-fvs':'normal','aside-size':'11.5px','aside-wt':'600','aside-ls':'0.08em','aside-tt':'uppercase','aside-style':'normal','aside-color':'rgba(182,195,236,.68)',
+      'code-font':JB,'code-size':'13.5px','code-lh':'1.65','ccode-size':'12.5px',
+      katex:'1.18em','katex-coach':'1.12em','katex-disp':'1.32em','disp-margin':'.5em 0 .35em','math-stroke':'0.2px'},
+    d:{head:[15,IS,'normal',550],label:[14,IS,'normal',450],note:[13.5,IS,'normal',450],frac:[15.5],cap:[15]}},
+};
+const ORDER=['now','a','b','c'];
+const ROLE_ROWS=[
+  ['Title','title-size','title-wt','title-lh','title-ls',v=>'Instrument Sans'],
+  ['Your writing (.you)','you-size','you-wt','you-lh','you-ls',v=>'Instrument Sans'],
+  ['Coach (.coach)','coach-size','coach-wt','coach-lh','coach-ls',v=>fam(v['coach-font'])+(v['coach-fvs']!=='normal'?' · '+v['coach-fvs'].replace(/"/g,''):' · opsz auto')],
+  ['Reply (.reply)','reply-size',null,'reply-lh','reply-ls',v=>'Instrument Sans · soft'],
+  ['Label (.aside)','aside-size','aside-wt',null,'aside-ls',v=>fam(v['aside-font'])+(v['aside-tt']==='uppercase'?' · UPPERCASE':' · sentence case')],
+  ['Code (.code)','code-size',null,'code-lh',null,v=>fam(v['code-font'])],
+  ['Coach code','ccode-size',null,'code-lh',null,v=>fam(v['code-font'])+' · coach colour'],
+  ['Inline math (.katex)','katex',null,null,null,v=>'KaTeX · in coach notes '+v['katex-coach']+' · stroke '+v['math-stroke']],
+  ['Display math','katex-disp',null,null,null,v=>'KaTeX · margin '+v['disp-margin']],
+];
+const fam=s=>s.split(',')[0].replace(/"/g,'');
+
+/* ---------- content ---------- */
+const CODE=[
+ 'import random','',
+ 'def run():',
+ '    n = 0',
+ '    while True:',
+ '        n += 1',
+ '        r = random.randint(1, 6)',
+ '        if r == 6: return n        <c># stopped</c>',
+ '        if r % 2: return None      <c># thrown away</c>','',
+ 'runs = [n for n in (run() for _ in range(10**6)) if n]',
+ 'print(sum(runs) / len(runs))       <c># 1.5004</c>'];
+const CCODE=['<c># the smallest case</c>','p1 = runs.count(1) / len(runs)','assert abs(p1 - 2/3) < 0.01'];
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/&lt;c>/g,'<span class="cm">').replace(/&lt;\/c>/g,'</span>');
+document.getElementById('code').innerHTML=CODE.map(l=>`<span class="l">${esc(l)||' '}</span>`).join('');
+document.getElementById('ccode').innerHTML=CCODE.map(l=>`<span class="l">${esc(l)}</span>`).join('');
+document.querySelectorAll('[data-tex]').forEach(e=>e.innerHTML=katex.renderToString(e.dataset.tex,{throwOnError:false}));
+document.querySelectorAll('[data-disp]').forEach(e=>e.innerHTML=katex.renderToString(e.dataset.disp,{throwOnError:false,displayMode:true,trust:true,strict:false}));
+// a tick after the answer, in the "correct" colour, drawn as a shape, never colour alone
+document.querySelector('.disp .katex-display').insertAdjacentHTML('beforeend','<svg class="tick" viewBox="0 0 22 18" style="position:relative;left:.2em"><path d="M2 9 L8 15 L20 2" fill="none" stroke="#93d6d0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+
+/* ---------- the diagram (dice tree from dice.html), with every label sized in rendered px ---------- */
+const NS='http://www.w3.org/2000/svg',svg=document.getElementById('tree');
+const C={chalk:'#ebe8e2',soft:'#aba79f',faint:'#7a776f',coach:'#b6c3ec',g:'#93d6d0',p:'#e47e5e',stroke:'#d9d5cc'};
+const PIPS={1:[[.5,.5]],2:[[.28,.28],[.72,.72]],3:[[.27,.27],[.5,.5],[.73,.73]],4:[[.28,.28],[.72,.28],[.28,.72],[.72,.72]],5:[[.27,.27],[.73,.27],[.5,.5],[.27,.73],[.73,.73]],6:[[.28,.24],[.72,.24],[.28,.5],[.72,.5],[.28,.76],[.72,.76]]};
+function el(tag,a,parent=svg){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);parent.appendChild(e);return e;}
+function die(x,y,s,f,c,op=1){const g=el('g',{opacity:op});el('rect',{x,y,width:s,height:s,rx:s*.22,fill:c,'fill-opacity':.06,stroke:c,'stroke-width':2},g);PIPS[f].forEach(([u,v])=>el('circle',{cx:x+u*s,cy:y+v*s,r:s*.075,fill:c},g));}
+const labels=[];   // [element, role, kind] kind: 'text' or 'fo'
+function T(x,y,s,c,role,anchor='middle'){const t=el('text',{x,y,fill:c,'text-anchor':anchor});t.textContent=s;labels.push([t,role,'text']);return t;}
+function F(x,y,tex,c,role,anchor='middle'){const w=560,h=70,f=el('foreignObject',{x:anchor==='middle'?x-w/2:anchor==='end'?x-w:x,y:y-h/2,width:w,height:h});
+  f.innerHTML=`<div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;display:flex;align-items:center;justify-content:${anchor==='middle'?'center':anchor==='end'?'flex-end':'flex-start'};color:${c}">${katex.renderToString(tex,{throwOnError:false})}</div>`;labels.push([f.firstChild,role,'fo']);return f;}
+[30,330,630].forEach((x0,i)=>{
+  T(x0+120,24,`roll ${i+1}`,C.soft,'head');
+  el('rect',{x:x0,y:38,width:240,height:362,rx:16,fill:'#fff','fill-opacity':.035,stroke:C.faint,'stroke-width':1.3});
+  die(x0+22,60,50,2,C.chalk);die(x0+84,60,50,4,C.chalk);
+  T(x0+146,80,'keep',C.soft,'label','start');T(x0+146,101,'rolling',C.soft,'label','start');F(x0+230,89,'\\dfrac13',C.soft,'frac','end');
+  die(x0+22,168,50,6,C.g);T(x0+146,199,'stop',C.g,'label','start');F(x0+230,193,'\\dfrac16',C.g,'frac','end');
+  die(x0+20,272,40,1,C.p,.7);die(x0+66,272,40,3,C.p,.7);die(x0+112,272,40,5,C.p,.7);
+  T(x0+20,348,'the run is thrown away',C.p,'note','start');F(x0+230,292,'\\dfrac12',C.p,'frac','end');
+  el('rect',{x:x0+10,y:156,width:220,height:234,rx:12,fill:'none',stroke:C.coach,'stroke-width':1.8,'stroke-dasharray':'6 7'});
+  if(i<2){el('path',{d:`M${x0+240} 85 C${x0+270} 85 ${x0+270} 85 ${x0+296} 85`,stroke:C.soft,'stroke-width':2,fill:'none'});el('path',{d:`M${x0+300} 85 l-9 -4 l2.7 4 l-2.7 4 z`,fill:C.soft});}
+});
+F(450,428,'\\text{every roll ends the run with probability }\\tfrac23',C.coach,'cap');
+// keep the label size in screen px whatever width the 900-unit viewBox is drawn at
+function sizeDiagram(sys){const k=svg.getBoundingClientRect().width/900||680/900;
+  labels.forEach(([e,role,kind])=>{const [px,font,style,wt]=sys.d[role];
+    if(kind==='text'){e.setAttribute('font-size',(px/k).toFixed(2));e.setAttribute('font-family',font);e.setAttribute('font-style',style);e.setAttribute('font-weight',wt);
+      e.style.fontVariationSettings=font===NR&&sys.v['coach-fvs']!=='normal'?'"opsz" 14':'normal';}
+    else{e.style.fontSize=(px/k/1.21).toFixed(2)+'px';e.style.webkitTextStroke=sys.v['math-stroke']+' currentColor';}});}
+
+/* ---------- switching + measuring ---------- */
+const root=document.documentElement,tabs=document.getElementById('tabs');
+let cur='b';
+ORDER.forEach((id,i)=>{const b=document.createElement('button');b.innerHTML=`${SYS[id].label}${SYS[id].rec?'<span class="rec">●</span>':''}`;b.title=`key ${i+1}`;b.onclick=()=>use(id);b.dataset.id=id;tabs.appendChild(b);});
+addEventListener('keydown',e=>{const i='1234'.indexOf(e.key);if(i>=0)use(ORDER[i]);});
+const cvs=document.createElement('canvas').getContext('2d');
+const SAMPLE='Roll a fair die until the first 6. Given that every roll was even, what is the expected number of rolls? The odd rolls end the run.';
+function cpl(fontCss,ls,widthPx){cvs.font=fontCss;const w=cvs.measureText(SAMPLE).width,emPx=parseFloat(fontCss.match(/([\d.]+)px/)[1]);const per=(w+SAMPLE.length*parseFloat(ls)*emPx)/SAMPLE.length;return Math.round(widthPx/per);}
+function measure(){const v=SYS[cur].v,mid=document.querySelector('.row > div:nth-child(2)'),side=document.querySelector('.row > .side-r');
+  const you=cpl(`${v['you-wt']} ${v['you-size']} ${v['you-font']}`,v['you-ls'],mid.clientWidth);
+  const co=cpl(`${v['coach-wt']} ${innerWidth<=1360?v['coach-size-narrow']:v['coach-size']} ${v['coach-font']}`,v['coach-ls'],side.clientWidth);
+  document.getElementById('meas').innerHTML=`window <b>${innerWidth}px</b> · you <b>${you} ch</b>/line in ${mid.clientWidth}px · coach <b>${co} ch</b>/line in ${side.clientWidth}px`;}
+function spec(){const s=SYS[cur],v=s.v;
+  document.getElementById('spec').innerHTML=`<h2>${s.label}${s.rec?' (recommended)':''}</h2><p class="why">${s.why}</p><table><tr><th>Role</th><th>Face</th><th>Size</th><th>Weight</th><th>Line height</th><th>Tracking</th></tr>`+
+   ROLE_ROWS.map(([n,sz,wt,lh,ls,f])=>`<tr><td>${n}</td><td>${f(v)}</td><td class="v">${v[sz]}${sz==='coach-size'&&v['coach-size-narrow']!==v['coach-size']?' (≤1360px: '+v['coach-size-narrow']+')':''}</td><td class="v">${wt?v[wt]:'400'}</td><td class="v">${lh?v[lh]:'—'}</td><td class="v">${ls?v[ls]:'0'}</td></tr>`).join('')+
+   `<tr><td>Diagram text</td><td colspan="5">rendered px, whatever the viewBox: heading ${s.d.head[0].toFixed(1)} · label ${s.d.label[0].toFixed(1)} · small note ${s.d.note[0].toFixed(1)} · fractions ${s.d.frac[0].toFixed(1)} · caption ${s.d.cap[0].toFixed(1)} — ${fam(s.d.label[1])} ${s.d.label[2]==='italic'?'italic':''}</td></tr></table>`;}
+function use(id){cur=id;const v=SYS[id].v;for(const k in v)root.style.setProperty('--'+k,v[k]);
+  tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
+  try{history.replaceState(null,'','#'+id);}catch(e){}
+  requestAnimationFrame(()=>{sizeDiagram(SYS[id]);measure();});spec();}
+addEventListener('resize',()=>{sizeDiagram(SYS[cur]);measure();});
+const start=ORDER.includes(location.hash.slice(1))?location.hash.slice(1):'b';
+use(start);
+document.fonts.ready.then(()=>use(cur));
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyrite Clean Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#1a1a19; --ink:#e9e7e2; --soft:#b9b6ae; --muted:#8f8c84; --faint:#5f5d57; --line:#2c2b29;
+  --amber:#f2b84b; --green:#9bc79f; --pink:#e8877c;
+  --gap:30px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Instrument Sans",system-ui,sans-serif;font-size:19px;line-height:1.7;-webkit-font-smoothing:antialiased;padding-bottom:30vh}
+.top{max-width:1080px;margin:0 auto;padding:22px 24px 34px}
+.brand{font-size:14px;letter-spacing:.02em;color:var(--faint)}
+.wrap{position:relative;max-width:1080px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:minmax(0,640px) 300px;gap:110px}
+#page > *{margin:0 0 var(--gap)}
+.t{white-space:pre-wrap}
+.title{font-size:23px;font-weight:500;letter-spacing:-.01em;margin-bottom:10px!important}
+.hes{text-decoration:underline dotted rgba(233,231,226,.35);text-underline-offset:5px}
+.code{font-family:"JetBrains Mono",monospace;font-size:14px;line-height:1.8;color:var(--soft);padding:2px 0 2px 20px;border-left:1px solid var(--line);position:relative}
+.code .l{display:block;white-space:pre;min-height:1.8em}
+.code .st{position:absolute;right:0;top:4px;display:flex;gap:5px}
+.code .st i{width:6px;height:6px;border-radius:50%;background:var(--green);opacity:.8}
+figure{margin:0 0 var(--gap);padding:6px 0 2px 20px;border-left:1px solid rgba(242,184,75,.22)}
+figure svg{display:block;width:100%;height:auto;overflow:visible}
+#overlay{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+
+/* margin: one open note, everything else is a dot by its line */
+.margin{position:relative}
+.dot{position:absolute;left:0;width:22px;height:22px;margin:-11px 0 0 -8px;cursor:pointer;display:grid;place-items:center}
+.dot::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--faint);transition:all .25s}
+.dot:hover::after,.dot.on::after{background:var(--soft);transform:scale(1.4)}
+.note{position:absolute;left:24px;right:0;font-family:Newsreader,serif;font-size:16.5px;line-height:1.55;color:var(--soft);opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s;pointer-events:none}
+.note.show{opacity:1;transform:none;pointer-events:auto}
+.note .you{font-family:"Instrument Sans",sans-serif;font-size:14.5px;color:var(--muted);margin:6px 0}
+.note .meta{font-family:"Instrument Sans",sans-serif;font-size:12px;color:var(--faint);margin-top:6px}
+.note .ghost{font-family:"Instrument Sans",sans-serif;font-size:13.5px;color:var(--faint);text-decoration:line-through;margin-bottom:4px}
+.live{position:absolute;left:24px;right:0;font-family:Newsreader,serif;font-size:17px;line-height:1.55;color:var(--ink)}
+.live::before{content:"";position:absolute;left:-24px;top:.62em;width:7px;height:7px;margin-left:-1px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 5px rgba(242,184,75,.12)}
+.live .reply{margin-top:10px;font-family:"Instrument Sans",sans-serif;font-size:14.5px;color:var(--faint);border-bottom:1px solid var(--line);padding:3px 0}
+.margin.peek .live{opacity:.15;transition:opacity .25s}
+
+.corner{position:fixed;right:22px;bottom:20px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--faint);font-size:14px;cursor:pointer;background:var(--bg)}
+.legend{position:fixed;left:24px;bottom:20px;font-size:12.5px;color:var(--faint)}
+@media (max-width:900px){.wrap{grid-template-columns:1fr;gap:24px}.legend{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="ink" x="-10%" y="-60%" width="120%" height="220%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter>
+</defs></svg>
+
+<div class="top"><div class="brand">pyrite</div></div>
+
+<div class="wrap" id="wrap">
+  <div id="page">
+    <div class="t title" id="b1">LRU cache</div>
+    <div class="t" id="b1b">get(key) and put(key, value), with a fixed capacity. When it’s full, evict the <span id="w_lru">least recently used</span> key. Both in O(1).</div>
+    <div class="t" id="b2">A key is <span id="w_used">used</span> when get or put touches it. Evict the one whose last use is the oldest.</div>
+    <div class="t" id="b3">Capacity 2: put a, put b, get a, put c → <span id="w_b">b is evicted</span>, because get a made a newer.</div>
+    <figure id="f1"><svg id="s1"></svg></figure>
+    <div class="code" id="c1"><span class="st"><i></i><i></i></span><span class="l">c = LRUCache(2)</span><span class="l">c.put('a', 1); c.put('b', 2)</span><span class="l">c.get('a'); c.put('c', 3)</span><span class="l">assert c.get('b') == -1</span><span class="l">assert c.get('a') == 1</span></div>
+    <div class="t" id="b4">Plan: <span class="hes">I think</span> a hashmap + a <span id="w_dll">doubly</span> linked list.</div>
+    <div class="t" id="b5">Plainest: a list, most recent first. get has to <span id="w_scan">scan</span> it, so O(n). The scan is what’s slow.</div>
+    <div class="t" id="b6">Find a key in O(1) → a map. Move it to the front in O(1) → <span id="w_unlink">unlink it from the middle</span> → I need its prev pointer → doubly linked.</div>
+    <figure id="f2"><svg id="s2"></svg></figure>
+    <div class="t" id="b7"><span style="color:var(--faint)">|</span></div>
+  </div>
+  <div class="margin" id="margin"></div>
+  <svg id="overlay"></svg>
+</div>
+
+<div class="legend">mockup · hover the small dots in the margin to reopen earlier notes</div>
+<div class="corner" title="Watch a session · Clear">⋯</div>
+
+<script>
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+const C={ink:'#e9e7e2',soft:'#b9b6ae',mut:'#8f8c84',faint:'#5f5d57',a:'#f2b84b',g:'#9bc79f',p:'#e8877c'};
+let seed=7;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;},J=a=>R()*2*a;
+const ln=(x1,y1,x2,y2,j=.8)=>`M${x1+J(.3)} ${y1+J(.3)} Q${(x1+x2)/2+J(j)} ${(y1+y2)/2+J(j)} ${x2+J(.3)} ${y2+J(.3)}`;
+const box=(x,y,w,h)=>[ln(x,y,x+w,y,.5),ln(x+w,y,x+w,y+h,.5),ln(x+w,y+h,x,y+h,.5),ln(x,y+h,x,y,.5)].join(' ');
+const hd=(x1,y1,x2,y2,h=7)=>{const a=Math.atan2(y2-y1,x2-x1);return ` M${x2} ${y2} L${x2-h*Math.cos(a-.45)} ${y2-h*Math.sin(a-.45)} M${x2} ${y2} L${x2-h*Math.cos(a+.45)} ${y2-h*Math.sin(a+.45)}`;};
+const arr=(x1,y1,x2,y2)=>ln(x1,y1,x2,y2,.4)+hd(x1,y1,x2,y2);
+function oval(cx,cy,rx,ry){let d='',a0=-2.2+J(.3);for(let i=0;i<=32;i++){const a=a0+i/32*(Math.PI*2+.4),k=1+J(.03)+(i/32)*.05;d+=(i?'L':'M')+(cx+Math.cos(a)*rx*k).toFixed(1)+' '+(cy+Math.sin(a)*ry*k).toFixed(1)+' ';}return d;}
+function G(svg){const g=document.createElementNS(NS,'g'),k=document.createElementNS(NS,'g');k.setAttribute('filter','url(#ink)');g.appendChild(k);svg.appendChild(g);g._k=k;return g;}
+function P(g,d,c=C.soft,w=1.5,op=1){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke',c);p.setAttribute('stroke-width',w);p.setAttribute('stroke-linecap','round');p.setAttribute('opacity',op);g._k.appendChild(p);return p;}
+function T(g,x,y,s,c=C.soft,size=15,anchor='middle',it=false){const t=document.createElementNS(NS,'text');Object.entries({x,y,fill:c,'font-family':'Newsreader, serif','font-size':size,'text-anchor':anchor}).forEach(([k,v])=>t.setAttribute(k,v));if(it)t.setAttribute('font-style','italic');t.textContent=s;g.appendChild(t);return t;}
+
+/* one sketch style: same width, same type, centred rows, ink in soft grey, colour only where it means something */
+(function(){const svg=$('s1');svg.setAttribute('viewBox','0 0 600 92');const g=G(svg);
+  const fr=[['put a',['a']],['put b',['b','a']],['get a',['a','b']],['put c',['c','a'],'b']],fw=150;
+  fr.forEach(([l,ks,ev],i)=>{const x0=i*fw+12;T(g,x0+40,18,l,C.mut,14,'middle',true);
+    ks.forEach((k,j)=>{const hl=(i===2&&k==='a');P(g,box(x0+j*42,32,36,32),hl?C.g:C.soft,1.4);T(g,x0+j*42+18,54,k,hl?C.g:C.ink,16);});
+    if(ev){T(g,x0+100,54,ev,C.p,16);P(g,ln(x0+91,42,x0+109,62,.2),C.p,1.4);}
+    if(i<3)P(g,arr(x0+ks.length*42+4,48,x0+fw-10,48),C.faint,1.1);});})();
+(function(){const svg=$('s2');svg.setAttribute('viewBox','0 0 600 120');const g=G(svg);
+  P(g,box(8,64,76,34),C.faint,1.3);T(g,46,86,'head',C.mut,14);P(g,box(404,64,76,34),C.faint,1.3);T(g,442,86,'tail',C.mut,14);
+  [[84,136],[212,264],[340,404]].forEach(([a,b])=>{P(g,arr(a+4,75,b-4,75),C.faint,1.1);P(g,arr(b-4,88,a+4,88),C.faint,1.1);});
+  P(g,box(136,64,76,34),C.g,1.4);T(g,174,86,'a',C.g,16);P(g,box(264,64,76,34),C.soft,1.4);T(g,302,86,'b',C.ink,16);
+  P(g,box(200,8,90,28),C.mut,1.3);T(g,245,27,'map',C.mut,14);P(g,arr(232,40,182,60),C.faint,1.1);P(g,arr(262,40,296,60),C.faint,1.1);
+  T(g,500,86,'a moved to the front',C.mut,14,'start',true);})();
+
+/* marks: drawn bright, then settle to a light trace once read. Only the live one stays bright. */
+const wrap=$('wrap'),ov=$('overlay'),margin=$('margin');
+const rr=id=>{const r=$(id).getBoundingClientRect(),w=wrap.getBoundingClientRect();return{x:r.left-w.left,y:r.top-w.top,w:r.width,h:r.height};};
+const pageR=()=>{const r=$('page').getBoundingClientRect(),w=wrap.getBoundingClientRect();return r.right-w.left;};
+function marks(){ov.innerHTML='';const g=G(ov);const W=wrap.getBoundingClientRect();
+  const under=(id,c,op)=>{[...$(id).getClientRects()].forEach(q=>{const x=q.left-W.left,y=q.bottom-W.top-2,w=q.width;P(g,`M${x} ${y} Q${x+w*.35} ${y+2.5} ${x+w*.6} ${y} T${x+w+2} ${y}`,c,1.6,op);});};
+  const circ=(id,c,op)=>{const r=rr(id);P(g,oval(r.x+r.w/2,r.y+r.h/2,r.w/2+8,r.h/2+5),c,1.5,op);};
+  const tick=(id,op)=>{const r=rr(id),x=pageR()+14,y=r.y+r.h/2;P(g,`M${x} ${y} L${x+5} ${y+6} L${x+15} ${y-7}`,C.g,1.8,op);};
+  under('w_used',C.g,.28);tick('w_b',.28);circ('w_dll',C.a,.3);under('w_scan',C.g,.28);
+  under('w_unlink',C.g,1);tick('w_unlink',1);   // the live mark
+  ov.setAttribute('viewBox',`0 0 ${wrap.clientWidth} ${wrap.clientHeight}`);}
+
+/* the margin */
+const OLD=[
+  ['b1b','<div>What’s this for? An interview, or do you want to really understand it?</div><div class="you">Interview in 3 weeks. I’ve seen it, but I can’t explain why it works.</div><div>Then let’s make sure you could explain it. What does “least recently used” mean, exactly?</div>'],
+  ['b2','<div>Both count. Now make it tiny: capacity 2. Play out a few puts and gets.</div>'],
+  ['b3','<div>Matches my trace. Now turn it into a test.</div>'],
+  ['c1','<div>Tests before code. They fail because LRUCache doesn’t exist yet, which is exactly right.</div>'],
+  ['b4','<div>Where did “doubly” come from? Could you get there without remembering it?</div><div class="you">Honestly, I just remember it.</div><div>Then try a simpler problem first. Forget O(1). What’s the plainest thing that works?</div><div class="meta">written 18 s into the problem</div>'],
+  ['b5','<div class="ghost">keep each key with a timestamp and</div><div>You wrote this and took it back. What made you doubt it?</div><div class="you">Timestamps still need a scan to find the oldest.</div><div>Good instinct. Next time strike it out instead, so we can both see the path.</div>'],
+];
+const live=document.createElement('div');live.className='live';
+live.innerHTML='There’s your “doubly”: you need prev to unlink a node without walking the list. You derived it, so now you’re not remembering it.<div class="reply">Reply…</div>';
+function layout(){margin.innerHTML='';const my=margin.getBoundingClientRect().top;
+  OLD.forEach(([id,html])=>{const r=$(id).getBoundingClientRect(),y=r.top-my+Math.min(r.height,30)/2;
+    const d=document.createElement('div');d.className='dot';d.style.top=y+'px';
+    const n=document.createElement('div');n.className='note';n.style.top=(y-13)+'px';n.innerHTML=html;
+    d.onmouseenter=()=>{n.classList.add('show');d.classList.add('on');margin.classList.add('peek');};
+    d.onmouseleave=()=>{n.classList.remove('show');d.classList.remove('on');margin.classList.remove('peek');};
+    margin.append(d,n);});
+  const r=$('b6').getBoundingClientRect();live.style.top=(r.top-my-2)+'px';margin.appendChild(live);
+  marks();}
+document.fonts.ready.then(layout);addEventListener('resize',layout);
+</script>
+</body>
+</html>

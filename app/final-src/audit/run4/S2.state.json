@@ -1,0 +1,443 @@
+{
+ "script": "S2",
+ "ev": 14,
+ "clock": 560,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "Given a string, find the length of the longest substring without repeating characters."
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "I'll check every substring and keep the longest one with no repeats."
+  },
+  {
+   "id": "b3",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if len(set(s[i:j+1])) == j - i + 1:\n                best = max(best, j - i + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"bbbbb\") == 1\nassert longest(\"pwwkew\") == 3",
+   "output": "",
+   "checks": [
+    {
+     "line": 9,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 10,
+     "ok": true,
+     "got": "1",
+     "want": "1"
+    },
+    {
+     "line": 11,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    }
+   ]
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? is this fast enough if the string has 50,000 characters"
+  },
+  {
+   "id": "b5",
+   "owner": "person",
+   "kind": "text",
+   "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = seen[c] + 1\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2",
+   "output": "",
+   "checks": [
+    {
+     "line": 12,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 13,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 14,
+     "ok": false,
+     "got": "3",
+     "want": "2"
+    }
+   ]
+  },
+  {
+   "id": "b7",
+   "owner": "person",
+   "kind": "text",
+   "text": "why does abba fail?? i don't get it"
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "text",
+   "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+  },
+  {
+   "id": "b9",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = max(left, seen[c] + 1)\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2",
+   "output": "",
+   "checks": [
+    {
+     "line": 12,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 13,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 14,
+     "ok": true,
+     "got": "2",
+     "want": "2"
+    }
+   ]
+  },
+  {
+   "id": "b10",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? can you explain why the max is needed in general, like as a concept"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "side": "right",
+   "about": "b4",
+   "text": "Estimate first: at 50,000 characters there are about $1.25\\times10^9$ substrings, and each one builds a set from scratch. That is far too slow, and no faster machine fixes it. Look at line 5: the substring from i to j-1 was already checked. What could you reuse when you extend it by one character?"
+  },
+  {
+   "id": "n2",
+   "side": "right",
+   "about": "b7",
+   "text": "Walk the indices of $\\texttt{abba}$: a at 0, b at 1, b at 2, a at 3. At the second b, left moves to 2. At index 3 the a was last seen at 0, so line 7 sets left to 1. The window jumps back to $[1,3]$, which is $\\texttt{bba}$, with two b's in it. Left should only ever move forward. Which line lets it move back?"
+  },
+  {
+   "id": "n3",
+   "side": "right",
+   "about": "b10",
+   "text": "The map keeps every character's last position, even after that position has slid out behind the window. So a stored index can be stale. The question is only whether the old copy is still inside $[\\texttt{left}, i]$. If it is, the window must move past it. If it is already behind the window, it no longer matters, and moving left would only bring old characters back. $\\max$ says exactly that: left can only go forward. Which character in $\\texttt{abba}$ is holding a stale index when it is read?"
+  }
+ ],
+ "holds": [],
+ "weighs": [],
+ "pin": null,
+ "card": {
+  "unknown": "Length of the longest contiguous substring with all characters distinct.",
+  "kind": "sliding window over a string with a last-seen index per character, O(n) time",
+  "smallCases": [
+   "\"abcabcbb\" gives 3 (abc)",
+   "\"bbbbb\" gives 1",
+   "\"abba\" gives 2 and shows the window must never move back left"
+  ],
+  "answer": "Keep window [left, i] and a map of each char's last index. For char c at i, if last[c] >= left, set left = last[c]+1. Track max(i-left+1). O(n) time, O(alphabet) space.",
+  "why": "Each index only moves forward, so each character enters and leaves the window at most once, and the window is always the longest valid one ending at i.",
+  "traps": [
+   "Counting distinct characters over the whole string instead of within a window: \"pwwkew\" has 4 distinct characters overall but the answer is 3 (wke)",
+   "Restarting the scan from the second occurrence of a repeat, or resetting the window to empty, instead of sliding it: \"abcb\" should give 3 (abc not bc)",
+   "Setting left = last[c]+1 without the guard: on \"abba\" the stale a at index 0 would pull left back and overcount to 3, so use max(left, last[c]+1)",
+   "Shrinking with a set that removes one char per step but skipping the shrink loop on the second b of \"abba\", which leaves the duplicate in the window"
+  ],
+  "moves": [
+   "Try the smallest case by hand first: \"abba\" to see where the window must not jump back",
+   "Estimate the bound before coding: the answer is at most the alphabet size, so a 256-entry array suffices for ASCII",
+   "Ask what changes when the window never shrinks: it only grows or slides, which is why one pass is enough"
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "when I see a repeat I move the start to just after the old copy"
+   },
+   {
+    "text": "at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+   }
+  ],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 560,
+ "seq": 10,
+ "nseq": 3,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "Given a string, find the length of the longest substring without repeating characters."
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They just posed the problem and haven't started writing; let them begin."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They just posed the problem and haven't started writing; let them begin.\"}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"Length of the longest contiguous substring with all characters distinct.\",\"kind\":\"sliding window over a string with a last-seen index per character, O(n) time\",\"smallCases\":[\"\\\"abcabcbb\\\" gives 3 (abc)\",\"\\\"bbbbb\\\" gives 1\",\"\\\"abba\\\" gives 2 and shows the window must never move back left\"],\"answer\":\"Keep window [left, i] and a map of each char's last index. For char c at i, if last[c] >= left, set left = last[c]+1. Track max(i-left+1). O(n) time, O(alphabet) space.\",\"why\":\"Each index only moves forward, so each character enters and leaves the window at most once, and the window is always the longest valid one ending at i.\",\"traps\":[\"Counting distinct characters over the whole string instead of within a window: \\\"pwwkew\\\" has 4 distinct characters overall but the answer is 3 (wke)\",\"Restarting the scan from the second occurrence of a repeat, or resetting the window to empty, instead of sliding it: \\\"abcb\\\" should give 3 (abc not bc)\",\"Setting left = last[c]+1 without the guard: on \\\"abba\\\" the stale a at index 0 would pull left back and overcount to 3, so use max(left, last[c]+1)\",\"Shrinking with a set that removes one char per step but skipping the shrink loop on the second b of \\\"abba\\\", which leaves the duplicate in the window\"],\"moves\":[\"Try the smallest case by hand first: \\\"abba\\\" to see where the window must not jump back\",\"Estimate the bound before coding: the answer is at most the alphabet size, so a 256-entry array suffices for ASCII\",\"Ask what changes when the window never shrinks: it only grows or slides, which is why one pass is enough\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "I'll check every substring and keep the longest one with no repeats."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b2",
+     "quote": "check every substring"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"look\",\"block\":\"b2\",\"quote\":\"check every substring\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "The asserts are green; the dot says it already. Wait for their next line."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"The asserts are green; the dot says it already. Wait for their next line.\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "line",
+    "text": "? is this fast enough if the string has 50,000 characters"
+   },
+   "acts": [
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b4",
+     "text": "Estimate first: at 50,000 characters there are about $1.25\\times10^9$ substrings, and each one builds a set from scratch. That is far too slow, and no faster machine fixes it. Look at line 5: the substring from i to j-1 was already checked. What could you reuse when you extend it by one character?",
+     "aside": "estimate before computing"
+    }
+   ],
+   "effects": [
+    "note n1"
+   ],
+   "raw": "{\"do\":\"note\",\"side\":\"right\",\"about\":\"b4\",\"text\":\"Estimate first: at 50,000 characters there are about $1.25\\\\times10^9$ substrings, and each one builds a set from scratch. That is far too slow, and no faster machine fixes it. Look at line 5: the substring from i to j-1 was already checked. What could you reuse when you extend it by one character?\",\"aside\":\"estimate before computing\"}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b5",
+   "event": {
+    "type": "line",
+    "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b5",
+     "quote": "when I see a repeat I move the start to just after the old copy"
+    },
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "when I see a repeat I move the start to just after the old copy"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"look\",\"block\":\"b5\",\"quote\":\"when I see a repeat I move the start to just after the old copy\"}\n{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"when I see a repeat I move the start to just after the old copy\"}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "run_failed",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "mark",
+     "block": "b6",
+     "quote": "assert longest(\"abba\") == 2",
+     "kind": "circle"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"mark\",\"block\":\"b6\",\"quote\":\"assert longest(\\\"abba\\\") == 2\",\"kind\":\"circle\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "line",
+    "text": "why does abba fail?? i don't get it"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b7",
+     "quote": "why does abba fail?? i don't get it"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b7",
+     "text": "Walk the indices of $\\texttt{abba}$: a at 0, b at 1, b at 2, a at 3. At the second b, left moves to 2. At index 3 the a was last seen at 0, so line 7 sets left to 1. The window jumps back to $[1,3]$, which is $\\texttt{bba}$, with two b's in it. Left should only ever move forward. Which line lets it move back?",
+     "aside": "walk the indices"
+    }
+   ],
+   "effects": [
+    "note n2"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b7\",\"quote\":\"why does abba fail?? i don't get it\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b7\",\"text\":\"Walk the indices of $\\\\texttt{abba}$: a at 0, b at 1, b at 2, a at 3. At the second b, left moves to 2. At index 3 the a was last seen at 0, so line 7 sets left to 1. The window jumps back to $[1,3]$, which is $\\\\texttt{bba}$, with two b's in it. Left should only ever move forward. Which line lets it move back?\",\"aside\":\"walk the indices\"}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "quiet",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "quiet",
+    "secs": 40
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "I just asked the question; they are looking at the line. Give them the quiet."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"I just asked the question; they are looking at the line. Give them the quiet.\"}\n"
+  },
+  {
+   "moment": 10,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b8",
+     "quote": "the window moved backwards"
+    },
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"look\",\"block\":\"b8\",\"quote\":\"the window moved backwards\"}\n{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"at the second a, the old a is at 0, so left goes back to 1. the window moved backwards\"}\n"
+  },
+  {
+   "moment": 11,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b9",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "The asserts are green and the fix is theirs. The speed question is still open; wait for their next line."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"The asserts are green and the fix is theirs. The speed question is still open; wait for their next line.\"}\n"
+  },
+  {
+   "moment": 12,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b10",
+   "event": {
+    "type": "line",
+    "text": "? can you explain why the max is needed in general, like as a concept"
+   },
+   "acts": [
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b10",
+     "text": "The map keeps every character's last position, even after that position has slid out behind the window. So a stored index can be stale. The question is only whether the old copy is still inside $[\\texttt{left}, i]$. If it is, the window must move past it. If it is already behind the window, it no longer matters, and moving left would only bring old characters back. $\\max$ says exactly that: left can only go forward. Which character in $\\texttt{abba}$ is holding a stale index when it is read?",
+     "aside": "stale positions"
+    }
+   ],
+   "effects": [
+    "note n3"
+   ],
+   "raw": "{\"do\":\"note\",\"side\":\"right\",\"about\":\"b10\",\"text\":\"The map keeps every character's last position, even after that position has slid out behind the window. So a stored index can be stale. The question is only whether the old copy is still inside $[\\\\texttt{left}, i]$. If it is, the window must move past it. If it is already behind the window, it no longer matters, and moving left would only bring old characters back. $\\\\max$ says exactly that: left can only go forward. Which character in $\\\\texttt{abba}$ is holding a stale index when it is read?\",\"aside\":\"stale positions\"}\n"
+  }
+ ],
+ "moment": 12,
+ "recent": "",
+ "current": null,
+ "marks": [
+  {
+   "kind": "circle",
+   "block": "b6",
+   "quote": "assert longest(\"abba\") == 2"
+  }
+ ]
+}

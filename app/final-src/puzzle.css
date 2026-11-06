@@ -1,0 +1,35 @@
+/* ===== the puzzle: drag a frame over the letters ===== */
+.pz{user-select:none;-webkit-user-select:none;touch-action:none}
+.pz .tile{cursor:pointer}
+.pz.long .tile{width:24px;height:36px;font-size:16px}
+.pz.long{gap:3px}
+.pz.long .brk{top:20px;height:46px}
+.pz.solved .tile{cursor:default}
+.pz .more{align-self:center;margin-left:10px;font:400 13.5px "Instrument Sans",sans-serif;color:var(--faint);white-space:nowrap}
+.pz .cnt{bottom:2px}
+.pz.long .tile:nth-last-of-type(-n+8){opacity:.75}
+.goal{font:400 15px Newsreader,serif;font-style:italic;color:var(--chalk2);margin:0 0 2px}
+.lvl{font:550 12px "Instrument Sans",sans-serif;color:var(--faint);margin-bottom:2px}
+.openEd{font:500 13.5px "Instrument Sans",sans-serif;color:var(--chalk2);border:1px solid var(--rule);border-radius:999px;padding:4px 14px;background:none;cursor:pointer;margin-top:10px}
+.openEd:hover{color:var(--chalk);border-color:#55534d}
+.openEd:focus-visible,.runb:focus-visible,.sample:focus-visible{outline:2px solid rgba(242,184,75,.6);outline-offset:2px}
+
+/* the editor */
+.edwrap{position:relative}
+.pyed{display:block;width:100%;min-height:150px;resize:none;background:transparent;border:0;outline:none;color:var(--chalk);caret-color:var(--chalk);font:400 14px/1.7 "Geist Mono",ui-monospace,monospace;tab-size:2;padding:0;white-space:pre;overflow:auto hidden}
+.edbar{display:flex;gap:14px;align-items:center;margin-top:10px;font:400 13px "Instrument Sans",sans-serif;color:var(--faint)}
+.runb{font:550 13px "Instrument Sans",sans-serif;color:var(--slate);background:var(--chalk);border:0;border-radius:999px;padding:5px 16px;cursor:pointer}
+.runb:disabled{opacity:.4;cursor:default}
+.sample{font:inherit;color:var(--faint);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.sample:hover{color:var(--chalk2)}
+.results{margin-top:12px;font:400 13.5px/1.7 "Instrument Sans",sans-serif;color:var(--chalk2)}
+.results .dots{display:flex;gap:6px;margin-bottom:6px}
+.results .dots i{width:8px;height:8px;border-radius:50%;background:#3a3936}
+.results .dots i.ok{background:var(--green);box-shadow:0 0 6px rgba(147,214,208,.6)}
+.results .dots i.no{background:var(--pink);box-shadow:0 0 6px rgba(228,126,94,.6)}
+.results .f{color:var(--pink)}.results .p{color:var(--green)}
+.results code{font-family:"Geist Mono",monospace;font-size:13px;color:var(--chalk)}
+body.focus .focusrow .edbar{opacity:1}
+#again2{bottom:14px}
+#keyhelp{position:fixed;left:18px;bottom:14px;z-index:20;font:400 12.5px "Instrument Sans",sans-serif;color:var(--faint)}
+@media (max-width:700px){.pz .tile{width:28px;height:38px;font-size:18px}.pz.long .tile{width:18px;font-size:13px}}

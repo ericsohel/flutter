@@ -1,0 +1,5 @@
+.superpowers/
+.DS_Store
+node_modules/
+# a duplicate Pyodide copy used only by the speed benchmark (the real one is app/pyodide/)
+coach/research/speed-proto/pyodide/

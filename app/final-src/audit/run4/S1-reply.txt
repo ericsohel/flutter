@@ -1,0 +1,2 @@
+{"do":"remember","kind":"move","text":"My 36 was too low: a miss right after one 6 throws away the progress I'd made."}
+{"do":"rest","why":"They have solved it, checked it with code and named the reset in their own words; the board is theirs"}

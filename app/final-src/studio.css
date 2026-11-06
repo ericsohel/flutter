@@ -1,0 +1,27 @@
+/* his side of the board: working chalk, layered, never cleaned up */
+.coach .scr{font-size:15.5px;line-height:1.45;color:rgba(182,195,236,.86);margin:2px 0 12px;position:relative;transition:opacity 1s,filter 1s}
+.coach .scr p{margin:0 0 4px}
+.coach .scr .figwrap,.coach .scr .fig{margin:4px 0 2px}
+.coach .scr svg{max-width:290px;opacity:.92}
+.coach .crossed{opacity:.42;filter:blur(.25px)}
+.coach.aged{opacity:.72}
+.smear.keep{opacity:1}
+.smear.keep::after{content:"";position:absolute;inset:20% 8%;background:radial-gradient(ellipse at 40% 50%,rgba(236,233,226,.05),transparent 70%);filter:blur(6px)}
+.erased{opacity:.16!important}
+#ov path{stroke-linecap:round;stroke-linejoin:round}
+#watchBtn{all:unset;position:fixed;top:14px;left:16px;z-index:24;cursor:pointer;font:500 13px "Instrument Sans",sans-serif;color:var(--coach);border:1px solid rgba(182,195,236,.35);border-radius:999px;padding:6px 14px;box-shadow:0 0 18px rgba(182,195,236,.12)}
+#watchBtn:hover,#watchBtn:focus-visible{color:var(--chalk);border-color:rgba(182,195,236,.7)}
+body.watching #watchBtn{display:none}
+.side-l{opacity:1!important}
+.side-l .coach{text-align:left}
+.coach .theirs{font:400 15.5px/1.5 "Instrument Sans",sans-serif;color:var(--chalk);margin:2px 0 12px;white-space:pre-wrap}
+.mInput{position:absolute;z-index:6;width:260px;background:rgba(235,232,226,.04);border:0;border-bottom:1px solid rgba(235,232,226,.25);outline:none;resize:none;overflow:hidden;color:var(--chalk);caret-color:var(--chalk);font:400 15.5px/1.5 "Instrument Sans",sans-serif;padding:2px 4px;border-radius:3px}
+.mInput::placeholder{color:var(--faint)}
+/* eraser haze: streaky, soft, never cleaned up */
+.wipe{position:absolute;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.4s ease;border-radius:40%;
+  background:repeating-linear-gradient(100deg,rgba(236,233,226,.9) 0 3px,rgba(236,233,226,.35) 3px 9px,rgba(236,233,226,.75) 9px 13px,rgba(236,233,226,.2) 13px 22px);
+  filter:blur(9px);-webkit-mask-image:radial-gradient(ellipse at center,#000 30%,transparent 72%);mask-image:radial-gradient(ellipse at center,#000 30%,transparent 72%)}
+.wipe.on{opacity:var(--op,.07)}
+.coach .scr svg{max-width:340px}
+html:not(.nb) .coach .scr svg{width:100%;max-width:360px}
+.wipe.on{opacity:calc(var(--op,.07) * .8)}

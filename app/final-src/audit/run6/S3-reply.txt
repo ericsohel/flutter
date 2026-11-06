@@ -1,0 +1,3 @@
+{"do":"look","block":"b9","quote":"the characteristic polynomial"}
+{"do":"note","side":"right","about":"b9","text":"Where it quietly breaks: a repeated root. $f(n)=4f(n-1)-4f(n-2)$ has only $r=2$, and $c\\cdot 2^n$ can't hit two initial values. The fix is $(a+bn)\\,2^n$, an extra factor of $n$ per repeat."}
+{"do":"remember","kind":"move","text":"split on the last step, then generalised it straight away: 1-or-2 is Fibonacci, 1-2-3 is tribonacci, closed form via the characteristic polynomial"}

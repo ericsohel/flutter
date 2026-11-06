@@ -1,0 +1,557 @@
+{
+ "script": "S2",
+ "ev": 14,
+ "clock": 560,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "Given a string, find the length of the longest substring without repeating characters."
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "I'll check every substring and keep the longest one with no repeats."
+  },
+  {
+   "id": "b3",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if len(set(s[i:j+1])) == j - i + 1:\n                best = max(best, j - i + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"bbbbb\") == 1\nassert longest(\"pwwkew\") == 3",
+   "output": "",
+   "checks": [
+    {
+     "line": 9,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 10,
+     "ok": true,
+     "got": "1",
+     "want": "1"
+    },
+    {
+     "line": 11,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    }
+   ]
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? is this fast enough if the string has 50,000 characters"
+  },
+  {
+   "id": "b5",
+   "owner": "coach",
+   "kind": "text",
+   "text": "Estimate first: there are about $n^2/2$ pairs $(i,j)$, and each one builds a set of up to $j-i+1$ characters. Summed, that is about $n^3/6$ work. At $n=50{,}000$ that's around $2\\times10^{13}$ steps, which is days in Python, not seconds. So no. Which of those pairs do you actually need to look at?"
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "text",
+   "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+  },
+  {
+   "id": "b7",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = seen[c] + 1\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2",
+   "output": "",
+   "checks": [
+    {
+     "line": 12,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 13,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 14,
+     "ok": false,
+     "got": "3",
+     "want": "2"
+    }
+   ]
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "text",
+   "text": "why does abba fail?? i don't get it"
+  },
+  {
+   "id": "b9",
+   "owner": "coach",
+   "kind": "figure",
+   "alt": "Trace of the buggy update on abba, one row per character, showing left and the window after each step.",
+   "text": ""
+  },
+  {
+   "id": "b10",
+   "owner": "coach",
+   "kind": "text",
+   "text": "At $i=3$, `left` goes from 2 back to 1, and the window `bba` has two $b$'s in it. Which of the two $a$'s is `seen[c]`, and should a repeat that is already outside the window be allowed to move `left`?"
+  },
+  {
+   "id": "b11",
+   "owner": "person",
+   "kind": "text",
+   "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+  },
+  {
+   "id": "b12",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "def longest(s):\n    seen = {}\n    left = 0\n    best = 0\n    for i, c in enumerate(s):\n        if c in seen:\n            left = max(left, seen[c] + 1)\n        seen[c] = i\n        best = max(best, i - left + 1)\n    return best\n\nassert longest(\"abcabcbb\") == 3\nassert longest(\"pwwkew\") == 3\nassert longest(\"abba\") == 2",
+   "output": "",
+   "checks": [
+    {
+     "line": 12,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 13,
+     "ok": true,
+     "got": "3",
+     "want": "3"
+    },
+    {
+     "line": 14,
+     "ok": true,
+     "got": "2",
+     "want": "2"
+    }
+   ]
+  },
+  {
+   "id": "b13",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? can you explain why the max is needed in general, like as a concept"
+  },
+  {
+   "id": "b14",
+   "owner": "coach",
+   "kind": "explain",
+   "text": "Think of `left` as a lower bound on where the window may start. Each repeat gives one new bound: the start must be past the old copy, so `seen[c] + 1`. The window must satisfy every bound so far at once, and the tightest one is the largest, which is the `max`.\n\nThe bound from an old copy can be behind a bound you already have. In `abba`, the second `a` gives bound 1, but the `b` already forced `left` to 2. Taking the plain assignment lets the bound go backwards, and the window reopens a span that already contains a repeat. `max` only lets it move forward, which is the only direction it should move."
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "side": "right",
+   "about": "b3",
+   "text": "Passes, and it's right. How many slices does it build for a string of length $n$?"
+  },
+  {
+   "id": "n2",
+   "side": "right",
+   "about": "b6",
+   "text": "Your rule moves the start on every repeat. Is the old copy always still inside the window? Find a string where it isn't."
+  },
+  {
+   "id": "n3",
+   "side": "right",
+   "about": "b7",
+   "text": "Line 14 says 3, your assert says 2. When the second $a$ arrives, what is `left`, and is it inside the window?"
+  },
+  {
+   "id": "n4",
+   "side": "right",
+   "about": "b11",
+   "text": "Then what should the update be, so `left` can only ever move forward?"
+  },
+  {
+   "id": "n5",
+   "side": "right",
+   "about": "b12",
+   "text": "Where else would the same `max` guard be the right move? Name one problem where an old occurrence should stop counting once it has left the window."
+  }
+ ],
+ "holds": [],
+ "weighs": [],
+ "pin": null,
+ "card": {
+  "unknown": "The length of the longest contiguous substring with no repeated character.",
+  "kind": "sliding window over a string with a constraint on distinct elements",
+  "smallCases": [
+   "\"abcabcbb\" gives 3 (\"abc\")",
+   "\"bbbbb\" gives 1",
+   "\"abba\" gives 2, and the window must not shrink back past a repeat that already left it"
+  ],
+  "answer": "Sliding window: keep a start index and the last index seen for each character. At position i with char c, if last[c] >= start, move start to last[c]+1. Track max of i - start + 1. O(n) time, O(alphabet) space. Empty string gives 0.",
+  "why": "Each window only ever moves forward, so every character is visited a constant number of times, and the window stays duplicate-free by construction.",
+  "traps": [
+   "Resetting the count to 0 on a repeat: \"abcabcbb\" then gives 1 at the second a and loses the \"bca\" run, so the window has to slide, not restart.",
+   "Forgetting that last[c] can be before start: in \"abba\" the second a was last seen at index 0, which is outside the window [2..], so start must not move back.",
+   "Off-by-one in the length: i - start + 1, not i - start.",
+   "Returning the substring instead of its length."
+  ],
+  "moves": [
+   "Make a sliding-window invariant (no repeats inside the window) and keep it true at every step.",
+   "Check \"abba\" by hand before trusting the update rule.",
+   "Estimate first: the answer is at most the alphabet size, so with lowercase letters it is at most 26 whatever the input length."
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+   }
+  ],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 560,
+ "seq": 14,
+ "nseq": 5,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "Given a string, find the length of the longest substring without repeating characters."
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They just stated the problem; the next move is theirs and the best help is a quiet board."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They just stated the problem; the next move is theirs and the best help is a quiet board.\"}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"The length of the longest contiguous substring with no repeated character.\",\"kind\":\"sliding window over a string with a constraint on distinct elements\",\"smallCases\":[\"\\\"abcabcbb\\\" gives 3 (\\\"abc\\\")\",\"\\\"bbbbb\\\" gives 1\",\"\\\"abba\\\" gives 2, and the window must not shrink back past a repeat that already left it\"],\"answer\":\"Sliding window: keep a start index and the last index seen for each character. At position i with char c, if last[c] >= start, move start to last[c]+1. Track max of i - start + 1. O(n) time, O(alphabet) space. Empty string gives 0.\",\"why\":\"Each window only ever moves forward, so every character is visited a constant number of times, and the window stays duplicate-free by construction.\",\"traps\":[\"Resetting the count to 0 on a repeat: \\\"abcabcbb\\\" then gives 1 at the second a and loses the \\\"bca\\\" run, so the window has to slide, not restart.\",\"Forgetting that last[c] can be before start: in \\\"abba\\\" the second a was last seen at index 0, which is outside the window [2..], so start must not move back.\",\"Off-by-one in the length: i - start + 1, not i - start.\",\"Returning the substring instead of its length.\"],\"moves\":[\"Make a sliding-window invariant (no repeats inside the window) and keep it true at every step.\",\"Check \\\"abba\\\" by hand before trusting the update rule.\",\"Estimate first: the answer is at most the alphabet size, so with lowercase letters it is at most 26 whatever the input length.\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "I'll check every substring and keep the longest one with no repeats."
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "Brute force is a correct first idea and they are about to find its cost themselves; I let them keep going."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"Brute force is a correct first idea and they are about to find its cost themselves; I let them keep going.\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "mark",
+     "block": "b3",
+     "quote": "len(set(s[i:j+1]))",
+     "kind": "circle"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b3",
+     "text": "Passes, and it's right. How many slices does it build for a string of length $n$?"
+    }
+   ],
+   "effects": [
+    "note n1"
+   ],
+   "raw": "{\"do\":\"mark\",\"block\":\"b3\",\"quote\":\"len(set(s[i:j+1]))\",\"kind\":\"circle\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b3\",\"text\":\"Passes, and it's right. How many slices does it build for a string of length $n$?\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "line",
+    "text": "? is this fast enough if the string has 50,000 characters"
+   },
+   "acts": [
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b4",
+     "text": "Estimate first: there are about $n^2/2$ pairs $(i,j)$, and each one builds a set of up to $j-i+1$ characters. Summed, that is about $n^3/6$ work. At $n=50{,}000$ that's around $2\\times10^{13}$ steps, which is days in Python, not seconds. So no. Which of those pairs do you actually need to look at?"
+    }
+   ],
+   "effects": [
+    "wrote in the centre b5"
+   ],
+   "raw": "{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b4\",\"text\":\"Estimate first: there are about $n^2/2$ pairs $(i,j)$, and each one builds a set of up to $j-i+1$ characters. Summed, that is about $n^3/6$ work. At $n=50{,}000$ that's around $2\\\\times10^{13}$ steps, which is days in Python, not seconds. So no. Which of those pairs do you actually need to look at?\"}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "line",
+    "text": "maybe a window that slides? when I see a repeat I move the start to just after the old copy"
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b6",
+     "quote": "move the start to just after the old copy"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b6",
+     "text": "Your rule moves the start on every repeat. Is the old copy always still inside the window? Find a string where it isn't."
+    }
+   ],
+   "effects": [
+    "note n2"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b6\",\"quote\":\"move the start to just after the old copy\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b6\",\"text\":\"Your rule moves the start on every repeat. Is the old copy always still inside the window? Find a string where it isn't.\"}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "run_failed",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "mark",
+     "block": "b7",
+     "quote": "left = seen[c] + 1",
+     "kind": "circle"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b7",
+     "text": "Line 14 says 3, your assert says 2. When the second $a$ arrives, what is `left`, and is it inside the window?"
+    }
+   ],
+   "effects": [
+    "note n3"
+   ],
+   "raw": "{\"do\":\"mark\",\"block\":\"b7\",\"quote\":\"left = seen[c] + 1\",\"kind\":\"circle\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b7\",\"text\":\"Line 14 says 3, your assert says 2. When the second $a$ arrives, what is `left`, and is it inside the window?\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "why does abba fail?? i don't get it"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "figure",
+     "after": "b8",
+     "figure": {
+      "kind": "table",
+      "alt": "Trace of the buggy update on abba, one row per character, showing left and the window after each step.",
+      "caption": "abba, step by step",
+      "cols": [
+       "i",
+       "char",
+       "left after",
+       "window"
+      ],
+      "rows": [
+       [
+        "0",
+        "a",
+        "0",
+        "a"
+       ],
+       [
+        "1",
+        "b",
+        "0",
+        "ab"
+       ],
+       [
+        "2",
+        "b",
+        "2",
+        "b"
+       ],
+       [
+        "3",
+        "a",
+        "1",
+        "bba"
+       ]
+      ],
+      "lit": [
+       [
+        3,
+        2
+       ]
+      ]
+     }
+    },
+    {
+     "do": "note",
+     "side": "centre",
+     "about": "b8",
+     "text": "At $i=3$, `left` goes from 2 back to 1, and the window `bba` has two $b$'s in it. Which of the two $a$'s is `seen[c]`, and should a repeat that is already outside the window be allowed to move `left`?"
+    }
+   ],
+   "effects": [
+    "made figure b9",
+    "wrote in the centre b10"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"figure\",\"after\":\"b8\",\"figure\":{\"kind\":\"table\",\"alt\":\"Trace of the buggy update on abba, one row per character, showing left and the window after each step.\",\"caption\":\"abba, step by step\",\"cols\":[\"i\",\"char\",\"left after\",\"window\"],\"rows\":[[\"0\",\"a\",\"0\",\"a\"],[\"1\",\"b\",\"0\",\"ab\"],[\"2\",\"b\",\"2\",\"b\"],[\"3\",\"a\",\"1\",\"bba\"]],\"lit\":[[3,2]]}}\n{\"do\":\"note\",\"side\":\"centre\",\"about\":\"b8\",\"text\":\"At $i=3$, `left` goes from 2 back to 1, and the window `bba` has two $b$'s in it. Which of the two $a$'s is `seen[c]`, and should a repeat that is already outside the window be allowed to move `left`?\"}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "quiet",
+   "tier": "quick",
+   "block": "b10",
+   "event": {
+    "type": "quiet",
+    "secs": 40
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They are thinking about the trace; a quiet board is the right help for 40 seconds."
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They are thinking about the trace; a quiet board is the right help for 40 seconds.\"}\n"
+  },
+  {
+   "moment": 10,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b11",
+   "event": {
+    "type": "line",
+    "text": "oh. at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+   },
+   "acts": [
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "at the second a, the old a is at 0, so left goes back to 1. the window moved backwards"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b11",
+     "text": "Then what should the update be, so `left` can only ever move forward?"
+    }
+   ],
+   "effects": [
+    "note n4"
+   ],
+   "raw": "{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"at the second a, the old a is at 0, so left goes back to 1. the window moved backwards\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b11\",\"text\":\"Then what should the update be, so `left` can only ever move forward?\"}\n"
+  },
+  {
+   "moment": 11,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b12",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "look_back",
+     "blocks": [
+      "b11",
+      "b12"
+     ]
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b12",
+     "text": "Where else would the same `max` guard be the right move? Name one problem where an old occurrence should stop counting once it has left the window."
+    }
+   ],
+   "effects": [
+    "note n5"
+   ],
+   "raw": "{\"do\":\"look_back\",\"blocks\":[\"b11\",\"b12\"]}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b12\",\"text\":\"Where else would the same `max` guard be the right move? Name one problem where an old occurrence should stop counting once it has left the window.\"}\n"
+  },
+  {
+   "moment": 12,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b13",
+   "event": {
+    "type": "line",
+    "text": "? can you explain why the max is needed in general, like as a concept"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "explain",
+     "after": "b13",
+     "content": "Think of `left` as a lower bound on where the window may start. Each repeat gives one new bound: the start must be past the old copy, so `seen[c] + 1`. The window must satisfy every bound so far at once, and the tightest one is the largest, which is the `max`.\n\nThe bound from an old copy can be behind a bound you already have. In `abba`, the second `a` gives bound 1, but the `b` already forced `left` to 2. Taking the plain assignment lets the bound go backwards, and the window reopens a span that already contains a repeat. `max` only lets it move forward, which is the only direction it should move."
+    }
+   ],
+   "effects": [
+    "made explain b14"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"explain\",\"after\":\"b13\",\"content\":\"Think of `left` as a lower bound on where the window may start. Each repeat gives one new bound: the start must be past the old copy, so `seen[c] + 1`. The window must satisfy every bound so far at once, and the tightest one is the largest, which is the `max`.\\n\\nThe bound from an old copy can be behind a bound you already have. In `abba`, the second `a` gives bound 1, but the `b` already forced `left` to 2. Taking the plain assignment lets the bound go backwards, and the window reopens a span that already contains a repeat. `max` only lets it move forward, which is the only direction it should move.\"}\n"
+  }
+ ],
+ "moment": 12,
+ "recent": "",
+ "current": null,
+ "marks": [
+  {
+   "kind": "circle",
+   "block": "b3",
+   "quote": "len(set(s[i:j+1]))"
+  },
+  {
+   "kind": "circle",
+   "block": "b7",
+   "quote": "left = seen[c] + 1"
+  }
+ ]
+}

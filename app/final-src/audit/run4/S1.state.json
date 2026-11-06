@@ -1,0 +1,402 @@
+{
+ "script": "S1",
+ "ev": 11,
+ "clock": 430,
+ "blocks": [
+  {
+   "id": "b1",
+   "owner": "person",
+   "kind": "text",
+   "text": "Roll a fair die until you get two 6s in a row. How many rolls, on average?"
+  },
+  {
+   "id": "b2",
+   "owner": "person",
+   "kind": "text",
+   "text": "Guess: 36, maybe 70% sure. Two 6s in a row has probability 1/36."
+  },
+  {
+   "id": "b3",
+   "owner": "person",
+   "kind": "text",
+   "text": "So about 36 tries... but a try isn't two rolls, the pairs overlap. Not sure how to count that."
+  },
+  {
+   "id": "b4",
+   "owner": "person",
+   "kind": "ask",
+   "text": "? can you draw what's going on"
+  },
+  {
+   "id": "b5",
+   "owner": "coach",
+   "kind": "figure",
+   "alt": "A row of four rolls with three overlapping two-roll windows drawn above it.",
+   "text": ""
+  },
+  {
+   "id": "b6",
+   "owner": "person",
+   "kind": "text",
+   "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+  },
+  {
+   "id": "b7",
+   "owner": "person",
+   "kind": "text",
+   "text": "$E_0 = 1 + \\tfrac16 E_1 + \\tfrac56 E_0$ and $E_1 = 1 + \\tfrac16 \\cdot 0 + \\tfrac56 E_0$"
+  },
+  {
+   "id": "b8",
+   "owner": "person",
+   "kind": "text",
+   "text": "So $E_0 = 6 + E_1$ and $E_1 = 1 + \\tfrac56 E_0$, which gives $E_0/6 = 7$, so $E_0 = 42$."
+  },
+  {
+   "id": "b9",
+   "owner": "person",
+   "kind": "code",
+   "lang": "python",
+   "text": "import random\ndef trial():\n    n, prev = 0, 0\n    while True:\n        n += 1\n        r = random.randint(1, 6)\n        if r == 6 and prev == 6:\n            return n\n        prev = r\nprint(sum(trial() for _ in range(20000)) / 20000)",
+   "output": "42.1218\n",
+   "checks": []
+  },
+  {
+   "id": "b10",
+   "owner": "person",
+   "kind": "text",
+   "text": "42. My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "side": "right",
+   "about": "b3",
+   "text": "Overlap is the right thing to chase. Take 6, 6, 6 by hand: which starting rolls begin a pair, and which pairs finish?"
+  },
+  {
+   "id": "n2",
+   "side": "right",
+   "about": "b8",
+   "text": "My 40 was a guess; the sealed one is open now. Where in your two equations does the reset after a non-6 show up, and what would change if a 6 could also reset?"
+  }
+ ],
+ "holds": [],
+ "weighs": [],
+ "pin": null,
+ "card": {
+  "unknown": "Expected number of rolls of a fair die until two consecutive 6s appear",
+  "kind": "Markov chain / expectation with states (last roll was a 6 or not)",
+  "smallCases": [
+   "Same game with a fair coin and HH: expected 6 flips, from 1/p + 1/p^2 with p=1/2",
+   "Only 66 finishes in exactly 2 rolls, probability 1/36, so 42 cannot be a short-game average",
+   "After a 6, a non-6 resets to the start; compare the two states before writing any sum"
+  ],
+  "answer": "42 rolls on average",
+  "why": "Let E0 = expected rolls from start and E6 = expected rolls after a 6. E0 = 1 + (1/6)E6 + (5/6)E0 and E6 = 1 + (5/6)E0 give E6 = 36 and E0 = 42.",
+  "traps": [
+   "Answer 36 or 12 by treating each pair or each 6 as independent with probability 1/6 per roll: a reset after a non-6 is ignored, so the wait is 1/p^2 = 36 counted from a fresh start only in the wrong state; the 6-then-reset case is missed (check with 2-roll and 3-roll sequences)",
+   "Answer 6 by using 1/p alone: the first 6 is not the stop, so 2-roll finishes at 1/36 show it is too small (check: P(finish by roll 2) = 1/36)",
+   "Adding 1/6 + 1/36 as if the two waits were separate: the second 6 depends on the first, so they are not independent stages (check with the coin: 1/2 + 1/4 gives 3/4, but HH needs 6 flips on average)"
+  ],
+  "moves": [
+   "Guess first with a number, then check it against a smaller coin version",
+   "Name the state that matters (last roll was a 6 or not) and write one equation per state",
+   "Check the answer a second way: use the coin game HH, where the formula 1/p+1/p^2 gives 6"
+  ]
+ },
+ "memory": {
+  "moves": [
+   {
+    "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+   },
+   {
+    "text": "My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+   }
+  ],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": 310,
+ "seq": 10,
+ "nseq": 2,
+ "queue": [],
+ "log": [
+  {
+   "moment": 1,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b1",
+   "event": {
+    "type": "line",
+    "text": "Roll a fair die until you get two 6s in a row. How many rolls, on average?"
+   },
+   "acts": [
+    {
+     "do": "bet",
+     "about": "b1",
+     "value": "40",
+     "p": 0.4
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"bet\",\"about\":\"b1\",\"value\":\"40\",\"p\":0.4}\n"
+  },
+  {
+   "moment": 2,
+   "kind": "card",
+   "tier": "default",
+   "raw": "{\"unknown\":\"Expected number of rolls of a fair die until two consecutive 6s appear\",\"kind\":\"Markov chain / expectation with states (last roll was a 6 or not)\",\"smallCases\":[\"Same game with a fair coin and HH: expected 6 flips, from 1/p + 1/p^2 with p=1/2\",\"Only 66 finishes in exactly 2 rolls, probability 1/36, so 42 cannot be a short-game average\",\"After a 6, a non-6 resets to the start; compare the two states before writing any sum\"],\"answer\":\"42 rolls on average\",\"why\":\"Let E0 = expected rolls from start and E6 = expected rolls after a 6. E0 = 1 + (1/6)E6 + (5/6)E0 and E6 = 1 + (5/6)E0 give E6 = 36 and E0 = 42.\",\"traps\":[\"Answer 36 or 12 by treating each pair or each 6 as independent with probability 1/6 per roll: a reset after a non-6 is ignored, so the wait is 1/p^2 = 36 counted from a fresh start only in the wrong state; the 6-then-reset case is missed (check with 2-roll and 3-roll sequences)\",\"Answer 6 by using 1/p alone: the first 6 is not the stop, so 2-roll finishes at 1/36 show it is too small (check: P(finish by roll 2) = 1/36)\",\"Adding 1/6 + 1/36 as if the two waits were separate: the second 6 depends on the first, so they are not independent stages (check with the coin: 1/2 + 1/4 gives 3/4, but HH needs 6 flips on average)\"],\"moves\":[\"Guess first with a number, then check it against a smaller coin version\",\"Name the state that matters (last roll was a 6 or not) and write one equation per state\",\"Check the answer a second way: use the coin game HH, where the formula 1/p+1/p^2 gives 6\"]}\n"
+  },
+  {
+   "moment": 3,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b2",
+   "event": {
+    "type": "line",
+    "text": "Guess: 36, maybe 70% sure. Two 6s in a row has probability 1/36."
+   },
+   "acts": [
+    {
+     "do": "mark",
+     "block": "b2",
+     "quote": "Two 6s in a row has probability 1/36.",
+     "kind": "circle"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"mark\",\"block\":\"b2\",\"quote\":\"Two 6s in a row has probability 1/36.\",\"kind\":\"circle\"}\n"
+  },
+  {
+   "moment": 4,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "line",
+    "text": "So about 36 tries... but a try isn't two rolls, the pairs overlap. Not sure how to count that."
+   },
+   "acts": [
+    {
+     "do": "look",
+     "block": "b3",
+     "quote": "the pairs overlap"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b3",
+     "text": "Overlap is the right thing to chase. Take 6, 6, 6 by hand: which starting rolls begin a pair, and which pairs finish?"
+    }
+   ],
+   "effects": [
+    "note n1"
+   ],
+   "raw": "{\"do\":\"look\",\"block\":\"b3\",\"quote\":\"the pairs overlap\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b3\",\"text\":\"Overlap is the right thing to chase. Take 6, 6, 6 by hand: which starting rolls begin a pair, and which pairs finish?\"}\n"
+  },
+  {
+   "moment": 5,
+   "kind": "quiet",
+   "tier": "quick",
+   "block": "b3",
+   "event": {
+    "type": "quiet",
+    "secs": 30
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "I just asked them a question and they are thinking; the best help now is a quiet board"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"I just asked them a question and they are thinking; the best help now is a quiet board\"}\n"
+  },
+  {
+   "moment": 6,
+   "kind": "ask",
+   "tier": "quick",
+   "block": "b4",
+   "event": {
+    "type": "line",
+    "text": "? can you draw what's going on"
+   },
+   "acts": [
+    {
+     "do": "make",
+     "kind": "figure",
+     "after": "b3",
+     "content": "Your 36 tries, drawn as windows on a row of rolls: each window is two rolls, and neighbouring windows share a roll.",
+     "figure": {
+      "kind": "cells",
+      "alt": "A row of four rolls with three overlapping two-roll windows drawn above it.",
+      "caption": "Overlapping tries",
+      "items": [
+       "roll 1",
+       "roll 2",
+       "roll 3",
+       "roll 4"
+      ],
+      "spans": [
+       {
+        "from": 0,
+        "to": 1,
+        "label": "try"
+       },
+       {
+        "from": 1,
+        "to": 2,
+        "label": "try"
+       },
+       {
+        "from": 2,
+        "to": 3,
+        "label": "try"
+       }
+      ]
+     }
+    }
+   ],
+   "effects": [
+    "made figure b5"
+   ],
+   "raw": "{\"do\":\"make\",\"kind\":\"figure\",\"after\":\"b3\",\"content\":\"Your 36 tries, drawn as windows on a row of rolls: each window is two rolls, and neighbouring windows share a roll.\",\"figure\":{\"kind\":\"cells\",\"alt\":\"A row of four rolls with three overlapping two-roll windows drawn above it.\",\"caption\":\"Overlapping tries\",\"items\":[\"roll 1\",\"roll 2\",\"roll 3\",\"roll 4\"],\"spans\":[{\"from\":0,\"to\":1,\"label\":\"try\"},{\"from\":1,\"to\":2,\"label\":\"try\"},{\"from\":2,\"to\":3,\"label\":\"try\"}]}}\n"
+  },
+  {
+   "moment": 7,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b6",
+   "event": {
+    "type": "line",
+    "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+   },
+   "acts": [
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start."
+    },
+    {
+     "do": "rest",
+     "why": "They are building the state picture themselves; my turn is to watch it"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"States: no 6 yet, one 6, done. From 'one 6', anything but a 6 sends me back to the start.\"}\n{\"do\":\"rest\",\"why\":\"They are building the state picture themselves; my turn is to watch it\"}\n"
+  },
+  {
+   "moment": 8,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b7",
+   "event": {
+    "type": "line",
+    "text": "$E_0 = 1 + \\tfrac16 E_1 + \\tfrac56 E_0$ and $E_1 = 1 + \\tfrac16 \\cdot 0 + \\tfrac56 E_0$"
+   },
+   "acts": [
+    {
+     "do": "rest",
+     "why": "They have the two state equations written; they are one solve away and the board is theirs"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"rest\",\"why\":\"They have the two state equations written; they are one solve away and the board is theirs\"}\n"
+  },
+  {
+   "moment": 9,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b8",
+   "event": {
+    "type": "line",
+    "text": "So $E_0 = 6 + E_1$ and $E_1 = 1 + \\tfrac56 E_0$, which gives $E_0/6 = 7$, so $E_0 = 42$."
+   },
+   "acts": [
+    {
+     "do": "reveal_bet"
+    },
+    {
+     "do": "look",
+     "block": "b8",
+     "quote": "which gives $E_0/6 = 7$, so $E_0 = 42$"
+    },
+    {
+     "do": "note",
+     "side": "right",
+     "about": "b8",
+     "text": "My 40 was a guess; the sealed one is open now. Where in your two equations does the reset after a non-6 show up, and what would change if a 6 could also reset?"
+    }
+   ],
+   "effects": [
+    "note n2"
+   ],
+   "raw": "{\"do\":\"reveal_bet\"}\n{\"do\":\"look\",\"block\":\"b8\",\"quote\":\"which gives $E_0/6 = 7$, so $E_0 = 42$\"}\n{\"do\":\"note\",\"side\":\"right\",\"about\":\"b8\",\"text\":\"My 40 was a guess; the sealed one is open now. Where in your two equations does the reset after a non-6 show up, and what would change if a 6 could also reset?\"}\n"
+  },
+  {
+   "moment": 10,
+   "kind": "ran",
+   "tier": "quick",
+   "block": "b9",
+   "event": {
+    "type": "run"
+   },
+   "acts": [
+    {
+     "do": "look_back",
+     "blocks": [
+      "b6",
+      "b7",
+      "b8"
+     ]
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"look_back\",\"blocks\":[\"b6\",\"b7\",\"b8\"]}\n"
+  },
+  {
+   "moment": 11,
+   "kind": "wrote",
+   "tier": "quick",
+   "block": "b10",
+   "event": {
+    "type": "line",
+    "text": "42. My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+   },
+   "acts": [
+    {
+     "do": "remember",
+     "kind": "move",
+     "text": "My 36 was too low: a miss right after one 6 throws away the progress I'd made."
+    },
+    {
+     "do": "rest",
+     "why": "They have solved it, checked it with code and named the reset in their own words; the board is theirs"
+    }
+   ],
+   "effects": [],
+   "raw": "{\"do\":\"remember\",\"kind\":\"move\",\"text\":\"My 36 was too low: a miss right after one 6 throws away the progress I'd made.\"}\n{\"do\":\"rest\",\"why\":\"They have solved it, checked it with code and named the reset in their own words; the board is theirs\"}\n"
+  }
+ ],
+ "moment": 11,
+ "recent": "",
+ "current": null,
+ "bets": [
+  {
+   "id": "g1",
+   "value": "40",
+   "p": 0.4,
+   "open": true
+  }
+ ],
+ "marks": [
+  {
+   "kind": "circle",
+   "block": "b2",
+   "quote": "Two 6s in a row has probability 1/36."
+  }
+ ]
+}

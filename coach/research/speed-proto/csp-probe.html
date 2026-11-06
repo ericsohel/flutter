@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>CSP probe</title>
+<body style="background:#111;color:#ddd;font:14px/1.6 system-ui;padding:16px"><pre id="o">probing…</pre><script>
+// Throwaway: publish as an artifact WITH a tiny file `probe.wasm`-free check; answers whether Pyodide can run under the artifact CSP.
+const o=document.getElementById('o'),L=[];const say=(k,v)=>{L.push(k+': '+v);o.textContent=L.join('\n');};
+(async()=>{
+  // 1. WebAssembly compile in the page (needs 'wasm-unsafe-eval' or 'unsafe-eval')
+  const tiny=new Uint8Array([0,97,115,109,1,0,0,0]);
+  try{await WebAssembly.compile(tiny);say('wasm compile (page)','ok');}catch(e){say('wasm compile (page)','BLOCKED '+e.message);}
+  // 2. module Worker from a blob, compiling wasm and dynamic-importing a relative published file
+  const src=`onmessage=async e=>{const r={};try{await WebAssembly.compile(new Uint8Array([0,97,115,109,1,0,0,0]));r.wasm='ok'}catch(x){r.wasm='BLOCKED '+x.message}
+    try{const t=await (await fetch(e.data+'probe.txt')).text();r.fetch='ok '+t.length+' bytes'}catch(x){r.fetch='BLOCKED '+x.message}
+    try{await import(e.data+'probe.mjs');r.import='ok'}catch(x){r.import='BLOCKED '+x.message}
+    r.sab=typeof SharedArrayBuffer;postMessage(r)}`;
+  try{const w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})),{type:'module'});
+    w.onmessage=e=>Object.entries(e.data).forEach(([k,v])=>say('worker '+k,v));w.onerror=e=>say('worker','ERROR '+e.message);w.postMessage(new URL('./',location.href).href);}
+  catch(e){say('module worker','BLOCKED '+e.message);}
+  say('crossOriginIsolated',String(self.crossOriginIsolated));
+  try{const c=await caches.open('probe');await c.put('x',new Response('1'));say('Cache Storage','ok');}catch(e){say('Cache Storage','unavailable '+e.message);}
+})();
+</script>

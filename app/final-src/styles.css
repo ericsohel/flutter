@@ -1,0 +1,50 @@
+/* ===== four variations to iterate from (dark board; picked from the style bar, top right) ===== */
+#styleBar{position:fixed;top:12px;right:16px;z-index:25;display:flex;gap:12px;align-items:center;font:500 12px "Instrument Sans",sans-serif;color:var(--faint)}
+#styleBar button{all:unset;cursor:pointer;color:var(--faint);padding:2px 0;border-bottom:1px solid transparent}
+#styleBar button:hover{color:var(--chalk2)}#styleBar button.on{color:var(--chalk);border-bottom-color:var(--chalk2)}
+html.nb #styleBar{display:none}
+/* wide drawings span the board */
+.row.wide[data-span=all]>:nth-child(2){grid-column:1/-1}
+.row.wide[data-span=left]>:nth-child(2){grid-column:1/3}
+.row.wide[data-span=right]>:nth-child(2){grid-column:2/4}
+.row.wide[data-span=all]>.side-l,.row.wide[data-span=all]>.side-r,.row.wide[data-span=left]>.side-l,.row.wide[data-span=right]>.side-r{display:none}
+@media (max-width:980px){.row.wide>:nth-child(2){grid-column:auto}}
+.row.wide .figwrap svg,.row.wide .fig svg{max-width:none;width:100%}
+
+/* Seminar: a serif hand for him, dusty chalk */
+html[data-style=seminar]{--coach:#a7b9d9}
+html[data-style=seminar] .you,html[data-style=seminar] #line{font-size:17.5px}
+html[data-style=seminar] .coach,html[data-style=seminar] .you.coachink{font-family:Newsreader,serif;font-style:italic;font-size:19px;color:var(--coach)}
+html[data-style=seminar] .coach .scr{font-size:19.5px;line-height:1.4}
+html[data-style=seminar] .coach .theirs{font:400 17px/1.45 "Instrument Sans",sans-serif;color:var(--chalk)}
+html[data-style=seminar] svg text{font-family:Newsreader,serif!important;font-style:italic}
+
+/* Monochrome: white chalk on slate, one amber accent; a book face for everyone */
+html[data-style=mono]{--coach:#cfcac1;--attn:#e6c27a}
+html[data-style=mono] .you,html[data-style=mono] #line,html[data-style=mono] textarea.edit{font-family:Newsreader,serif;font-size:20px;line-height:1.55;font-variation-settings:"opsz" 16}
+html[data-style=mono] .coach,html[data-style=mono] .you.coachink{font-family:Newsreader,serif;font-style:italic;font-size:18.5px;color:#cfcac1}
+html[data-style=mono] .coach .scr{font-size:19px;line-height:1.4}
+html[data-style=mono] .coach .theirs{font:400 18.5px/1.45 Newsreader,serif;color:var(--chalk)}
+html[data-style=mono] svg text{font-family:Newsreader,serif!important}
+html[data-style=mono] .chalk{text-shadow:0 0 .6px rgba(236,233,226,.5),0 0 3px rgba(236,233,226,.06)}
+
+/* Lab: a trader's notebook. Sans for them, mono for him, cool colours */
+html[data-style=lab]{--coach:#7fc4d8}
+html[data-style=lab] .you,html[data-style=lab] #line{font-size:16.5px}
+html[data-style=lab] .coach,html[data-style=lab] .you.coachink{font-family:"Geist Mono",ui-monospace,monospace;font-style:normal;font-size:14px;line-height:1.6;color:var(--coach);letter-spacing:-.01em}
+html[data-style=lab] .coach .scr{font-size:14px;line-height:1.6}
+html[data-style=lab] .coach .theirs{font:400 15.5px/1.5 "Instrument Sans",sans-serif;color:var(--chalk)}
+html[data-style=lab] svg text{font-family:"Geist Mono",monospace!important;font-style:normal;letter-spacing:-.02em}
+html[data-style=lab] .chalk{text-shadow:none}
+
+/* Modern: one clean sans, roomy sizes, brighter colour */
+html[data-style=modern]{--coach:#9db4ff}
+html[data-style=modern] .you,html[data-style=modern] #line,html[data-style=modern] textarea.edit{font-size:18.5px;font-weight:430;line-height:1.65}
+html[data-style=modern] .coach,html[data-style=modern] .you.coachink{font-family:"Instrument Sans",sans-serif;font-style:normal;font-size:16.5px;font-weight:500;line-height:1.5;color:var(--coach)}
+html[data-style=modern] .coach .scr{font-size:16.5px}
+html[data-style=modern] .coach .theirs{font:450 16.5px/1.5 "Instrument Sans",sans-serif;color:var(--chalk)}
+html[data-style=modern] svg text{font-family:"Instrument Sans",sans-serif!important;font-style:normal;font-weight:500}
+html[data-style=modern] .chalk{text-shadow:none}
+
+/* his work dropped into the centre when the margins are too narrow */
+.row>:nth-child(2)>.coach .scr{margin-top:10px;max-width:520px}

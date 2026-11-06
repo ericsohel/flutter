@@ -1,0 +1,2 @@
+{"do":"look_back","blocks":["b2","b6","b9"]}
+{"do":"remember","kind":"move","text":"after the 1-or-2 solve, extended the same trick to the 1-2-3 variant and then to any linear recurrence via the characteristic polynomial"}

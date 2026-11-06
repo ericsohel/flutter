@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>py proto</title>
+<body><pre id="o"></pre><script>
+// Throwaway: Pyodide self-hosted next to the page, loaded lazily in a blob module Worker (as an artifact would have to).
+const BASE=new URL('pyodide/',location.href).href;
+const SRC=`let py,ready;const t0=performance.now();
+async function boot(base){const {loadPyodide}=await import(base+'pyodide.mjs');const t1=performance.now();
+  py=await loadPyodide({indexURL:base,stdout:s=>out.push(s),stderr:s=>out.push(s)});return {importMs:t1-t0,loadMs:performance.now()-t1};}
+let out=[];
+onmessage=async e=>{const m=e.data;
+  if(m.boot){ready=boot(m.boot);postMessage({id:m.id,boot:await ready});return;}
+  await ready;out=[];const s=performance.now();
+  try{const r=await py.runPythonAsync(m.code);postMessage({id:m.id,ok:true,out,r:r===undefined?null:String(r),ms:performance.now()-s});}
+  catch(err){postMessage({id:m.id,ok:false,out,err:String(err).split('\\n').slice(-3).join('\\n'),ms:performance.now()-s});}};`;
+let w,seq=0;const pend={};
+function worker(){if(!w){w=new Worker(URL.createObjectURL(new Blob([SRC],{type:'text/javascript'})),{type:'module'});w.onmessage=e=>{pend[e.data.id](e.data);delete pend[e.data.id];};}return w;}
+const call=m=>new Promise(r=>{const id=++seq;pend[id]=r;worker().postMessage({...m,id});});
+window.bench=async()=>{const t=performance.now();const b=await call({boot:BASE});const bootWall=performance.now()-t;
+  const r1=await call({code:'sum(i*i for i in range(10**6))'});
+  const r2=await call({code:'import random\nfrom fractions import Fraction\nprint(Fraction(1,6))\nsum(random.random() for _ in range(10**5))'});
+  // runaway code: the only stop without SharedArrayBuffer is terminate() + a fresh boot
+  call({code:'while True: pass'});await new Promise(r=>setTimeout(r,500));const k=performance.now();w.terminate();w=null;const b2=await call({boot:BASE});const reboot=performance.now()-k;
+  return {bootWall,b,r1:{ms:r1.ms,r:r1.r},r2:{ms:r2.ms,out:r2.out},rebootAfterKill:reboot,b2};};
+</script>

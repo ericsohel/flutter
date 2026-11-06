@@ -1,0 +1,2 @@
+{"do":"look","block":"b9","quote":"The same trick works for any linear recurrence"}
+{"do":"note","side":"right","about":"b9","text":"Next door: if a root of the characteristic polynomial repeats, what does the closed form become, and why would you reach for matrix powers instead?"}

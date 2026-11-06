@@ -1,0 +1,61 @@
+/* ===== the notebook: parchment, iron-gall ink, red chalk ===== */
+html.nb{--slate:#e8dabb;--chalk:#2e2014;--chalk2:#5b4632;--faint:#8a7559;--rule:rgba(90,60,30,.28);--coach:#9b3d24;--attn:#b07419;--green:#4f6b3a;--pink:#9b2f1f;color-scheme:light}
+html.nb,html.nb body{background-color:#e3d3b0;color:var(--chalk)}
+html.nb body{background-image:
+  radial-gradient(ellipse at 50% 38%,rgba(250,242,222,.75),rgba(250,242,222,0) 62%),
+  radial-gradient(circle at 12% 18%,rgba(150,105,50,.10),transparent 18%),
+  radial-gradient(circle at 86% 64%,rgba(150,105,50,.09),transparent 14%),
+  radial-gradient(circle at 68% 12%,rgba(120,80,40,.06),transparent 9%),
+  radial-gradient(circle at 22% 82%,rgba(120,80,40,.07),transparent 12%),
+  radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(110,72,30,.28) 100%),
+  url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='7'/><feColorMatrix values='0 0 0 0 .36  0 0 0 0 .25  0 0 0 0 .12  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23p)' opacity='.35'/></svg>"),
+  url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='900'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='3' seed='11'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .12  0 0 0 .9 -.32'/></filter><rect width='100%' height='100%' filter='url(%23f)'/></svg>");
+  background-attachment:fixed,scroll,scroll,scroll,scroll,fixed,scroll,scroll}
+html.nb #surface,html.nb #night,html.nb #lamp{display:none}
+/* ink has no glow */
+html.nb .chalk{text-shadow:none}
+html.nb .glint{text-shadow:0 0 1px rgba(155,61,36,.6)}
+html.nb .held{text-shadow:none;background:rgba(176,116,25,.14);animation:none;border-radius:3px}
+/* their hand: dark ink, an old printed face */
+html.nb .you,html.nb #line,html.nb textarea.edit{font-family:"IM Fell English",Georgia,serif;font-size:19.5px;line-height:1.62;letter-spacing:0;color:var(--chalk)}
+html.nb .you.ask{font-family:"IM Fell English",Georgia,serif;font-style:italic;color:var(--chalk2)}
+html.nb #line{caret-color:var(--chalk)}
+/* his hand: red chalk, italic */
+html.nb .coach,html.nb .you.coachink{font-family:"IM Fell English",Georgia,serif;font-style:italic;color:var(--coach);font-variation-settings:normal;font-weight:400}
+html.nb .coach .scr{color:rgba(155,61,36,.92);font-size:17px}
+html.nb .coach .theirs{font-family:"IM Fell English",Georgia,serif;font-style:normal;font-size:17px;color:var(--chalk)}
+html.nb .coach .aside{color:rgba(155,61,36,.75)}
+html.nb svg text{font-family:"IM Fell English",Georgia,serif!important}
+html.nb .katex{color:inherit}
+/* sketches sit on the page like studies: a little turned, a little larger */
+html.nb .coach .scr svg{max-width:330px;opacity:1}
+html.nb .side-l .scr:nth-child(odd){transform:rotate(-1.2deg)}
+html.nb .side-l .scr:nth-child(even){transform:rotate(.8deg)}
+html.nb .side-r .scr:nth-child(odd){transform:rotate(1deg)}
+html.nb .side-r .scr:nth-child(even){transform:rotate(-.7deg)}
+/* rubbed out on paper: a brownish smudge, not chalk dust */
+html.nb .smear{background:radial-gradient(ellipse at center,rgba(120,80,35,.16),rgba(120,80,35,.06) 55%,transparent 72%)}
+html.nb .erased{opacity:.22!important;text-shadow:none}
+html.nb .dust{background:rgba(120,80,35,.5)!important}
+html.nb .coach .crossed{opacity:.5}
+/* code: a box ruled in ink */
+html.nb .pyed,html.nb .codeout{color:var(--chalk)}
+html.nb .sealed{border-color:rgba(155,61,36,.45);color:var(--coach)}
+html.nb .sealed .v{color:var(--chalk)}
+/* the butterfly, drawn in ink */
+html.nb #nubCoach{filter:drop-shadow(0 1px 1px rgba(60,35,15,.25))}
+html.nb #nubCoach .hw,html.nb #nubCoach .fw{fill:rgba(155,61,36,.16);stroke:#4a2a16;stroke-opacity:.9}
+html.nb #nubCoach .hv,html.nb #nubCoach .fv{stroke:#4a2a16;stroke-opacity:.55}
+html.nb #nubCoach .abd,html.nb #nubCoach .thx,html.nb #nubCoach circle{fill:#3a2414}
+/* chrome on paper */
+html.nb #edge,html.nb #bs,html.nb #mem,html.nb #watchbar{background:rgba(232,218,187,.94)!important;color:var(--chalk2)}
+html.nb #bs{border-top:1px solid var(--rule)}
+html.nb #watchBtn{color:var(--coach);border-color:rgba(155,61,36,.4);box-shadow:none;background:rgba(240,230,205,.7)}
+html.nb .mInput{background:rgba(255,250,235,.5);border-bottom-color:rgba(60,40,20,.35);color:var(--chalk);font-family:"IM Fell English",Georgia,serif;font-size:17px}
+html.nb #pin{color:var(--chalk2)}
+#themeBtn{all:unset;cursor:pointer}
+html.nb .coach,html.nb .coach .scr,html.nb .you.coachink{-webkit-mask-image:none;mask-image:none}
+html.nb .coach.aged{opacity:.9}
+html.nb .coach .scr{color:#8f3720}
+html.nb #watchbar{background:transparent!important}
+html.nb #pin{background:linear-gradient(rgba(232,218,187,.96) 60%,rgba(232,218,187,0))!important;color:var(--chalk2)}

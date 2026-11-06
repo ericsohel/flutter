@@ -1,0 +1,3 @@
+{"do":"look_back","blocks":["b3","b10"]}
+{"do":"remember","kind":"move","text":"a miss right after one 6 throws away the progress I'd made"}
+{"do":"note","side":"right","about":"b10","text":"$42$, and your reason for why $36$ was low is the whole solve in one line. Where else would the state trick work: say, two 6s in a row on a die that lands on 6 only one time in four?","aside":"the whole solve"}

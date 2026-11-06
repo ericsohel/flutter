@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chalkboard Session Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cabin+Sketch:wght@400;700&family=Caveat:wght@500;600&family=Kalam:wght@300;400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --board:#1d2622; --board-2:#232e29;
+  --chalk:#f1eee4; --chalk-dim:rgba(241,238,228,.55); --chalk-faint:rgba(241,238,228,.22);
+  --yellow:#f4d67c; --red:#f29a8c; --green:#a6dfb2; --blue:#a9cbef;
+  --wood:#5a3d26; --wood-2:#3f2a1a;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  color:var(--chalk);font-family:Kalam,cursive;font-weight:300;font-size:19px;line-height:1.5;
+  background-color:var(--board);
+  background-image:
+    radial-gradient(ellipse 60% 40% at 20% 15%, rgba(255,255,255,.045), transparent 70%),
+    radial-gradient(ellipse 50% 35% at 80% 60%, rgba(255,255,255,.035), transparent 70%),
+    radial-gradient(ellipse 70% 30% at 40% 90%, rgba(255,255,255,.03), transparent 70%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-attachment:fixed;
+  padding-bottom:180px;
+}
+.chalk{filter:url(#chalk);text-shadow:0 0 1px rgba(241,238,228,.35)}
+.hide{display:none!important}
+
+/* top bar: written on the board */
+.top{position:sticky;top:0;z-index:5;background:linear-gradient(var(--board) 75%, transparent)}
+.top-inner{max-width:1080px;margin:0 auto;padding:14px 16px 18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{font-family:"Cabin Sketch",cursive;font-size:28px;line-height:1}
+.part{font-family:Caveat,cursive;font-size:21px;color:var(--chalk-dim)}
+.stepper{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+.ph{position:relative;font-family:Caveat,cursive;font-size:22px;color:var(--chalk-faint);padding:2px 8px}
+.ph.active{color:var(--yellow)}
+.ph.done{color:var(--green)}
+.ph.done::after{content:" ✓"}
+.ph svg{position:absolute;inset:-6px -10px;width:calc(100% + 20px);height:calc(100% + 12px);pointer-events:none;overflow:visible}
+
+/* the board */
+.wrap{max-width:1080px;margin:0 auto;padding:10px 16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:34px;align-items:start}
+.row + .row{margin-top:18px}
+.doc{min-width:0;padding-right:28px;border-right:1.5px solid var(--chalk-faint)}
+
+.prob{padding:18px 22px;border:2px solid rgba(241,238,228,.7);border-radius:255px 18px 225px 18px/18px 225px 18px 255px}
+.prob .tag{font-family:Caveat,cursive;font-size:20px;color:var(--chalk-dim)}
+.prob h2{font-family:"Cabin Sketch",cursive;font-weight:700;font-size:38px;margin:0 0 6px;line-height:1.1}
+.prob p{margin:6px 0}
+.prob.p2{border-color:var(--blue);color:var(--blue)}
+.mono{font-family:"JetBrains Mono",monospace;font-size:15px}
+
+.you{margin:4px 0}
+.you .lbl{display:block;font-family:Caveat,cursive;font-size:18px;color:var(--chalk-dim);margin-bottom:-2px}
+.ul{text-decoration:underline wavy var(--yellow);text-decoration-thickness:1.5px;text-underline-offset:6px}
+.strike{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2.5px;color:var(--chalk-dim)}
+.tblwrap{position:relative;display:inline-block}
+.tblwrap svg.over{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+table.ex{border-collapse:collapse;margin:4px 0;font-size:18px}
+table.ex td,table.ex th{padding:2px 16px 2px 0;text-align:left}
+table.ex th{font-family:Caveat,cursive;font-weight:500;color:var(--chalk-dim);font-size:19px;border-bottom:1.5px solid var(--chalk-faint)}
+.y{color:var(--green)}.x{color:var(--red)}
+
+pre.code{margin:6px 0;font-family:"JetBrains Mono",monospace;font-size:14.5px;line-height:1.7;overflow-x:auto;color:rgba(241,238,228,.9)}
+pre.code span.l{display:block;white-space:pre}
+pre.code span.l::before{content:attr(data-n);display:inline-block;width:28px;color:var(--chalk-faint)}
+pre.code span.hl{text-decoration:underline wavy var(--red);text-underline-offset:5px}
+#op.fixed{color:var(--green)}
+
+.calib .q{font-family:Caveat,cursive;font-size:24px;color:var(--yellow)}
+.calib .opts{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.calib button{font-family:Kalam,cursive;font-size:21px;font-weight:300;padding:4px 14px;background:transparent;color:var(--chalk);border:2px solid transparent;border-radius:50% 45% 55% 48%/52% 50% 48% 55%;cursor:pointer}
+.calib button:hover{border-color:var(--chalk-faint)}
+.calib button.on{border-color:var(--yellow);color:var(--yellow)}
+
+.tests{font-size:20px;margin:4px 0}
+.tests.fail b{color:var(--red);font-weight:400}
+.tests.pass b{color:var(--green);font-weight:400}
+
+.sketch{margin:2px 0 0}
+.sketch .who{font-family:Caveat,cursive;font-size:17px;color:var(--yellow);opacity:.75}
+.sketch svg{width:100%;height:auto;display:block;overflow:visible}
+
+/* coach margin, in yellow chalk */
+.note{font-family:Caveat,cursive;font-weight:500;font-size:23px;line-height:1.25;color:var(--yellow);transition:opacity .4s}
+.note .who{font-size:16px;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin-bottom:2px}
+.note.old{opacity:.42}
+.ladder{display:flex;gap:10px;margin-top:6px;font-size:17px}
+.ladder span{opacity:.35}
+.ladder span.on{opacity:1;text-decoration:underline;text-underline-offset:4px}
+.saved{margin-top:6px;font-size:19px;color:var(--blue)}
+
+/* scorecard */
+.score{max-width:1080px;margin:0 auto;padding:10px 16px}
+.score h3{font-family:"Cabin Sketch",cursive;font-weight:700;font-size:34px;margin:10px 0 0}
+.score .sub{font-family:Caveat,cursive;font-size:21px;color:var(--chalk-dim);margin-bottom:8px}
+.sc-row{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:6px 0;border-top:1.5px dashed var(--chalk-faint)}
+.sc-row b{font-family:Caveat,cursive;font-size:23px;font-weight:600;color:var(--yellow)}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin-top:6px}
+.chart h4{margin:0;font-family:Caveat,cursive;font-size:24px;font-weight:600}
+.chart p{margin:0 0 4px;font-size:16px;color:var(--chalk-dim)}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.illus{font-family:Caveat,cursive;font-size:17px;color:var(--chalk-faint);margin-top:8px}
+
+/* chalk tray */
+.tray{position:fixed;left:0;right:0;bottom:0;z-index:10;background:linear-gradient(var(--wood) 0, var(--wood-2) 100%);box-shadow:0 -6px 18px rgba(0,0,0,.45);border-top:3px solid #6e4b30}
+.tray-inner{max-width:1080px;margin:0 auto;padding:12px 16px 14px;display:flex;gap:18px;align-items:center}
+.tray .txt{flex:1;min-height:52px;font-family:Kalam,cursive;font-size:17px;color:#f6ead8}
+.tray .what{font-family:Caveat,cursive;font-size:17px;color:#d9bf9c}
+.tray button{font-family:Caveat,cursive;font-size:24px;font-weight:600;padding:2px 18px;background:#ece6d6;color:#2a2018;border:none;border-radius:6px 9px 7px 10px;cursor:pointer;box-shadow:0 2px 0 #b8ad95;white-space:nowrap}
+.tray button.ghost{background:transparent;color:#ece6d6;box-shadow:none;border:1.5px solid rgba(236,230,214,.5)}
+.tray button:disabled{opacity:.3;cursor:default}
+.count{font-family:Caveat,cursive;font-size:19px;color:#d9bf9c;white-space:nowrap}
+
+.ch{opacity:0}
+.ch.on{opacity:1;transition:opacity .12s}
+
+@media (max-width:780px){
+  body{font-size:17px;padding-bottom:230px}
+  .row{grid-template-columns:1fr;gap:6px}
+  .doc{padding-right:0;border-right:none}
+  .note{padding-left:14px;border-left:1.5px solid var(--chalk-faint);margin-bottom:6px}
+  .stepper{margin-left:0;gap:8px}
+  .charts{grid-template-columns:1fr}
+  .sc-row{grid-template-columns:1fr;gap:0}
+  .tray-inner{flex-wrap:wrap;gap:10px}
+  .tray .txt{flex-basis:100%;min-height:0}
+  .prob h2{font-size:30px}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="chalk" x="-3%" y="-10%" width="106%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="4" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -2.2 1.75" result="mask"/>
+      <feComposite in="SourceGraphic" in2="mask" operator="in" result="speckled"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="9" result="warp"/>
+      <feDisplacementMap in="speckled" in2="warp" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="top"><div class="top-inner chalk">
+  <div class="brand">phronesis</div>
+  <div class="part" id="part">rate limiter · part 1 of 2</div>
+  <div class="stepper" id="stepper">
+    <div class="ph" data-p="0">understand</div>
+    <div class="ph" data-p="1">plan</div>
+    <div class="ph" data-p="2">carry out</div>
+    <div class="ph" data-p="3">look back</div>
+  </div>
+</div></div>
+
+<div class="wrap" id="session">
+
+  <div class="row" data-s="0">
+    <div class="doc chalk">
+      <div class="prob">
+        <div class="tag">part 1 · about 45 minutes</div>
+        <h2>Rate limiter</h2>
+        <p class="write">Implement <span class="mono">allow(user, t)</span> → true / false. Each user may make at most <span class="mono">N</span> requests in any <span class="mono">W</span>-second window. Calls arrive in time order.</p>
+      </div>
+    </div>
+    <div class="note chalk write" data-s="1">
+      <div class="who">coach · understand</div>
+      Before any code: say it back in your own words. What's the unknown? What are you given?
+    </div>
+  </div>
+
+  <div class="row" data-s="2">
+    <div class="doc chalk">
+      <p class="you write"><span class="lbl">you</span>allow returns true if this user has had fewer than N <i>allowed</i> requests in <span class="ul">the last W seconds</span>. Rejected ones don't count.</p>
+    </div>
+    <div class="note chalk write" data-s="2">
+      <div class="who">coach · understand</div>
+      Does “the last W seconds” include a request exactly W seconds ago? Pick one, then try a tiny example by hand.
+    </div>
+  </div>
+
+  <div class="row" data-s="3">
+    <div class="doc chalk">
+      <div class="you write"><span class="lbl">you</span>Window is <span class="mono">(t−W, t]</span>. Try N = 2, W = 10:</div>
+      <div class="tblwrap write">
+        <table class="ex" id="extable">
+          <tr><th>t</th><th>allowed?</th><th>why</th></tr>
+          <tr><td>0</td><td class="y">yes</td><td>nothing yet</td></tr>
+          <tr><td>3</td><td class="y">yes</td><td>1 in window</td></tr>
+          <tr><td>5</td><td class="x">no</td><td>0 and 3 both in (−5, 5]</td></tr>
+          <tr id="row10"><td>10</td><td class="y">yes</td><td>0 has dropped out</td></tr>
+        </table>
+        <svg class="over" id="tblover" data-s="9"></svg>
+      </div>
+      <div class="sketch" data-s="3">
+        <div class="who">coach sketch</div>
+        <svg id="dA" viewBox="0 0 560 140"></svg>
+      </div>
+    </div>
+    <div class="note chalk write" data-s="3">
+      <div class="who">coach · understand ✓</div>
+      Good. You defined the edge yourself and tested it. Here's your window at t = 10. Keep that last row in mind.
+    </div>
+  </div>
+
+  <div class="row" data-s="4">
+    <div class="doc chalk">
+      <p class="you write"><span class="lbl">you · plan</span><span id="plan1">Keep a counter per user. Reset it every W seconds.</span></p>
+    </div>
+    <div class="note chalk write" data-s="4">
+      <div class="who">coach · plan · hint</div>
+      Check your plan against your own example. Does it respect every condition?
+      <div class="ladder"><span class="on">1 general</span><span>2 related</span><span>3 specific</span></div>
+    </div>
+  </div>
+
+  <div class="row" data-s="5">
+    <div class="doc chalk">
+      <p class="you write"><span class="lbl">you</span>Resets break it. Requests at t = 9, 9, 11, 11 are four requests in two seconds, and every one gets allowed.</p>
+      <div class="sketch" data-s="5">
+        <div class="who">coach sketch</div>
+        <svg id="dB" viewBox="0 0 560 150"></svg>
+      </div>
+    </div>
+    <div class="note chalk write" data-s="5">
+      <div class="who">coach · plan · hint</div>
+      Nice catch, drawn above. Have you seen a problem where the window <i>moves</i> instead of resetting?
+      <div class="ladder"><span class="on">1 general</span><span class="on">2 related</span><span>3 specific</span></div>
+    </div>
+  </div>
+
+  <div class="row" data-s="6">
+    <div class="doc chalk">
+      <p class="you write"><span class="lbl">you · plan v2</span>Sliding window. Keep each user's allowed timestamps in a queue. On each call, drop anything at or before t − W, then allow if fewer than N remain.</p>
+    </div>
+    <div class="note chalk write" data-s="6">
+      <div class="who">coach · plan ✓</div>
+      That's a plan, and the sketch now slides. You got there without the specific hint.
+    </div>
+  </div>
+
+  <div class="row" data-s="7">
+    <div class="doc chalk">
+<pre class="code write"><span class="l" data-n="1">from collections import defaultdict, deque</span><span class="l" data-n="2"> </span><span class="l" data-n="3">class RateLimiter:</span><span class="l" data-n="4">    def __init__(self, n, w):</span><span class="l" data-n="5">        self.n, self.w = n, w</span><span class="l" data-n="6">        self.log = defaultdict(deque)</span><span class="l" data-n="7"> </span><span class="l" data-n="8">    def allow(self, user, t):</span><span class="l" data-n="9">        q = self.log[user]</span><span class="l" data-n="10" id="bugline">        while q and q[0] <span id="op">&lt;</span> t - self.w:</span><span class="l" data-n="11">            q.popleft()</span><span class="l" data-n="12">        if len(q) &lt; self.n:</span><span class="l" data-n="13">            q.append(t)</span><span class="l" data-n="14">            return True</span><span class="l" data-n="15">        return False</span></pre>
+    </div>
+    <div class="note chalk write" data-s="7">
+      <div class="who">coach · carry out</div>
+      Before running anything: can you see clearly that each step is correct?
+    </div>
+  </div>
+
+  <div class="row" data-s="8">
+    <div class="doc chalk">
+      <div class="calib">
+        <div class="q write">How sure are you this passes every test?</div>
+        <div class="opts" id="calib">
+          <button data-v="50">50%</button><button data-v="70">70%</button><button data-v="85" class="on">85%</button><button data-v="95">95%</button><button data-v="99">99%</button>
+        </div>
+      </div>
+    </div>
+    <div class="note chalk write" data-s="8">
+      <div class="who">coach · calibration</div>
+      Say it before you see the result. It's logged either way.
+    </div>
+  </div>
+
+  <div class="row" data-s="9">
+    <div class="doc chalk">
+      <div class="tests write" id="tests"></div>
+    </div>
+    <div class="note chalk write" data-s="9">
+      <div class="who">coach · carry out</div>
+      You said <span class="conf">85</span>%. The failure is the row I just circled, from your own example in step 1. Read line 10 against it before changing anything.
+    </div>
+  </div>
+
+  <div class="row" data-s="10">
+    <div class="doc chalk">
+      <p class="you write"><span class="lbl">you</span>Line 10 keeps a request exactly at t − W, but I said the window is (t−W, t]. The <span class="mono">&lt;</span> should be <span class="mono">&lt;=</span>. All 8 pass now.</p>
+    </div>
+    <div class="note chalk write" data-s="10">
+      <div class="who">coach · look back</div>
+      Before we close it: what does each call cost? Can you check the result a different way? What would you reuse?
+    </div>
+  </div>
+
+  <div class="row" data-s="11">
+    <div class="doc chalk">
+      <p class="you write"><span class="lbl">you · look back</span>Amortized O(1) per call: each timestamp goes in and out once. O(N) memory per active user. Cross-check: a brute-force version agrees on 1,000 random runs. <u>To reuse: when there's a window, ask whether it resets or slides.</u></p>
+    </div>
+    <div class="note chalk write" data-s="11">
+      <div class="who">coach · look back ✓</div>
+      That last line is the keeper.
+      <div class="saved">saved to your moves: “reset or slide?”</div>
+    </div>
+  </div>
+
+  <div class="row" data-s="12">
+    <div class="doc chalk">
+      <div class="prob p2">
+        <div class="tag">part 2 · new constraints</div>
+        <h2>50 million users, 1 GB</h2>
+        <p class="write">A queue per user no longer fits. Keep the limiter useful. What are you willing to give up?</p>
+      </div>
+    </div>
+    <div class="note chalk write" data-s="12">
+      <div class="who">coach · understand</div>
+      The constraints changed, so back to step 1. What must stay true now, and what can bend?
+    </div>
+  </div>
+</div>
+
+<div class="score hide chalk" id="score">
+  <h3>Session scorecard</h3>
+  <div class="sub">rate limiter, part 1 · 38 minutes</div>
+  <div class="sc-row"><b>understand</b><span>Restated it and built your own edge-case example. No hints needed.</span></div>
+  <div class="sc-row"><b>plan</b><span>First plan had a flaw. Needed hints at level 1 and 2, not 3.</span></div>
+  <div class="sc-row"><b>carry out</b><span>One off-by-one at the edge you had already defined. Your own example would have caught it.</span></div>
+  <div class="sc-row"><b>look back</b><span>Cost analysis, a brute-force cross-check, one move saved.</span></div>
+  <div class="sc-row"><b>calibration</b><span>Said <span class="conf">85</span>%; first run failed. <span id="calibnote">Overconfident on edge-heavy problems, the same pattern across your last 4 sessions.</span></span></div>
+  <div class="sc-row"><b>next problem</b><span>Chosen to test “reset or slide?” somewhere new, and to make you pin down an edge early.</span></div>
+
+  <h3 style="margin-top:26px">Six months</h3>
+  <div class="sub">you start asking yourself the coach's questions, so it has to ask fewer</div>
+  <div class="charts">
+    <div class="chart"><h4>hints per problem</h4><p>fewer needed</p><svg id="c1" viewBox="0 0 260 130"></svg></div>
+    <div class="chart"><h4>most specific hint needed</h4><p>level 3 → level 1</p><svg id="c2" viewBox="0 0 260 130"></svg></div>
+    <div class="chart"><h4>calibration gap</h4><p>stated confidence vs. actual, in points</p><svg id="c3" viewBox="0 0 260 130"></svg></div>
+  </div>
+  <div class="illus">illustrative data for the mockup</div>
+</div>
+
+<div class="tray"><div class="tray-inner">
+  <div class="txt"><div class="what">what you're seeing</div><div id="caption"></div></div>
+  <span class="count" id="count"></span>
+  <button id="back" class="ghost">← back</button>
+  <button id="next">next →</button>
+</div></div>
+
+<script>
+const C={chalk:'#f1eee4',y:'#f4d67c',r:'#f29a8c',g:'#a6dfb2',b:'#a9cbef',dim:'rgba(241,238,228,.5)'};
+const PHASE=[0,0,0,0,1,1,1,2,2,2,3,3,0,-1];
+const CAPS=[
+ "A problem is chalked up. It's staged the way Jane Street describes its SWE interviews: a part 1 you can finish, then a part 2 that changes the constraints.",
+ "Phase 1, understand. The coach writes in yellow in the margin. It won't let you jump to code, and it opens with Pólya's most general question.",
+ "You write in white; the coach reads along. It underlines an ambiguity in your own words and asks about it instead of answering it.",
+ "You settle the edge case with a tiny hand example, and the coach sketches it live in chalk under your words. Plan unlocks.",
+ "Your first plan has a flaw. The coach gives the most general hint first: level 1 of 3.",
+ "You find the flaw yourself, and the coach draws why it breaks. Only then does it step down to a more specific hint, level 2.",
+ "You reach the plan without level 3, and the coach's sketch starts to slide. How far down the hint ladder you went gets logged.",
+ "Carry out: you write the code on the board. Before anything runs, the coach asks Pólya's check-each-step question.",
+ "Borrowed from quant: state your confidence before you see the tests. Try clicking a different number.",
+ "Tests come back. The coach circles the row in your own example that the bug breaks, instead of pointing at the line.",
+ "Fixed. Phase 4, look back, the step everyone skips. The problem doesn't close until you've done it.",
+ "You write down what carries over. It goes into your personal list of moves, which the coach can use as a hint later.",
+ "Part 2 changes the constraints, and the phases start over.",
+ "After each session: a scorecard by phase, then the six-month view, drawn in chalk."
+];
+const LAST=CAPS.length-1;
+let s=0, conf=85;
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
+
+/* ---------- timing ---------- */
+let timers=[];
+const later=(fn,ms)=>timers.push(setTimeout(fn,ms));
+function finishAll(){
+  timers.forEach(clearTimeout); timers=[];
+  $$('.ch').forEach(c=>c.classList.add('on'));
+  $$('path.dr').forEach(p=>{p.style.transition='none';p.style.strokeDashoffset=0;});
+  $$('text.dr').forEach(t=>{t.style.transition='none';t.style.opacity=1;});
+}
+
+/* ---------- chalk writing ---------- */
+function prepWrite(el){
+  if(el.dataset.prepped) return; el.dataset.prepped=1;
+  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT); const nodes=[];
+  while(walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n=>{
+    if(!n.textContent.length) return;
+    const frag=document.createDocumentFragment();
+    for(const ch of n.textContent){const sp=document.createElement('span');sp.className='ch';sp.textContent=ch;frag.appendChild(sp);}
+    n.parentNode.replaceChild(frag,n);
+  });
+}
+function write(el,start,msPer){
+  prepWrite(el);
+  const chs=[...el.querySelectorAll('.ch:not(.on)')];
+  if(!chs.length) return start;
+  const per=Math.min(msPer, 2600/chs.length);
+  chs.forEach((c,i)=>later(()=>c.classList.add('on'),start+i*per));
+  return start+chs.length*per+120;
+}
+
+/* ---------- rough chalk shapes ---------- */
+function rnd(seed){let x=seed;return()=>{x=(x*16807)%2147483647;return x/2147483647-.5;}}
+const R=rnd(42);
+const J=a=>R()*2*a;
+function line(x1,y1,x2,y2,j=1.6){return `M${x1+J(.6)} ${y1+J(.6)} Q${(x1+x2)/2+J(j)} ${(y1+y2)/2+J(j)} ${x2+J(.6)} ${y2+J(.6)}`;}
+function oval(cx,cy,rx,ry){
+  let d='',a0=-2.3+J(.3),n=30;
+  for(let i=0;i<=n;i++){const a=a0+i/n*(Math.PI*2+.45);const k=1+J(.05)+(i/n)*.06;
+    d+=(i?'L':'M')+(cx+Math.cos(a)*rx*k).toFixed(1)+' '+(cy+Math.sin(a)*ry*k).toFixed(1)+' ';}
+  return d;
+}
+const dot=(x,y)=>`M${x-3} ${y} a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0`;
+function arrow(x1,y1,x2,y2){const a=Math.atan2(y2-y1,x2-x1),h=9;
+  return line(x1,y1,x2,y2)+` M${x2} ${y2} L${x2-h*Math.cos(a-.45)} ${y2-h*Math.sin(a-.45)} M${x2} ${y2} L${x2-h*Math.cos(a+.45)} ${y2-h*Math.sin(a+.45)}`;}
+const NS='http://www.w3.org/2000/svg';
+function P(parent,d,color,w=2.6,extra={}){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',w);p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');if(!extra.nofilter)p.setAttribute('filter','url(#chalk)');delete extra.nofilter;p.classList.add('dr');for(const k in extra)p.setAttribute(k,extra[k]);parent.appendChild(p);return p;}
+function T(parent,x,y,str,color,size=20,anchor='middle'){const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('fill',color);t.setAttribute('font-family','Caveat, cursive');t.setAttribute('font-size',size);t.setAttribute('font-weight','600');t.setAttribute('text-anchor',anchor);t.setAttribute('filter','url(#chalk)');t.classList.add('dr');t.style.opacity=0;t.textContent=str;parent.appendChild(t);return t;}
+function G(parent,attrs={}){const g=document.createElementNS(NS,'g');for(const k in attrs)g.setAttribute(k,attrs[k]);parent.appendChild(g);return g;}
+
+/* draw every shape in an svg (or g) in order, like a hand at the board */
+function draw(root,start){
+  let t=start;
+  [...root.querySelectorAll('.dr')].forEach(el=>{
+    if(el.dataset.drawn) return; el.dataset.drawn=1;
+    if(el.tagName==='path'){
+      const len=el.getTotalLength()||1; el.style.strokeDasharray=len+' '+len; el.style.strokeDashoffset=len; el.style.transition='none';
+      const dur=Math.max(160,Math.min(900,len*2.2));
+      later(()=>{el.style.transition=`stroke-dashoffset ${dur}ms cubic-bezier(.4,.1,.3,1)`;el.style.strokeDashoffset=0;},t);
+      t+=dur*.85;
+    }else{
+      later(()=>{el.style.transition='opacity .35s';el.style.opacity=1;},t); t+=260;
+    }
+  });
+  return t;
+}
+
+/* ---------- the diagrams ---------- */
+function buildA(){ // window at t=10, (t-W, t]
+  const s=$('#dA'), x=t=>60+t*40, y=92;
+  P(s,line(20,y,540,y),C.chalk,2.4);
+  P(s,`M540 ${y} l-10 -6 M540 ${y} l-10 6`,C.chalk,2.4);
+  [0,3,5,10].forEach(t=>{P(s,line(x(t),y-6,x(t),y+6,.5),C.chalk,2);T(s,x(t),y+28,'t='+t,C.dim,18);});
+  P(s,dot(x(0),y-16),C.chalk,4,{nofilter:1,fill:C.chalk}); P(s,dot(x(3),y-16),C.chalk,4,{nofilter:1,fill:C.chalk});
+  P(s,oval(x(0),58,8,8),C.y,2.4);
+  P(s,line(x(0)+8,58,x(10),58,1),C.y,2.8);
+  P(s,dot(x(10),58),C.y,5,{nofilter:1,fill:C.y});
+  T(s,(x(0)+x(10))/2,44,'window at t = 10:  (0, 10]',C.y,22);
+  P(s,arrow(x(-1)+8,22,x(0)-6,50),C.r,2.2);
+  T(s,x(-1)+4,16,'0 drops out',C.r,19,'start');
+}
+function buildB(){ // reset vs slide
+  const s=$('#dB'), x=t=>40+t*24, y=104;
+  P(s,line(20,y,540,y),C.chalk,2.4);
+  P(s,`M540 ${y} l-10 -6 M540 ${y} l-10 6`,C.chalk,2.4);
+  [0,10,20].forEach(t=>T(s,x(t),y+26,String(t),C.dim,18));
+  P(s,line(x(10),28,x(10),y+10,.8),C.chalk,2,{'stroke-dasharray':'6 7'});
+  T(s,x(10),20,'reset',C.dim,19);
+  T(s,x(5),y+44,'bucket 1',C.dim,18); T(s,x(15),y+44,'bucket 2',C.dim,18);
+  [[9,90],[9,74],[11,90],[11,74]].forEach(([t,yy])=>P(s,dot(x(t),yy),C.chalk,4,{nofilter:1,fill:C.chalk}));
+  P(s,oval(x(10),82,46,24),C.r,2.6);
+  P(s,arrow(x(15)+40,44,x(10)+44,70),C.r,2.2);
+  T(s,x(15)+44,40,'4 in 2 s, all allowed',C.r,21,'start');
+  // step-6 addition: a sliding window
+  const g=G(s,{id:'slideG','data-s':'6',class:'hide'});
+  const inner=G(g,{id:'slider'});
+  P(inner,line(x(0),58,x(10),58,1),C.y,3);
+  P(inner,`M${x(0)} 50 l0 16 M${x(10)} 50 l0 16`,C.y,3);
+  T(inner,x(5),48,'window slides',C.y,20);
+}
+function buildTableCircle(){
+  const svg=$('#tblover'), wrap=svg.parentNode, r=$('#row10').getBoundingClientRect(), w=wrap.getBoundingClientRect();
+  if(!r.width) return;
+  svg.innerHTML='';
+  svg.setAttribute('viewBox',`0 0 ${w.width} ${w.height}`);
+  const cx=r.left-w.left+r.width/2, cy=r.top-w.top+r.height/2;
+  P(svg,oval(cx,cy,r.width/2+16,r.height/2+8),C.r,2.6);
+}
+let slideAnim=null;
+function startSlide(){
+  if(slideAnim) return;
+  const el=$('#slider'); let t0=null;
+  const step=ts=>{ if(!t0)t0=ts; const p=((ts-t0)/4200)%2; const f=p<1?p:2-p; el.setAttribute('transform',`translate(${(f*10*24).toFixed(1)} 0)`); slideAnim=requestAnimationFrame(step); };
+  slideAnim=requestAnimationFrame(step);
+}
+
+/* ---------- charts ---------- */
+function series(a,b,noise,seed){const r=rnd(seed),out=[];for(let i=0;i<24;i++){out.push(a+(b-a)*(1-Math.exp(-i/8))/(1-Math.exp(-23/8))+r()*noise);}return out;}
+function chart(id,data,max,labels){
+  const s=document.getElementById(id);s.innerHTML='';
+  const W=260,H=130,L=30,B=22,Tp=8,Rr=8, x=i=>L+i*(W-L-Rr)/23, y=v=>Tp+(1-v/max)*(H-Tp-B);
+  P(s,line(L,Tp,L,H-B,.6),C.dim,1.8); P(s,line(L,H-B,W-Rr,H-B,.6),C.dim,1.8);
+  labels.forEach(([v,str])=>T(s,L-6,y(v)+6,str,C.dim,16,'end'));
+  T(s,L,H-2,'week 1',C.dim,15,'start'); T(s,W-Rr,H-2,'week 24',C.dim,15,'end');
+  P(s,'M'+data.map((v,i)=>x(i).toFixed(1)+' '+y(v).toFixed(1)).join(' L'),C.y,2.8);
+  P(s,oval(x(23),y(data[23]),6,6),C.y,2.2);
+}
+function buildCharts(){
+  chart('c1',series(5.2,1.4,.9,7),6,[[0,'0'],[3,'3'],[6,'6']]);
+  chart('c2',series(2.9,1.2,.35,3),3,[[1,'L1'],[2,'L2'],[3,'L3']]);
+  chart('c3',series(28,8,6,11),30,[[0,'0'],[15,'15'],[30,'30']]);
+}
+
+/* ---------- stepper ---------- */
+function circlePhase(el){
+  if(el.querySelector('svg')) return;
+  const svg=document.createElementNS(NS,'svg'); svg.setAttribute('viewBox','0 0 100 40'); svg.setAttribute('preserveAspectRatio','none');
+  el.appendChild(svg); P(svg,oval(50,20,47,17),C.y,2,{'vector-effect':'non-scaling-stroke'});
+  return svg;
+}
+
+/* ---------- calibration ---------- */
+$$('#calib button').forEach(b=>b.onclick=()=>{
+  $$('#calib button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  conf=+b.dataset.v; $$('.conf').forEach(e=>e.textContent=conf);
+  $('#calibnote').textContent = conf>=85
+    ? "Overconfident: a failing first run at "+conf+"%. Same pattern on edge-heavy problems across your last 4 sessions."
+    : "Reasonably calibrated: you left room for a mistake, and there was one.";
+});
+
+/* ---------- render ---------- */
+function setTests(){
+  const t=$('#tests');
+  if(s>=10){t.className='tests write pass';t.innerHTML='<b>8 of 8 tests pass.</b>';}
+  else{t.className='tests write fail';t.innerHTML='<b>7 of 8 tests pass.</b><br><span class="mono">N=2, W=10: allow(a,0), allow(a,3), allow(a,10)</span> → expected <b>true</b>, got <b>false</b>';}
+  delete t.dataset.prepped;
+}
+function render(animate){
+  finishAll();
+  const showScore=s===LAST, vis=showScore?12:s;
+  $('#session').classList.toggle('hide',showScore);
+  $('#score').classList.toggle('hide',!showScore);
+  const fresh=[];
+  $$('[data-s]').forEach(el=>{
+    const k=+el.dataset.s, wasHidden=el.classList.contains('hide');
+    if(k>vis){el.classList.add('hide');return;}
+    el.classList.remove('hide');
+    if(wasHidden && k===vis) fresh.push(el);
+  });
+  $$('.note').forEach(n=>n.classList.toggle('old',+n.dataset.s<vis));
+  // phases
+  const p=PHASE[s];
+  $$('.ph').forEach(el=>{
+    const i=+el.dataset.p; el.classList.remove('active','done');
+    let st = s===LAST ? 'done' : s>=12 ? (i===0?'active':'') : i<p?'done': i===p?'active':'';
+    if((s===3&&i===0)||(s===6&&i===1)||(s===11&&i===3)) st='done';
+    if(st) el.classList.add(st);
+    const old=el.querySelector('svg');
+    if(st==='active'){ if(!old){const sv=circlePhase(el); if(animate) draw(sv,0); else finishAll();} }
+    else if(old) old.remove();
+  });
+  $('#part').textContent = showScore ? 'session summary' : (s>=12 ? 'rate limiter · part 2 of 2' : 'rate limiter · part 1 of 2');
+  $('#plan1').classList.toggle('strike',s>=5);
+  $('#bugline').classList.toggle('hl',s===9);
+  const op=$('#op'); op.textContent = s>=10?'<=':'<'; op.classList.toggle('fixed',s>=10);
+  if(s===9 && fresh.length) setTests();
+  if(s===10 && fresh.length) setTests();
+  if(s>=6) startSlide();
+  $('#tblover').classList.toggle('hide', !(s===9||s===10));
+
+  $('#caption').textContent=CAPS[s];
+  $('#count').textContent=(s+1)+' / '+CAPS.length;
+  $('#back').disabled=s===0;
+  $('#next').textContent = s===LAST ? 'start over' : 'next →';
+
+  // play the new step: user writing first, then coach note, then coach drawings
+  let t=150;
+  if(showScore){
+    window.scrollTo({top:0});
+    $$('#score .dr').forEach(e=>delete e.dataset.drawn);
+    buildCharts();
+    if(animate){ ['#c1','#c2','#c3'].forEach(id=>{t=draw($(id),t);}); }
+    finishIfStatic(animate); return;
+  }
+  if(!animate){ finishAll(); return; }
+  if(s===9){ buildTableCircle(); }
+  const docs=fresh.filter(e=>!e.classList.contains('note'));
+  const notes=fresh.filter(e=>e.classList.contains('note'));
+  docs.forEach(row=>{
+    const ws=row.matches('.write')?[row]:[...row.querySelectorAll('.write')];
+    ws.forEach(w=>{t=write(w,t,w.matches('pre')?6:16);});
+  });
+  if(s===9){ t=write($('#tests'),t,16); }
+  if(s===10){ setTests(); t=write($('#tests'),150,16); }
+  notes.forEach(n=>{t=write(n,t+150,22);});
+  // drawings attached to this step
+  if(s===3) t=draw($('#dA'),t);
+  if(s===5) t=draw($('#dB'),t);
+  if(s===6) t=draw($('#slideG'),t);
+  if(s===9) t=draw($('#tblover'),Math.max(200,t-1800));
+  const last=fresh.filter(e=>e.classList.contains('row')).pop()||fresh[0];
+  if(last) last.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function finishIfStatic(a){ if(!a) finishAll(); }
+
+$('#next').onclick=()=>{ if(s===LAST){ location.reload(); return; } s++; render(true); };
+$('#back').onclick=()=>{ if(s>0){ s--; render(false);} };
+document.addEventListener('keydown',e=>{ if(e.key==='ArrowRight')$('#next').click(); if(e.key==='ArrowLeft')$('#back').click(); });
+
+buildA(); buildB(); setTests();
+$$('[data-s]').forEach(e=>e.classList.add('hide'));
+document.fonts.ready.then(()=>{ render(true); });
+</script>
+</body>
+</html>

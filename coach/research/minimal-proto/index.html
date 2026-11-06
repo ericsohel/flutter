@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flutter Minimal Proto</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* throwaway prototype for coach/research/minimal.md: A1 pinned unknown, A2 sleeping edge, A3 time on request,
+   A4 memory peek in the margin, A6 help on demand, text Run, delayed graphite chips. No coach, no claude.use. */
+:root{--slate:#1a1a19;--chalk:#ebe8e2;--chalk2:#aba79f;--faint:#7a776f;--rule:#33322f;--coach:#b6c3ec;--attn:#f2b84b;
+  --coach-soft:color-mix(in srgb,var(--coach) 62%,transparent);--s1:4px;--s2:8px;--s3:12px;--s4:20px;--s5:36px;--s6:56px;--cap:13px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--slate);color:var(--chalk);-webkit-font-smoothing:antialiased}
+body{font:400 17px/1.72 "Instrument Sans",system-ui,sans-serif;letter-spacing:-.006em}
+#board{padding:12vh 16px 50vh}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,680px) minmax(0,1fr);gap:var(--s6);margin-bottom:var(--s5)}
+.side-l{justify-self:end;max-width:280px;width:100%}.side-r{max-width:280px;width:100%}
+.you{white-space:pre-wrap}.you.unk-src u{text-decoration:underline 1px var(--chalk2);text-underline-offset:4px}
+.coach{font:430 17px/1.5 Newsreader,serif;font-variation-settings:"opsz" 14;color:var(--coach);transition:opacity 1.2s}
+.coach.aged{opacity:.45}.coach a{color:var(--faint);font:400 var(--cap) "Instrument Sans";text-decoration:underline 1px var(--rule);text-underline-offset:3px;cursor:pointer}
+textarea{all:unset;display:block;width:100%;white-space:pre-wrap;caret-color:var(--chalk)}
+#line::placeholder{color:rgba(235,232,226,.3);font:italic 17px Newsreader,serif}
+.cap{font-size:var(--cap);color:var(--faint);margin-top:var(--s3);transition:opacity .6s}
+.chips{opacity:0;animation:appear .8s 8s forwards}
+.chips button{all:unset;cursor:pointer;color:var(--faint)}.chips button:hover{color:var(--chalk2);text-decoration:underline 1px;text-underline-offset:3px}
+.chips button+button::before{content:'·';margin:0 10px;color:var(--rule)}
+@keyframes appear{to{opacity:1}}
+.code{font:400 14px/1.7 "Geist Mono",monospace}
+.run{all:unset;cursor:pointer;font-size:var(--cap);color:var(--chalk2);border-bottom:1px solid var(--rule);margin-top:var(--s3);display:inline-block}
+.run:hover{color:var(--chalk);border-color:var(--chalk2)}
+.noted{font-size:var(--cap);color:var(--faint);transition:opacity 1.5s}.noted button{all:unset;cursor:pointer;margin-left:8px;text-decoration:underline 1px var(--rule)}
+/* A1 pinned unknown */
+#pin{position:fixed;top:0;left:50%;transform:translateX(-50%);width:min(680px,calc(100% - 32px));text-align:center;padding:10px 0 18px;
+  background:linear-gradient(var(--slate) 65%,transparent);font:italic var(--cap)/1.4 "Instrument Sans";color:var(--chalk2);opacity:0;pointer-events:none;transition:opacity .6s;z-index:19;cursor:pointer}
+#pin.on{opacity:.9;pointer-events:auto}
+/* A2 sleeping edge (sits below the pin when both show) */
+#edge{position:fixed;inset:auto 0 0 0;height:36px;display:flex;justify-content:center;align-items:center;gap:var(--s4);font:400 var(--cap)/1 "Instrument Sans";
+  font-variant-numeric:tabular-nums;color:var(--faint);opacity:0;transition:opacity .2s;z-index:22;padding-bottom:env(safe-area-inset-bottom,0)}
+body.edge #edge{opacity:.85}body.typing #edge{opacity:0}
+#edge button{all:unset;cursor:pointer}#edge button:hover{color:var(--chalk2)}
+#edgehit{position:fixed;inset:auto 0 0 0;height:40px;z-index:21}
+#bf{position:fixed;width:22px;height:18px;right:8vw;top:30vh;border-radius:50% 50% 40% 40%;background:radial-gradient(#fff,#fff3dc 40%,transparent 70%);filter:drop-shadow(0 0 8px rgba(255,243,220,.7));opacity:.7;cursor:help;transition:top .9s,right .9s}
+@media (max-width:980px){.row{grid-template-columns:1fr;gap:var(--s2)}.side-l,.side-r{max-width:none;justify-self:stretch}
+  .coach{font-size:16px;padding-left:12px;border-left:1px solid var(--coach-soft)}#bf{right:10px}}
+@media (hover:none){.kbd{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:0s!important}}
+</style></head><body>
+<div id="pin" title="click to go back to it"></div>
+<div id="board"></div>
+<div id="edgehit"></div><div id="edge"><span id="tm">0 min</span><span id="mv">0 moves</span><button id="memB">what he remembers</button></div>
+<div id="bf" title="hover a moment: what he remembers"></div>
+<script>
+const $=s=>document.querySelector(s),board=$('#board');const t0=Date.now();let blocks=0,moves=0,pinSrc=null,typT=0;
+const MEM=['You own: “states, and where a miss sends you.”','You tend to code before trying the smallest case.'];
+function row(){const r=document.createElement('div');r.className='row';r.innerHTML='<div class="side-l"></div><div class="you-col"></div><div class="side-r"></div>';board.appendChild(r);return r;}
+const inRow=row(),ta=document.createElement('textarea');ta.id='line';ta.rows=1;ta.placeholder='Bring a problem. Just start writing.';inRow.children[1].appendChild(ta);
+const chips=document.createElement('div');chips.className='cap chips';chips.innerHTML='<button>Two sixes in a row</button><button>Longest run without repeats</button><button>Climbing stairs</button>';inRow.children[1].appendChild(chips);
+chips.querySelectorAll('button').forEach(b=>b.onclick=()=>commit(b.textContent==='Two sixes in a row'?'Roll a fair die until you get two 6s in a row. How many rolls, on average?':b.textContent));
+let help=null;
+function before(){const r=row();inRow.before(r);return r;}
+function age(){const rs=[...board.querySelectorAll('.row')];rs.forEach((r,i)=>r.querySelectorAll('.coach').forEach(c=>c.classList.toggle('aged',i<rs.length-3)));}
+function commit(v){v=v.replace(/\s+$/,'');chips.remove();if(help){help.remove();help=null;}
+  if(v.trim()==='?'){help=document.createElement('div');help.className='cap';help.innerHTML='? asks him · / asks the board · ``` opens code · select words + U pins the unknown · <span class="kbd">Esc</span> shows the edges';inRow.children[1].appendChild(help);return;}
+  if(!v.trim())return;ta.placeholder='';
+  if(v.startsWith('```'))return code();
+  const r=before(),d=document.createElement('div');d.className='you';d.textContent=v;r.children[1].appendChild(d);blocks++;
+  const m=v.match(/^unknown:\s*(.+)/i);if(m)setPin(d,m[1]);
+  if(/what do you remember/i.test(v))peek(r);
+  if(/miss sends/i.test(v)){moves++;$('#mv').textContent=moves+' move'+(moves>1?'s':'');const n=document.createElement('div');n.className='noted';n.innerHTML='noted · “states, and where a miss sends you”<button>undo</button>';r.children[0].appendChild(n);n.querySelector('button').onclick=()=>n.remove();setTimeout(()=>n.style.opacity=0,4000);}
+  age();}
+function code(){const r=before(),w=document.createElement('div');w.innerHTML='<div class="cap" style="margin:0 0 8px">nothing runs until you run it</div><textarea class="code" rows="3" spellcheck="false"></textarea><button class="run">run</button> <span class="cap kbd">⌘↵</span><div class="cap out"></div>';
+  r.children[1].appendChild(w);const c=w.querySelector('textarea');c.focus();c.oninput=()=>{c.rows=Math.max(3,c.value.split('\n').length);w.querySelector('.kbd').style.opacity=c.value?0:1;};
+  const run=()=>{let o;try{o=String(new Function(c.value)());}catch(e){o=String(e);}w.querySelector('.out').textContent='→ '+o;ta.focus();};
+  w.querySelector('.run').onclick=run;c.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();run();}if(e.key==='Escape')ta.focus();};}
+ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';document.body.classList.add('typing');clearTimeout(typT);typT=setTimeout(()=>document.body.classList.remove('typing'),1500);});
+ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const v=ta.value;ta.value='';ta.style.height='auto';commit(v);}
+  if(e.key==='Escape'){document.body.classList.toggle('edge');}});
+/* A1: select words and press U */
+addEventListener('keydown',e=>{if((e.key==='u'||e.key==='U')&&e.target===document.body){const s=getSelection();const t=String(s).trim();const d=s.anchorNode&&s.anchorNode.parentElement&&s.anchorNode.parentElement.closest('.you');if(t&&d)setPin(d,t);}});
+function setPin(d,t){if(pinSrc)pinSrc.classList.remove('unk-src');pinSrc=d;d.classList.add('unk-src');if(!d.querySelector('u'))d.innerHTML=d.textContent.replace(t,'<u>'+t.replace(/</g,'&lt;')+'</u>');$('#pin').textContent=t;}
+$('#pin').onclick=()=>pinSrc&&pinSrc.scrollIntoView({behavior:'smooth',block:'center'});
+setInterval(()=>{$('#pin').classList.toggle('on',!!pinSrc&&pinSrc.getBoundingClientRect().bottom<0);$('#tm').textContent=Math.floor((Date.now()-t0)/60000)+' min';},400);
+/* A2: the edge wakes near the bottom edge or on Esc, sleeps 2 s after */
+let edgeT=0;$('#edgehit').onmouseenter=()=>{document.body.classList.add('edge');clearTimeout(edgeT);};
+$('#edge').onmouseleave=()=>{edgeT=setTimeout(()=>document.body.classList.remove('edge'),2000);};
+$('#edgehit').ontouchstart=()=>document.body.classList.toggle('edge');
+/* A4: memory peek in his margin */
+function peek(r){r=r||before();const c=document.createElement('div');c.className='coach';c.innerHTML=MEM.map(x=>`<p style="margin:0 0 6px">${x}</p>`).join('')+'<a>all</a>';r.children[0].appendChild(c);c.querySelector('a').onclick=()=>alert('The full memory page (edit and delete) opens here.');}
+let bfT=0;$('#bf').onmouseenter=()=>{bfT=setTimeout(()=>peek(),1000);};$('#bf').onmouseleave=()=>clearTimeout(bfT);$('#memB').onclick=()=>peek();
+ta.focus();
+</script></body></html>

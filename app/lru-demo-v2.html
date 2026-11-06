@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LRU Session Demo v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+:root{
+  --bg:#1a1a19; --ink:#e9e7e2; --muted:#a9a69e; --faint:#7a776f; --line:#33322f;
+  --amber:#f6cf5a; --red:#f59aaa; --green:#93e2b0; --blue:#8ccaf5; --violet:#c9a9f4; --orange:#f7a76c;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;font-size:19px;line-height:1.55;padding-bottom:170px;-webkit-font-smoothing:antialiased}
+.hide{display:none!important}
+
+.top{position:sticky;top:0;z-index:5;background:var(--bg)}
+.top-inner{max-width:1080px;margin:0 auto;padding:18px 16px 10px;display:flex;align-items:center;gap:18px}
+.brand{font-weight:500;font-size:16px;color:var(--muted)}
+.stepper{display:flex;gap:9px;align-items:center;margin-left:auto}
+.ph{font-size:0;width:6px;height:6px;border-radius:50%;background:var(--line);flex:none}
+.ph.done{background:var(--faint)}
+.ph.active{width:auto;height:auto;background:none;font-size:14px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.ph.active::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber)}
+
+.wrap{max-width:1080px;margin:0 auto;padding:18px 16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;align-items:start}
+.row + .row{margin-top:20px}
+.doc{min-width:0}
+
+.prob .tag{font-size:13px;color:var(--faint)}
+.prob h2{font-size:23px;font-weight:550;margin:2px 0 6px;letter-spacing:-.01em}
+.prob p{margin:4px 0}
+.prob.p2{border-top:1px solid var(--line);padding-top:22px}
+.mono{font-family:"JetBrains Mono",monospace;font-size:15.5px}
+.cmd{font-family:"JetBrains Mono",monospace;font-size:15.5px;color:var(--muted)}
+.cmd b{color:var(--amber);font-weight:400}
+.you{margin:2px 0}
+.strike{text-decoration:line-through;text-decoration-color:var(--faint);color:var(--faint)}
+.katex{font-size:1.05em;color:var(--green)}
+
+table.ex{border-collapse:collapse;margin:6px 0;font-size:17px}
+table.ex td,table.ex th{padding:3px 22px 3px 0;text-align:left}
+table.ex th{font-weight:400;color:var(--faint);font-size:14px;border-bottom:1px solid var(--line)}
+
+pre.code{margin:8px 0;font-family:"JetBrains Mono",monospace;font-size:14px;line-height:1.7;overflow-x:auto;color:var(--ink)}
+pre.code span.l{display:block;white-space:pre}
+pre.code span.l::before{content:attr(data-n);display:inline-block;width:30px;color:var(--line)}
+pre.code span.hl{text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:5px}
+pre.code span.fx{color:var(--green)}
+.cm{color:var(--faint)}
+
+.calib .q{font-family:Newsreader,serif;font-size:19px}
+.calib .opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.calib button{font:inherit;font-size:14px;padding:5px 14px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:999px;cursor:pointer}
+.calib button:hover{border-color:var(--faint)}
+.calib button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tests{font-size:17px;margin:4px 0;color:var(--muted)}
+.tests.fail b{color:var(--red);font-weight:500}
+.tests.pass b{color:var(--green);font-weight:500}
+
+.sketch{margin:10px 0 0}
+.sketch .who{font-size:12px;color:var(--faint)}
+.sketch svg{width:100%;height:auto;display:block;overflow:visible}
+
+.note{position:relative;font-family:Caveat,cursive;font-weight:600;font-size:23px;line-height:1.22;color:var(--amber);transition:opacity .4s;filter:url(#chalkT)}
+.note.ok{color:var(--green)} .note.warn{color:var(--red)}
+.note .who{font-family:"Instrument Sans",sans-serif;font-weight:400;font-size:12px;color:var(--faint);margin-bottom:2px}
+.note i{font-style:normal;text-decoration:underline;text-underline-offset:3px}
+.note.old{opacity:.38}
+.obs{font-family:Caveat,cursive;font-weight:600;font-size:19px;line-height:1.2;color:var(--orange);margin:0 0 6px}
+.obs::before{content:"◷ "}
+.saved{margin-top:8px;font-size:21px;color:var(--blue)}
+
+.score{max-width:1080px;margin:0 auto;padding:10px 16px}
+.score h3{font-size:30px;font-weight:500;letter-spacing:-.02em;margin:10px 0 0}
+.score .sub{font-family:Newsreader,serif;font-size:18px;color:var(--muted);margin-bottom:10px}
+.sc-row{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:16.5px}
+.sc-row b{font-weight:500;color:var(--muted)}
+.sc-row > span{font-family:Caveat,cursive;font-weight:600;font-size:22px;line-height:1.25;color:var(--ink);filter:url(#chalkT)}
+.sc-row .conf{color:var(--amber)}
+.live{margin-top:14px}
+.live .who{font-size:12px;color:var(--faint)}
+.live svg{width:100%;height:auto;display:block;overflow:visible}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 40px;margin-top:8px}
+.chart h4{margin:0;font-size:15px;font-weight:550}
+.chart p{margin:0 0 6px;font-size:13px;color:var(--faint)}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.illus{font-size:12px;color:var(--faint);margin-top:12px}
+
+.tray{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--bg);border-top:1px solid var(--line)}
+.tray-inner{max-width:1080px;margin:0 auto;padding:14px 16px;display:flex;gap:16px;align-items:center}
+.tray .txt{flex:1;min-height:46px;font-size:14.5px;color:var(--muted)}
+.tray .what{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.tray button{font:inherit;font-size:14px;font-weight:500;padding:8px 18px;background:var(--ink);color:var(--bg);border:none;border-radius:999px;cursor:pointer;white-space:nowrap}
+.tray button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.tray button:disabled{opacity:.3;cursor:default}
+.count{font-size:13px;color:var(--faint);white-space:nowrap}
+
+.ch{opacity:0}
+.ch.on{opacity:1;transition:opacity .1s}
+
+@media (max-width:780px){
+  body{font-size:17.5px;padding-bottom:220px}
+  .row{grid-template-columns:1fr;gap:8px}
+  .note{margin:4px 0 8px}
+  .charts{grid-template-columns:1fr}
+  .sc-row{grid-template-columns:1fr;gap:0}
+  .tray-inner{flex-wrap:wrap;gap:10px}
+  .tray .txt{flex-basis:100%;min-height:0}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="chalk" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1200" height="500">
+    <feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="4" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.1 1.55" result="mask"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in" result="speckled"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="9" result="warp"/>
+    <feDisplacementMap in="speckled" in2="warp" scale="1.1" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="chalkT" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1200" height="500">
+    <feTurbulence type="fractalNoise" baseFrequency="2.6" numOctaves="1" seed="2" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -.7 1.45" result="mask"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in"/>
+  </filter>
+</defs></svg>
+
+<div class="top"><div class="top-inner">
+  <div class="brand">phronesis</div>
+  <div class="stepper">
+    <div class="ph" data-p="0">Understand</div><div class="ph" data-p="1">Plan</div><div class="ph" data-p="2">Carry out</div><div class="ph" data-p="3">Look back</div>
+  </div>
+</div></div>
+
+<div class="wrap" id="session">
+
+  <!-- 0 / 1 -->
+  <div class="row" data-s="0">
+    <div class="doc"><div class="prob">
+      <div class="tag">Part 1 · about 45 minutes</div>
+      <h2>LRU cache</h2>
+      <p class="write">Build a cache with a fixed capacity: <span class="mono">get(key)</span> and <span class="mono">put(key, value)</span>. When it's full, evict the least recently used key. Both operations in O(1).</p>
+    </div></div>
+    <div class="note write" data-s="1"><div class="who">Coach · understand</div>
+      Before anything: does <i>get</i> count as a use? And what about <i>put</i> on a key that's already there?</div>
+  </div>
+
+  <!-- 2 -->
+  <div class="row" data-s="2">
+    <div class="doc"><p class="you write">get counts as a use. put on an existing key updates the value and also counts as a use. Capacity counts keys.</p></div>
+    <div class="note write" data-s="2"><div class="who">Coach · understand</div>
+      Now try it small. Capacity 2: put a, put b, get a, put c. What gets evicted?</div>
+  </div>
+
+  <!-- 3 -->
+  <div class="row" data-s="3">
+    <div class="doc">
+      <p class="cmd write"><b>/draw</b> the cache after each step, newest on the left</p>
+      <div class="sketch"><div class="who">drawn from your description</div><svg id="dTrace" viewBox="0 0 600 120"></svg></div>
+      <p class="you write">b is evicted: get a made a newer than b.</p>
+    </div>
+    <div class="note write ok" data-s="3"><div class="who">Coach · understand ✓</div>
+      Right. And your trace already shows what a get has to do: move the key to the front.</div>
+  </div>
+
+  <!-- 4 -->
+  <div class="row" data-s="4">
+    <div class="doc"><p class="you write"><span id="memo">Hashmap + doubly linked list.</span></p></div>
+    <div class="note" data-s="4">
+      <div class="obs write">written 20 s after the problem appeared · no reasoning on the paper</div>
+      <div class="write"><div class="who">Coach · plan</div>You've seen this one. Before you build it: why <i>doubly</i> linked, not singly? And why not a timestamp per key plus a heap?</div>
+    </div>
+  </div>
+
+  <!-- 5 -->
+  <div class="row" data-s="5">
+    <div class="doc">
+      <p class="you write">A heap keyed by last-use time: every get changes a key's time, so it re-heapifies, <span class="m">O(\log n)</span> per call. Too slow.</p>
+      <p class="you write">I need each op in <span class="m">O(1)</span>. Find a key → map. Move it to the front → unlink it from the middle, which needs its <i>prev</i> → doubly linked. Evict → take the tail.</p>
+    </div>
+    <div class="note write" data-s="5"><div class="who">Coach · plan</div>
+      That's a derivation, not a memory. Sketch the structure, as rough as you like.</div>
+  </div>
+
+  <!-- 6 / 7 -->
+  <div class="row" data-s="6">
+    <div class="doc">
+      <div class="sketch"><div class="who">your scribble, trackpad</div><svg id="dScrib" viewBox="0 0 600 170"></svg></div>
+      <div class="data-s-7" data-s="7">
+        <p class="you write">To b. The map has an entry for both a and b.</p>
+        <div class="sketch"><div class="who">cleaned up by the coach, nothing corrected</div><svg id="dTidy" viewBox="0 0 600 200"></svg></div>
+      </div>
+    </div>
+    <div>
+      <div class="note write" data-s="6"><div class="who">Coach · plan</div>
+        One question before I clean it up: does the second arrow from the map go to a or to b?</div>
+      <div class="note write ok" data-s="7" style="margin-top:16px"><div class="who">Coach · plan ✓</div>
+        Cleaned up. I kept everything you drew, sentinels included.</div>
+    </div>
+  </div>
+
+  <!-- 8 -->
+  <div class="row" data-s="8">
+    <div class="doc">
+<pre class="code write"><span class="l" data-c="1" data-n="1">class Node:</span><span class="l" data-c="1" data-n="2">    def __init__(self, k, v):</span><span class="l" data-c="1" data-n="3">        self.k, self.v = k, v</span><span class="l" data-c="1" data-n="4">        self.prev = self.next = None</span><span class="l" data-c="1" data-n="5"> </span><span class="l" data-c="1" data-n="6">class LRUCache:</span><span class="l" data-c="1" data-n="7">    def __init__(self, cap):</span><span class="l" data-c="1" data-n="8">        self.cap, self.map = cap, {}</span><span class="l" data-c="1" data-n="9">        self.head, self.tail = Node(0, 0), Node(0, 0)</span><span class="l" data-c="1" data-n="10">        self.head.next, self.tail.prev = self.tail, self.head</span><span class="l" data-c="2" data-n="11"> </span><span class="l" data-c="2" data-n="12">    def _unlink(self, n):</span><span class="l" data-c="2" data-n="13">        n.prev.next, n.next.prev = n.next, n.prev</span><span class="l" data-c="3" data-n="14"> </span><span class="l" data-c="3" data-n="15">    def _push_front(self, n):</span><span class="l" data-c="3" data-n="16">        n.prev, n.next = self.head, self.head.next</span><span class="l" data-c="3" data-n="17">        self.head.next.prev = n; self.head.next = n</span><span class="l" data-c="4" data-n="18"> </span><span class="l" data-c="4" data-n="19">    def get(self, k):</span><span class="l" data-c="4" data-n="20">        if k not in self.map: return -1</span><span class="l" data-c="4" data-n="21">        n = self.map[k]; self._unlink(n); self._push_front(n)</span><span class="l" data-c="4" data-n="22">        return n.v</span><span class="l" data-c="4" data-n="23"> </span><span class="l" data-c="4" data-n="24">    def put(self, k, v):</span><span class="l v1 b1" data-c="4" data-n="25">        if len(self.map) == self.cap:</span><span class="l v1" data-c="4" data-n="26">            lru = self.tail.prev</span><span class="l v1" data-c="4" data-n="27">            self._unlink(lru); del self.map[lru.k]</span><span class="l v1 b1" data-c="4" data-n="28">        if k in self.map:</span><span class="l v1" data-c="4" data-n="29">            self._unlink(self.map[k])</span><span class="l v2 hide fx" data-c="4" data-n="25">        if k in self.map:</span><span class="l v2 hide fx" data-c="4" data-n="26">            self._unlink(self.map.pop(k))</span><span class="l v2 hide fx" data-c="4" data-n="27">        elif len(self.map) == self.cap:</span><span class="l v2 hide" data-c="4" data-n="28">            lru = self.tail.prev</span><span class="l v2 hide" data-c="4" data-n="29">            self._unlink(lru); del self.map[lru.k]</span><span class="l" data-c="4" data-n="30">        n = Node(k, v); self.map[k] = n; self._push_front(n)</span></pre>
+    </div>
+    <div>
+      <div class="note write" data-s="8"><div class="who">Coach · carry out</div>
+        Before running anything: can you see clearly that each step is correct? Read put slowly.</div>
+      <div class="live" data-s="8"><div class="who">sketched by the coach as you write each method</div><svg id="dLive" viewBox="0 0 300 440"></svg></div>
+    </div>
+  </div>
+
+  <!-- 9 -->
+  <div class="row" data-s="9">
+    <div class="doc"><div class="calib">
+      <div class="q write">How sure are you this passes every test?</div>
+      <div class="opts" id="calib"><button data-v="50">50%</button><button data-v="70">70%</button><button data-v="90" class="on">90%</button><button data-v="95">95%</button><button data-v="99">99%</button></div>
+    </div></div>
+    <div class="note write" data-s="9"><div class="who">Coach · calibration</div>Say it before you see the result.</div>
+  </div>
+
+  <!-- 10 -->
+  <div class="row" data-s="10">
+    <div class="doc"><div class="tests write" id="tests"></div></div>
+    <div class="note" data-s="10">
+      <div class="obs write">put() read for 9 s before running · no example traced through it</div>
+      <div class="write"><div class="who">Coach · carry out</div>You said <span class="conf">90</span>%. Run your own example from the start, but put a a second time while the cache is full. What should be evicted?</div>
+    </div>
+  </div>
+
+  <!-- 11: trace -->
+  <div class="row" data-s="11">
+    <div class="doc">
+      <div class="sketch"><div class="who">your code, running the failing test, frame by frame</div><svg id="dRun" viewBox="0 0 600 250"></svg></div>
+    </div>
+    <div class="note write warn" data-s="11"><div class="who">Coach · carry out · hint 2</div>
+      Still stuck, so here is your code running that test. Watch frame 3. What did put check first?</div>
+  </div>
+
+  <!-- 12 -->
+  <div class="row" data-s="12">
+    <div class="doc"><p class="you write">Frame 3: put saw a full cache and evicted b before checking whether a was already there. Nothing should be evicted. Swapped the two checks. 10 of 10 pass.</p></div>
+    <div class="note write" data-s="12"><div class="who">Coach · look back</div>
+      What's the one idea in this structure? Where else would it work?</div>
+  </div>
+
+  <!-- 12 -->
+  <div class="row" data-s="13">
+    <div class="doc"><p class="you write"><u>Pair a lookup structure with an ordering structure, and point them at each other.</u> It'd also give LFU (one list per use count) and insert / delete / getRandom in <span class="m">O(1)</span> (array + map of indexes).</p></div>
+    <div class="note write ok" data-s="13"><div class="who">Coach · look back ✓</div>
+      Good, and you found two other uses without being asked.
+      <div class="saved">Saved to your moves: “lookup + ordering, linked”</div></div>
+  </div>
+
+  <!-- 13 -->
+  <div class="row" data-s="14">
+    <div class="doc"><div class="prob p2">
+      <div class="tag">Part 2 · off the script</div>
+      <h2>Size in bytes, not keys</h2>
+      <p class="write">Values vary in size. The budget is 100 MB, not N entries. And some values are bigger than the whole budget.</p>
+    </div></div>
+    <div class="note write" data-s="14"><div class="who">Coach · understand</div>
+      This isn't on any problem list. Back to step 1: what must stay true now, and what should happen to a value that can never fit?</div>
+  </div>
+</div>
+
+<div class="score hide" id="score">
+  <h3>Session scorecard</h3>
+  <div class="sub">LRU cache, Part 1 · 34 minutes</div>
+  <div class="sc-row"><b>Understand</b><span>Pinned down what counts as a use before coding, and traced an example with /draw.</span></div>
+  <div class="sc-row"><b>Plan</b><span>Answered from memory in 20 s. When pushed, derived why: a map to find, a doubly linked list to unlink from the middle in O(1). No hints needed.</span></div>
+  <div class="sc-row"><b>Carry out</b><span>One ordering bug in put: capacity checked before existence. Your own example, rerun, found it.</span></div>
+  <div class="sc-row"><b>Look back</b><span>Named the move and found two other places it applies.</span></div>
+  <div class="sc-row"><b>Calibration</b><span>Said <span class="conf">90</span>%; first run failed. <span id="calibnote">Overconfident when the code looks familiar, the same as your last 3 well-known problems.</span></span></div>
+  <div class="sc-row"><b>Next problem</b><span>An LFU cache, without being told it uses the same move.</span></div>
+
+  <h3 style="margin-top:26px">How you thought</h3>
+  <div class="sub">Everything on the paper is timed: when you paused, recalled, derived, sketched, ran, and fixed.</div>
+  <svg id="tl" viewBox="0 0 900 160" style="width:100%;height:auto;display:block;overflow:visible"></svg>
+  <div class="sc-row" style="margin-top:6px"><b>Noticed</b><span>You recalled the answer before you could explain it. The derivation took 3 minutes, and those were the most useful minutes of the session.</span></div>
+
+  <h3 style="margin-top:26px">Six months</h3>
+  <div class="sub">You start asking yourself the coach's questions, so it has to ask fewer.</div>
+  <div class="charts">
+    <div class="chart"><h4>Hints per problem</h4><p>fewer needed</p><svg id="c1" viewBox="0 0 260 130"></svg></div>
+    <div class="chart"><h4>Calibration gap</h4><p>stated confidence vs. actual, in points</p><svg id="c2" viewBox="0 0 260 130"></svg></div>
+    <div class="chart"><h4>“Why” answered before being asked</h4><p>share of known problems where you derived it unprompted</p><svg id="c3" viewBox="0 0 260 130"></svg></div>
+    <div class="chart"><h4>Monthly unseen problem</h4><p>a fresh problem each month, scored the same way</p><svg id="c4" viewBox="0 0 260 130"></svg></div>
+  </div>
+  <div class="illus">Illustrative data for the mockup.</div>
+</div>
+
+<div class="tray"><div class="tray-inner">
+  <div class="txt"><div class="what">What you're seeing</div><div id="caption"></div></div>
+  <span class="count" id="count"></span>
+  <button id="back" class="ghost">← Back</button>
+  <button id="next">Next →</button>
+</div></div>
+
+<script>
+const C={chalk:'#ece9e2',y:'#f6cf5a',r:'#f59aaa',g:'#93e2b0',b:'#8ccaf5',v:'#c9a9f4',o:'#f7a76c',dim:'#8d8a82',scrib:'#9b978e'};
+// phase per step; -1 = summary
+const PHASE=[0,0,0,0,1,1,1,1,2,2,2,2,3,3,0,-1];
+const DONE={3:0,7:1,13:3};
+const CAPS=[
+ "A well-known problem appears on the paper. On its own, this would mostly test memory. Watch how the session stops it from being just that.",
+ "Understand. Before any code, the coach asks about the definitions that cause most LRU bugs.",
+ "You answer in plain text, then the coach asks for a tiny example.",
+ "Typed diagrams: you describe what you want after /draw, and the coach draws exactly that in chalk.",
+ "You jump straight to the memorized answer. The paper records how fast and with how little reasoning (orange). So the coach asks you to derive it.",
+ "Text and math together: you type $…$ and it renders. The memorized answer becomes reasoning you can explain.",
+ "Crude trackpad scribble. Before cleaning it up, the coach asks about the one ambiguous arrow instead of guessing.",
+ "The coach redraws your scribble in clean chalk. It tidies but never corrects: what you drew is what you get.",
+ "Carry out. As you write each method, the coach sketches what it does to the pointers, in the margin: sentinels, unlink, push to front, then get and put.",
+ "State your confidence before the tests run. Try another number.",
+ "Tests run in a sandbox. The paper noticed you didn't trace an example through put. The coach sends you back to your own example instead of to the line.",
+ "Still stuck, so a level-2 hint: the coach animates your code running on the failing test. It shows what happened, not where the bug is.",
+ "You find and explain the bug yourself. The fix shows in green, and the trace replays with the fixed code. Then Look back.",
+ "You name the idea and where else it applies. It's saved as a move the coach can test later.",
+ "Part 2 leaves the problem list behind, so memorizing can't help. The phases start over.",
+ "After the session: a scorecard, a timeline of how you thought, and the six-month view, including a fresh unseen problem each month."
+];
+const LAST=CAPS.length-1;
+let s=0, conf=90;
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
+
+/* math */
+$$('.m').forEach(e=>{try{katex.render(e.textContent,e,{throwOnError:false});}catch(_){}});
+
+/* timing */
+let timers=[];
+const later=(fn,ms)=>timers.push(setTimeout(fn,ms));
+function finishAll(){
+  timers.forEach(clearTimeout); timers=[];
+  $$('.ch').forEach(c=>c.classList.add('on'));
+  $$('path.dr').forEach(p=>{p.style.transition='none';p.style.strokeDashoffset=0;});
+  $$('text.dr').forEach(t=>{t.style.transition='none';t.style.opacity=1;});
+}
+
+/* handwriting-style reveal */
+function prepWrite(el){
+  if(el.dataset.prepped) return; el.dataset.prepped=1;
+  el.querySelectorAll('.katex').forEach(k=>k.classList.add('ch'));
+  const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT), nodes=[];
+  while(w.nextNode()){const n=w.currentNode; if(!n.parentElement.closest('.katex')) nodes.push(n);}
+  nodes.forEach(n=>{
+    if(!n.textContent.length) return;
+    const f=document.createDocumentFragment();
+    for(const ch of n.textContent){const sp=document.createElement('span');sp.className='ch';sp.textContent=ch;f.appendChild(sp);}
+    n.parentNode.replaceChild(f,n);
+  });
+}
+function write(el,start,msPer){
+  prepWrite(el);
+  const chs=[...el.querySelectorAll('.ch:not(.on)')];
+  if(!chs.length) return start;
+  const per=Math.min(msPer,2600/chs.length);
+  chs.forEach((c,i)=>later(()=>c.classList.add('on'),start+i*per));
+  return start+chs.length*per+120;
+}
+
+/* rough chalk shapes */
+function rnd(seed){let x=seed;return()=>{x=(x*16807)%2147483647;return x/2147483647-.5;}}
+const R=rnd(42), J=a=>R()*2*a;
+function line(x1,y1,x2,y2,j=1.6){return `M${x1+J(.6)} ${y1+J(.6)} Q${(x1+x2)/2+J(j)} ${(y1+y2)/2+J(j)} ${x2+J(.6)} ${y2+J(.6)}`;}
+function box(x,y,w,h,j=1.4){return [line(x,y,x+w,y,j),line(x+w,y,x+w,y+h,j),line(x+w,y+h,x,y+h,j),line(x,y+h,x,y,j)].join(' ');}
+function oval(cx,cy,rx,ry,jj=.05){let d='',a0=-2.3+J(.3),n=30;for(let i=0;i<=n;i++){const a=a0+i/n*(Math.PI*2+.45),k=1+J(jj)+(i/n)*.06;d+=(i?'L':'M')+(cx+Math.cos(a)*rx*k).toFixed(1)+' '+(cy+Math.sin(a)*ry*k).toFixed(1)+' ';}return d;}
+const dot=(x,y)=>`M${x-3} ${y} a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0`;
+function head(x1,y1,x2,y2,h=8){const a=Math.atan2(y2-y1,x2-x1);return ` M${x2} ${y2} L${x2-h*Math.cos(a-.45)} ${y2-h*Math.sin(a-.45)} M${x2} ${y2} L${x2-h*Math.cos(a+.45)} ${y2-h*Math.sin(a+.45)}`;}
+function arrow(x1,y1,x2,y2,j=1.6){return line(x1,y1,x2,y2,j)+head(x1,y1,x2,y2);}
+const NS='http://www.w3.org/2000/svg';
+function P(parent,d,color,w=2.3,o={}){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width',o.nofilter?w:w*1.15);p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');if(!o.nofilter)p.setAttribute('filter','url(#chalk)');if(o.fast)p.dataset.fast=1;if(o.fill)p.setAttribute('fill',o.fill);p.classList.add('dr');parent.appendChild(p);return p;}
+function T(parent,x,y,str,color,size=20,anchor='middle',o={}){const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('fill',color);t.setAttribute('font-family','Caveat, cursive');t.setAttribute('font-size',size*1.08);t.setAttribute('font-weight','600');t.setAttribute('text-anchor',anchor);if(!o.nofilter)t.setAttribute('filter','url(#chalkT)');t.classList.add('dr');t.style.opacity=0;t.textContent=str;parent.appendChild(t);return t;}
+function G(parent,attrs={}){const g=document.createElementNS(NS,'g');for(const k in attrs)g.setAttribute(k,attrs[k]);parent.appendChild(g);return g;}
+
+function draw(root,start){
+  let t=start;
+  [...root.querySelectorAll('.dr')].forEach(el=>{
+    if(el.dataset.drawn) return; el.dataset.drawn=1;
+    if(el.tagName==='path'){
+      const len=el.getTotalLength()||1; el.style.strokeDasharray=len+' '+len; el.style.strokeDashoffset=len; el.style.transition='none';
+      const dur=el.dataset.fast?Math.max(90,Math.min(260,len*.8)):Math.max(140,Math.min(800,len*1.8));
+      later(()=>{el.style.transition=`stroke-dashoffset ${dur}ms cubic-bezier(.4,.1,.3,1)`;el.style.strokeDashoffset=0;},t);
+      t+=dur*.85;
+    }else{ later(()=>{el.style.transition='opacity .3s';el.style.opacity=1;},t); t+=200; }
+  });
+  return t;
+}
+
+/* ---- /draw trace: cache after each step ---- */
+function buildTrace(){
+  const s=$('#dTrace');
+  const frames=[['put a',['a']],['put b',['b','a']],['get a',['a','b']],['put c',['c','a']]];
+  frames.forEach(([lbl,keys],i)=>{
+    const x0=14+i*150;
+    T(s,x0+40,22,lbl,C.dim,19);
+    keys.forEach((k,j)=>{P(s,box(x0+j*44,36,38,34),C.chalk,2);T(s,x0+j*44+19,61,k,C.b,24);});
+    if(i<3) P(s,arrow(x0+100,53,x0+132,53),C.dim,1.8);
+  });
+  const x3=14+3*150;
+  T(s,x3+112,61,'b',C.r,24); P(s,line(x3+100,46,x3+124,66,1),C.r,2.3);
+  T(s,x3+112,98,'evicted',C.r,18);
+  P(s,oval(14+2*150+19,53,24,24),C.g,2);
+  T(s,14+2*150+19,104,'moved to front',C.g,17);
+}
+
+/* ---- the scribble: messy, grey, quick ---- */
+function buildScrib(){
+  const s=$('#dScrib'), w=2.1, o={fast:1,nofilter:1};
+  const sb=(x,y,ww,hh)=>{const j=4;return [line(x-3,y+2,x+ww+5,y-2,j),line(x+ww+2,y-3,x+ww-2,y+hh+4,j),line(x+ww+3,y+hh+1,x-4,y+hh-1,j),line(x-2,y+hh+3,x+2,y-4,j)].join(' ');};
+  const nodes=[[30,98,'head'],[160,104,'a'],[290,96,'b'],[420,102,'tail']];
+  nodes.forEach(([x,y,l])=>{P(s,sb(x,y,74,40),C.scrib,w,o);T(s,x+37,y+27,l,C.scrib,22,'middle',{nofilter:1});});
+  [[104,112,160,116],[234,118,290,110],[364,110,420,114]].forEach(([a,b,c,d])=>{P(s,line(a,b,c,d,4)+head(a,b,c,d,7),C.scrib,w,o);P(s,line(c,d+16,a,b+18,4)+head(c,d+16,a,b+18,7),C.scrib,w,o);});
+  P(s,oval(250,32,70,20,.12),C.scrib,w,o); T(s,250,39,'map',C.scrib,22,'middle',{nofilter:1});
+  P(s,line(215,48,196,100,5)+head(215,48,196,100,7),C.scrib,w,o);
+  P(s,line(275,50,262,94,5)+head(275,50,262,94,7),C.scrib,w,o); // the ambiguous one: lands in the gap between a and b
+  // coach's question mark around it (step 6)
+  const q=G(s,{'data-k':'q'});
+  P(q,oval(262,92,22,16),C.r,2.3); T(q,300,78,'a or b?',C.r,20,'start');
+}
+
+/* ---- tidy version ---- */
+function buildTidy(){
+  const s=$('#dTidy'), y=112, W=76, H=44;
+  const xs=[30,170,310,450];
+  const lab=['head','a','b','tail'], col=[C.v,C.b,C.b,C.v];
+  xs.forEach((x,i)=>{P(s,box(x,y,W,H,.8),col[i],2.3);T(s,x+W/2,y+30,lab[i],col[i],24);});
+  for(let i=0;i<3;i++){const a=xs[i]+W, b=xs[i+1];
+    P(s,arrow(a+4,y+14,b-4,y+14,.8),C.chalk,2); P(s,arrow(b-4,y+32,a+4,y+32,.8),C.chalk,2);}
+  T(s,(xs[0]+W+xs[1])/2,y-6,'next',C.dim,16); T(s,(xs[0]+W+xs[1])/2,y+60,'prev',C.dim,16);
+  T(s,xs[0]+W/2,y+76,'sentinel',C.v,17); T(s,xs[3]+W/2,y+76,'sentinel',C.v,17);
+  P(s,box(205,18,200,40,.8),C.y,2.3); T(s,305,45,'map:  a → ·   b → ·',C.y,22);
+  P(s,arrow(268,60,xs[1]+W/2,y-4,1),C.y,2.2); P(s,arrow(350,60,xs[2]+W/2,y-4,1),C.y,2.2);
+  T(s,xs[1]+W/2,y+76,'most recent',C.g,17); T(s,xs[2]+W/2+6,y+76,'next to evict',C.r,17);
+}
+
+/* ---- live code diagrams, one per method ---- */
+function buildLive(){
+  const s=$('#dLive');
+  const g=(c)=>{const e=G(s,{'data-c':c});return e;};
+  // 1. __init__: just the sentinels
+  let k=g(1); T(k,0,16,'__init__: empty = two sentinels',C.dim,17,'start');
+  P(k,box(10,30,78,34,.6),C.v,2.2); T(k,49,54,'head',C.v,21);
+  P(k,box(200,30,78,34,.6),C.v,2.2); T(k,239,54,'tail',C.v,21);
+  P(k,arrow(92,40,196,40,.6),C.chalk,1.8); P(k,arrow(196,56,92,56,.6),C.chalk,1.8);
+  // 2. _unlink(n): bypass n
+  k=g(2); T(k,0,112,'_unlink(n): neighbours skip over n',C.dim,17,'start');
+  [[10,'p',C.b],[110,'n',C.r],[210,'q',C.b]].forEach(([x,l,c])=>{P(k,box(x,140,70,32,.6),c,2.2);T(k,x+35,163,l,c,21);});
+  P(k,arrow(84,152,106,152,.4),C.dim,1.6); P(k,arrow(184,152,206,152,.4),C.dim,1.6);
+  P(k,line(86,142,104,162,.3)+' '+line(104,142,86,162,.3),C.r,2); P(k,line(186,142,204,162,.3)+' '+line(204,142,186,162,.3),C.r,2);
+  P(k,`M45 138 Q145 96 241 138`+head(200,110,241,138),C.g,2.2); T(k,145,128,'p.next = q',C.g,16);
+  P(k,`M241 176 Q145 214 49 176`+head(90,204,49,176),C.g,2.2); T(k,145,214,'q.prev = p',C.g,17);
+  // 3. _push_front(n)
+  k=g(3); T(k,0,252,'_push_front(n): n goes right after head',C.dim,17,'start');
+  P(k,box(10,266,70,32,.6),C.v,2.2); T(k,45,289,'head',C.v,20);
+  P(k,box(210,266,70,32,.6),C.b,2.2); T(k,245,289,'first',C.b,20);
+  P(k,box(110,316,70,32,.6),C.g,2.2); T(k,145,339,'n',C.g,22);
+  P(k,arrow(84,282,206,282,.4),C.dim,1.6); P(k,line(136,272,154,292,.3)+' '+line(154,272,136,292,.3),C.r,2);
+  P(k,arrow(60,302,112,322,.6),C.g,2.2); P(k,arrow(180,322,232,302,.6),C.g,2.2);
+  // 4. get / put
+  k=g(4); T(k,0,378,'get / put: find in map, then move to front',C.dim,17,'start');
+  P(k,box(10,392,60,32,.6),C.y,2.2); T(k,40,415,'map',C.y,20);
+  P(k,arrow(74,408,116,408,.5),C.y,2); P(k,box(120,392,50,32,.6),C.b,2.2); T(k,145,415,'k',C.b,21);
+  P(k,arrow(174,408,216,408,.5),C.g,2); T(k,252,414,'front',C.g,21);
+}
+function writeCode(t){
+  const live=$('#dLive');
+  [1,2,3,4].forEach(c=>{
+    $$(`pre.code .l[data-c="${c}"]`).filter(l=>!l.classList.contains('hide')).forEach(l=>{t=write(l,t,7);});
+    t=draw(live.querySelector(`g[data-c="${c}"]`),t+120)+150;
+  });
+  return t;
+}
+
+/* ---- the failing test, run frame by frame ---- */
+function buildRun(){
+  const s=$('#dRun');
+  const frame=(g,x0,y,label,keys,col)=>{T(g,x0+48,y,label,C.dim,18);keys.forEach((k,j)=>{P(g,box(x0+j*44,y+12,38,32,.6),C.chalk,2);T(g,x0+j*44+19,y+35,k,col||C.b,23);});};
+  const g1=G(s,{});
+  T(g1,0,18,'your put()',C.r,18,'start');
+  frame(g1,10,44,'put(a,1)',['a']);
+  frame(g1,160,44,'put(b,2)',['b','a']);
+  T(g1,358,44,'put(a,10)',C.dim,18);
+  P(g1,oval(358,72,64,22),C.r,2.2); T(g1,358,78,'full? → evict',C.o,17);
+  T(g1,330,118,'b',C.r,23); P(g1,line(320,104,340,124,.4),C.r,2.2);
+  P(g1,box(380,98,38,32,.6),C.chalk,2); T(g1,399,121,'a',C.b,23);
+  T(g1,520,44,'get(b)',C.dim,18); T(g1,520,82,'−1  ✗',C.r,26);
+  [[112,68,150,68],[262,68,290,68],[426,72,470,72]].forEach(([a,b,c,d])=>P(g1,arrow(a,b,c,d,.4),C.dim,1.6));
+  // after the fix (step 12)
+  const g2=G(s,{'data-s':'12',class:'hide'});
+  T(g2,0,160,'fixed put()',C.g,18,'start');
+  T(g2,358,170,'put(a,10)',C.dim,18); P(g2,oval(358,198,84,22),C.g,2.2); T(g2,358,204,'a exists → move it',C.g,17);
+  P(g2,box(320,224,38,26,.6),C.chalk,2); T(g2,339,243,'a',C.b,21); P(g2,box(364,224,38,26,.6),C.chalk,2); T(g2,383,243,'b',C.b,21);
+  T(g2,520,170,'get(b)',C.dim,18); T(g2,520,208,'2  ✓',C.g,26);
+  P(g2,arrow(446,198,476,198,.4),C.dim,1.6);
+}
+
+/* ---- charts and timeline ---- */
+function series(a,b,noise,seed,n=24){const r=rnd(seed),out=[];for(let i=0;i<n;i++){out.push(a+(b-a)*(1-Math.exp(-i/(n/3)))/(1-Math.exp(-(n-1)/(n/3)))+r()*noise);}return out;}
+function chart(id,data,max,labels,col,xl=['week 1','week 24']){
+  const s=document.getElementById(id);s.innerHTML='';
+  const n=data.length,W=260,H=130,L=34,B=22,Tp=8,Rr=8,x=i=>L+i*(W-L-Rr)/(n-1),y=v=>Tp+(1-v/max)*(H-Tp-B);
+  P(s,line(L,Tp,L,H-B,.6),C.dim,1.6); P(s,line(L,H-B,W-Rr,H-B,.6),C.dim,1.6);
+  labels.forEach(([v,str])=>T(s,L-6,y(v)+6,str,C.dim,16,'end'));
+  T(s,L,H-2,xl[0],C.dim,15,'start'); T(s,W-Rr,H-2,xl[1],C.dim,15,'end');
+  P(s,'M'+data.map((v,i)=>x(i).toFixed(1)+' '+y(v).toFixed(1)).join(' L'),col,2.6);
+  if(n<10) data.forEach((v,i)=>P(s,oval(x(i),y(v),4,4),col,2));
+  else P(s,oval(x(n-1),y(data[n-1]),6,6),col,2.2);
+}
+function buildTimeline(){
+  const s=$('#tl'); s.innerHTML=''; const x=m=>20+m*(860/34), y=80;
+  [[0,6,'understand',C.b],[6,15,'plan',C.v],[15,27,'carry out',C.y],[27,34,'look back',C.g]]
+    .forEach(([a,b,l,c])=>{P(s,line(x(a)+3,y,x(b)-3,y,.8),c,7);T(s,(x(a)+x(b))/2,y+34,l,c,20);});
+  [[2.5,'/draw trace',C.b,1],[6.3,'from memory · 20 s',C.o,-1],[9.4,'derived why',C.g,1],[11.5,'scribble',C.scrib,-1],[12.4,'a or b?',C.r,1],[13,'tidied',C.v,-2],
+   [22,'90% · tests 9/10',C.r,-1],[24,'fixed',C.g,1],[31,'move saved',C.g,-1]]
+    .forEach(([m,l,c,d])=>{const yy=d===-2?y-58:d<0?y-40:y-20; P(s,line(x(m),y-8,x(m),yy+6,.6),c,1.8); T(s,x(m),yy,l,c,18);});
+  T(s,x(0),y+62,'0 min',C.dim,16,'start'); T(s,x(34),y+62,'34 min',C.dim,16,'end');
+}
+function buildCharts(){
+  buildTimeline();
+  chart('c1',series(5.2,1.4,.9,7),6,[[0,'0'],[3,'3'],[6,'6']],C.y);
+  chart('c2',series(28,8,6,11),30,[[0,'0'],[15,'15'],[30,'30']],C.b);
+  chart('c3',series(10,75,10,5),100,[[0,'0%'],[50,'50%'],[100,'100%']],C.g);
+  chart('c4',[4,5,5,7,7,8],10,[[0,'0'],[5,'5'],[10,'10']],C.v,['month 1','month 6']);
+}
+
+/* calibration */
+$$('#calib button').forEach(b=>b.onclick=()=>{
+  $$('#calib button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  conf=+b.dataset.v; $$('.conf').forEach(e=>e.textContent=conf);
+  $('#calibnote').textContent = conf>=85 ? "Overconfident when the code looks familiar, the same as your last 3 well-known problems." : "Reasonably calibrated: you left room for a mistake, and there was one.";
+});
+
+function setTests(){
+  const t=$('#tests');
+  t.className = s>=12 ? 'tests write pass' : 'tests write fail';
+  t.innerHTML = s>=12 ? '<b>10 of 10 tests pass.</b>'
+    : '<b>9 of 10 tests pass.</b><br><span class="mono">cap=2: put(a,1), put(b,2), put(a,10), get(b)</span> → expected <b>2</b>, got <b>−1</b>';
+  delete t.dataset.prepped;
+}
+
+function render(animate){
+  finishAll();
+  const showScore=s===LAST, vis=showScore?14:s;
+  $('#session').classList.toggle('hide',showScore);
+  $('#score').classList.toggle('hide',!showScore);
+  const fresh=[];
+  $$('#session [data-s]').forEach(el=>{
+    const k=+el.dataset.s, was=el.classList.contains('hide');
+    if(k>vis){el.classList.add('hide');return;}
+    el.classList.remove('hide'); if(was && k===vis) fresh.push(el);
+  });
+  $$('.note').forEach(n=>n.classList.toggle('old',+n.dataset.s<vis));
+  // scribble question group visible from step 6
+  // phases
+  const p=PHASE[s];
+  $$('.ph').forEach(el=>{
+    const i=+el.dataset.p; el.classList.remove('active','done');
+    let st = s===LAST?'done' : s>=14 ? (i===0?'active':'') : i<p?'done' : i===p?'active':'';
+    if(DONE[s]===i) st='done';
+    if(st) el.classList.add(st);
+  });
+  $('#memo').classList.toggle('strike', s>=5);
+  $$('.v1').forEach(e=>e.classList.toggle('hide', s>=12));
+  $$('.v2').forEach(e=>e.classList.toggle('hide', s<12));
+  if(fresh.length && (s===10||s===12)) setTests();
+
+  $('#caption').textContent=CAPS[s];
+  $('#count').textContent=(s+1)+' / '+CAPS.length;
+  $('#back').disabled=s===0;
+  $('#next').textContent = s===LAST?'Start over':'Next →';
+
+  let t=150;
+  if(showScore){
+    window.scrollTo({top:0});
+    buildCharts();
+    if(animate) ['#tl','#c1','#c2','#c3','#c4'].forEach(id=>{t=draw($(id),t);}); else finishAll();
+    return;
+  }
+  if(!animate){ finishAll(); return; }
+
+  const docs=fresh.filter(e=>!e.classList.contains('note'));
+  const notes=fresh.filter(e=>e.classList.contains('note'));
+  const writeIn=(el,speed)=>{const ws=el.matches('.write')?[el]:[...el.querySelectorAll('.write')];ws.forEach(w=>{t=write(w,t,w.matches('pre')?5:speed);});};
+
+  if(s===3){ t=write($('.cmd'),t,30); t=draw($('#dTrace'),t+100); t=write($$('[data-s="3"] .you')[0],t+100,16); }
+  else if(s===6){ t=draw($('#dScrib'),t); }
+  else if(s===7){ t=write($('[data-s="7"] .you'),t,16); t=draw($('#dTidy'),t+150); }
+  else if(s===8){ t=writeCode(t); }
+  else if(s===11){ t=draw($('#dRun'),t); }
+  else if(s===12){ setTests(); t=write($('[data-s="12"] .you'),t,14); t=write($('#tests'),t,14); t=draw($('#dRun'),t); }
+  else docs.forEach(d=>writeIn(d,16));
+  if(s===10) t=write($('#tests'),t,14);
+  notes.forEach(n=>writeIn(n,22));
+
+  const last=fresh.filter(e=>e.classList.contains('row')).pop()||fresh[0];
+  if(last) last.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+$('#next').onclick=()=>{ if(s===LAST){location.reload();return;} s++; render(true); };
+$('#back').onclick=()=>{ if(s>0){s--;render(false);} };
+document.addEventListener('keydown',e=>{ if(e.key==='ArrowRight')$('#next').click(); if(e.key==='ArrowLeft')$('#back').click(); });
+
+buildTrace(); buildScrib(); buildTidy(); buildLive(); buildRun(); setTests();
+$$('#session [data-s]').forEach(e=>e.classList.add('hide'));
+document.fonts.ready.then(()=>render(true));
+</script>
+</body>
+</html>

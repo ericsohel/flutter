@@ -1,0 +1,23 @@
+{
+ "script": "S1",
+ "ev": 0,
+ "clock": 0,
+ "blocks": [],
+ "notes": [],
+ "holds": [],
+ "weighs": [],
+ "pin": null,
+ "card": null,
+ "memory": {
+  "moves": [],
+  "habits": [],
+  "history": [],
+  "held": []
+ },
+ "lastNote": null,
+ "seq": 0,
+ "nseq": 0,
+ "queue": [],
+ "log": [],
+ "moment": 0
+}

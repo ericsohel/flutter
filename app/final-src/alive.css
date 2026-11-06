@@ -1,0 +1,40 @@
+/* ===== the problem, alive: the example string is an object that responds ===== */
+.strip{position:relative;display:inline-flex;gap:6px;padding:20px 8px 30px;margin:2px 0 6px;font-family:"Geist Mono",ui-monospace,monospace;font-size:22px}
+.strip .tile{width:36px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--chalk);transition:color .35s,text-shadow .35s,transform .35s,opacity .35s;position:relative;z-index:1}
+.strip .tile.in{color:#ffe2b0;text-shadow:0 0 12px rgba(242,184,75,.55)}
+.strip .tile.out{opacity:.32}
+.strip .tile.rep{color:var(--pink);text-shadow:0 0 12px rgba(228,126,94,.7);transform:translateY(-4px)}
+.strip .brk{position:absolute;top:18px;height:56px;left:8px;width:36px;border:1.5px solid rgba(242,184,75,.6);border-radius:11px;box-shadow:inset 0 0 22px rgba(242,184,75,.10),0 0 18px rgba(242,184,75,.08);transition:left .5s cubic-bezier(.4,.1,.3,1),width .5s cubic-bezier(.4,.1,.3,1),border-color .35s,box-shadow .35s,opacity .5s;opacity:0}
+.strip .brk.on{opacity:1}
+.strip .brk.bad{border-color:rgba(228,126,94,.9);box-shadow:inset 0 0 22px rgba(228,126,94,.12),0 0 18px rgba(228,126,94,.12)}
+.strip .brk.good{border-color:rgba(147,214,208,.85);box-shadow:inset 0 0 22px rgba(147,214,208,.10),0 0 18px rgba(147,214,208,.1)}
+.strip .ptr{position:absolute;top:0;font:500 12px "Instrument Sans",sans-serif;color:var(--soft);transform:translateX(-50%);transition:left .5s cubic-bezier(.4,.1,.3,1),opacity .4s;opacity:0}
+.strip .cnt{position:absolute;left:10px;bottom:4px;font:400 13.5px "Instrument Sans",sans-serif;color:var(--soft);opacity:0;transition:opacity .4s;white-space:nowrap}
+.strip .cnt.on{opacity:1}.strip .cnt b{color:var(--chalk);font-weight:550}.strip .cnt .bad{color:var(--pink)}.strip .cnt .ok{color:var(--teal,#93d6d0)}
+.strip.small{font-size:20px}
+.flyword{position:fixed;z-index:30;font:400 13px "Instrument Sans",sans-serif;font-style:italic;color:var(--chalk2);pointer-events:none;transition:left 1.1s cubic-bezier(.5,0,.2,1),top 1.1s cubic-bezier(.5,0,.2,1),font-size 1.1s,opacity .4s;white-space:nowrap}
+#sticky{top:0;left:0;right:0;transform:none;max-width:none;width:auto;padding:14px 16px 22px;background:linear-gradient(var(--slate) 70%,rgba(26,26,25,0));z-index:19}
+
+/* focus coding: everything but the editor and the unknown steps back */
+.row{transition:opacity .9s}
+body.focus .row:not(.focusrow){opacity:.07}
+body.focus .focusrow .side-l,body.focus .focusrow .side-r{opacity:0}
+body.focus #ov{opacity:.08;transition:opacity .9s}
+#ov{transition:opacity .9s}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity 1.2s;background:radial-gradient(ellipse 60% 70% at 50% 50%,rgba(0,0,0,0) 40%,rgba(0,0,0,.55))}
+body.focus #vig{opacity:1}
+body.focus #nubCoach{opacity:.18!important}
+.vcode.editor .src::after{content:none}
+body.focus .vcode.editor .src::after{content:''}
+.focuscap{font:400 13px "Instrument Sans",sans-serif;color:var(--faint);margin-bottom:10px;transition:opacity .6s}
+#again2{position:fixed;right:18px;bottom:14px;z-index:20;font:500 12.5px "Instrument Sans",sans-serif;color:var(--faint);background:none;border:0;cursor:pointer}
+#again2:hover{color:var(--chalk)}
+
+/* one rhythm: 36px between rows, small steps inside a row */
+.row{margin-bottom:36px}
+.strip + .you,.strip + .gcap{margin-top:2px}
+.you + .strip{margin-top:4px}
+.gcap + .you{margin-top:6px}
+.focuscap{margin:0 0 8px}
+.vcode{margin-bottom:.6em}
+.strip.small + .gcap{margin-top:-4px}

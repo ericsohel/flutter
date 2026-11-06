@@ -1,0 +1,2 @@
+{"do":"remember","kind":"move","text":"wrote the two states and the reset from 'one 6' (b6), then solved the two equations to 42 (b8)"}
+{"do":"note","side":"right","about":"b10","text":"Where else does a miss wipe out a streak you were building? Look for one in your own work, not in this problem."}
