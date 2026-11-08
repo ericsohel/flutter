@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import type { BoardMeta } from '../shared/api'
-import { derive } from '../renderer/model/derive'
+import { derive as defaultDerive } from '../shared/derive'
 import type { BoardNode, BoardState, Op, StoredOp } from '../shared/types'
 
 export type { BoardMeta }
@@ -26,7 +26,8 @@ export function parseState(json: string): BoardState {
 export class Store {
   private db: Database.Database
 
-  constructor(file: string) {
+  /** `derive` is injectable so tests can force snapshot failures. */
+  constructor(file: string, private derive: (ops: Op[]) => BoardState = defaultDerive) {
     this.db = new Database(file)
     this.db.pragma('journal_mode = WAL')
     this.db.exec(`
@@ -35,6 +36,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS snapshots(board_id TEXT, seq INT, json TEXT);
       CREATE INDEX IF NOT EXISTS snapshots_board ON snapshots(board_id, seq);
     `)
+    if ((this.db.pragma('user_version', { simple: true }) as number) === 0) this.db.pragma('user_version = 1')
   }
 
   close(): void { this.db.close() }
@@ -64,21 +66,24 @@ export class Store {
     })()
   }
 
+  /** Ops are committed first; a snapshot failure is logged and skipped, never rolled back into the ops. */
   appendOps(boardId: string, ops: StoredOp[]): void {
     if (!ops.length) return
+    const crossed: number[] = []
     this.db.transaction(() => {
-      const count = this.db.prepare('SELECT COUNT(*) c FROM ops WHERE board_id=?')
+      if (!this.db.prepare('SELECT 1 FROM boards WHERE id=?').get(boardId)) throw new Error(`unknown board: ${boardId}`)
       const ins = this.db.prepare('INSERT INTO ops(board_id, seq, step, undone, json) VALUES(?,?,?,?,?)')
-      let n = (count.get(boardId) as { c: number }).c
-      const crossed: number[] = []
+      let n = (this.db.prepare('SELECT COUNT(*) c FROM ops WHERE board_id=?').get(boardId) as { c: number }).c
       for (const s of ops) {
         ins.run(boardId, s.seq, s.step, flagsToInt(s), JSON.stringify(s.op))
         n += 1
         if (n % SNAPSHOT_EVERY === 0) crossed.push(s.seq)
       }
-      for (const seq of crossed) this.writeSnapshot(boardId, seq)
       this.touch(boardId)
     })()
+    for (const seq of crossed) {
+      try { this.writeSnapshot(boardId, seq) } catch (e) { console.error('snapshot skipped', boardId, seq, e) }
+    }
   }
 
   /** Replaces the old `setUndone`: dead implies undone. Snapshots at or after the lowest flipped seq are dropped. */
@@ -88,7 +93,7 @@ export class Store {
     this.db.transaction(() => {
       const up = this.db.prepare('UPDATE ops SET undone=? WHERE board_id=? AND seq=?')
       for (const q of seqs) up.run(v, boardId, q)
-      this.db.prepare('DELETE FROM snapshots WHERE board_id=? AND seq>=?').run(boardId, Math.min(...seqs))
+      this.db.prepare('DELETE FROM snapshots WHERE board_id=? AND seq>=?').run(boardId, seqs.reduce((a, b) => (b < a ? b : a), Infinity))
       this.touch(boardId)
     })()
   }
@@ -111,7 +116,7 @@ export class Store {
 
   private writeSnapshot(boardId: string, seq: number): void {
     const rows = this.db.prepare('SELECT seq, step, undone, json FROM ops WHERE board_id=? AND seq<=? AND undone=0 ORDER BY seq').all(boardId, seq) as OpRow[]
-    const state = derive(rows.map((r) => JSON.parse(r.json) as Op))
+    const state = this.derive(rows.map((r) => JSON.parse(r.json) as Op))
     this.db.prepare('DELETE FROM snapshots WHERE board_id=? AND seq=?').run(boardId, seq)
     this.db.prepare('INSERT INTO snapshots(board_id, seq, json) VALUES(?,?,?)').run(boardId, seq, serializeState(state))
   }

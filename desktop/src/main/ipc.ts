@@ -1,20 +1,31 @@
-import { app, ipcMain } from 'electron'
+import { app, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { Store } from './store'
-import type { StoredOp } from '../shared/types'
+import { checkFlags, checkId, checkOps, checkSeqs, checkTitle } from './validate'
 
-let store: Store | null = null
-
-export function registerStoreIpc(): Store {
-  store = new Store(join(app.getPath('userData'), 'flutter.db'))
-  const s = store
+/** Opens the database; on failure shows an error and quits. It never recreates the file silently. */
+export function registerStoreIpc(): Store | null {
+  let s: Store
+  try {
+    s = new Store(join(app.getPath('userData'), 'flutter.db'))
+  } catch (e) {
+    dialog.showErrorBox('Flutter cannot open its database', String(e))
+    app.quit()
+    return null
+  }
+  const exists = (id: unknown): string => {
+    const k = checkId(id)
+    if (!s.listBoards().some((b) => b.id === k)) throw new Error(`unknown board: ${k}`)
+    return k
+  }
   ipcMain.handle('store:listBoards', () => s.listBoards())
-  ipcMain.handle('store:createBoard', (_e, title: string) => s.createBoard(title))
-  ipcMain.handle('store:appendOps', (_e, id: string, ops: StoredOp[]) => s.appendOps(id, ops))
-  ipcMain.handle('store:setFlags', (_e, id: string, seqs: number[], flags: { undone: boolean; dead: boolean }) => s.setFlags(id, seqs, flags))
-  ipcMain.handle('store:loadBoard', (_e, id: string) => s.loadBoard(id))
-  ipcMain.handle('store:renameBoard', (_e, id: string, title: string) => s.renameBoard(id, title))
-  ipcMain.handle('store:deleteBoard', (_e, id: string) => s.deleteBoard(id))
-  app.on('will-quit', () => { s.close(); store = null })
+  ipcMain.handle('store:createBoard', (_e, title) => s.createBoard(checkTitle(title)))
+  ipcMain.handle('store:appendOps', (_e, id, ops) => s.appendOps(exists(id), checkOps(ops)))
+  ipcMain.handle('store:setFlags', (_e, id, seqs, flags) => s.setFlags(exists(id), checkSeqs(seqs), checkFlags(flags)))
+  ipcMain.handle('store:loadBoard', (_e, id) => s.loadBoard(exists(id)))
+  ipcMain.handle('store:latestSnapshot', (_e, id) => s.latestSnapshot(exists(id)))
+  ipcMain.handle('store:renameBoard', (_e, id, title) => s.renameBoard(exists(id), checkTitle(title)))
+  ipcMain.handle('store:deleteBoard', (_e, id) => s.deleteBoard(exists(id)))
+  app.on('will-quit', () => s.close())
   return s
 }

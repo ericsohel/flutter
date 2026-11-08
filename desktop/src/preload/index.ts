@@ -10,6 +10,7 @@ const api: FlutterApi = {
     appendOps: (id, ops) => inv('store:appendOps', id, ops),
     setFlags: (id, seqs, flags) => inv('store:setFlags', id, seqs, flags),
     loadBoard: (id) => inv('store:loadBoard', id),
+    latestSnapshot: (id) => inv('store:latestSnapshot', id),
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
     deleteBoard: (id) => inv('store:deleteBoard', id)
   }

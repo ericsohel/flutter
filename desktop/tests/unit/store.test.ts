@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Store } from '../../src/main/store'
+import { Store, serializeState } from '../../src/main/store'
+import { derive } from '../../src/shared/derive'
 import type { Op, StoredOp } from '../../src/shared/types'
 
 const mk = (n: number): StoredOp[] =>
@@ -77,5 +78,55 @@ describe('Store', () => {
     store = new Store(join(dir, 't.db'))
     expect(store.loadBoard(b.id)).toHaveLength(3)
     expect(store.journalMode()).toBe('wal')
+  })
+
+  const run8 = (): Op[] => {
+    const fx = JSON.parse(readFileSync(join(__dirname, '../fixtures/run-8.json'), 'utf8')) as { ops: Op[] }
+    return Array.from({ length: 450 }, (_, i) => ({ ...fx.ops[i % fx.ops.length] }) as Op)
+  }
+  const stored = (ops: Op[]): StoredOp[] => ops.map((op, i) => ({ seq: i, step: i, undone: false, dead: false, op }))
+  const live = (all: StoredOp[], upTo: number): Op[] => all.filter((o) => o.seq <= upTo && !o.undone).map((o) => o.op)
+
+  it('snapshot equals derive of the ops up to its seq', () => {
+    const ops = stored(run8())
+    const b = store.createBoard('x')
+    store.appendOps(b.id, ops)
+    const snap = store.latestSnapshot(b.id)!
+    expect(snap.seq).toBe(399)
+    expect(serializeState(snap.state)).toBe(serializeState(derive(ops.slice(0, snap.seq + 1).map((o) => o.op))))
+  })
+  it('stale snapshot is dropped after setFlags and the next one matches live ops', () => {
+    const ops = stored(run8())
+    const b = store.createBoard('x')
+    store.appendOps(b.id, ops.slice(0, 250))
+    store.setFlags(b.id, [5, 6], { undone: true, dead: false })
+    store.setFlags(b.id, [7], { undone: true, dead: true })
+    expect(store.latestSnapshot(b.id)).toBeNull()
+    store.appendOps(b.id, ops.slice(250))
+    const snap = store.latestSnapshot(b.id)!
+    expect(snap.seq).toBe(399)
+    const all = store.loadBoard(b.id)
+    expect(serializeState(snap.state)).toBe(serializeState(derive(live(all, 399))))
+  })
+  it('a snapshot failure never loses ops', () => {
+    store.close()
+    const err = console.error
+    console.error = () => {}
+    store = new Store(join(dir, 'f.db'), () => { throw new Error('boom') })
+    const b = store.createBoard('x')
+    store.appendOps(b.id, mk(250))
+    console.error = err
+    expect(store.loadBoard(b.id)).toHaveLength(250)
+    expect(store.latestSnapshot(b.id)).toBeNull()
+  })
+  it('appendOps to an unknown board throws and writes nothing', () => {
+    expect(() => store.appendOps('nope', mk(2))).toThrow(/unknown board/)
+    expect(store.loadBoard('nope')).toEqual([])
+  })
+  it('a duplicate seq leaves the batch unwritten', () => {
+    const b = store.createBoard('x')
+    store.appendOps(b.id, mk(1))
+    expect(() => store.appendOps(b.id, [...mk(3).slice(1), ...mk(1)])).toThrow()
+    expect(store.loadBoard(b.id)).toHaveLength(1)
   })
 })

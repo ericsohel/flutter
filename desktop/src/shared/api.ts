@@ -1,4 +1,4 @@
-import type { StoredOp } from './types'
+import type { BoardState, StoredOp } from './types'
 
 export interface BoardMeta { id: string; title: string; created: number; updated: number }
 
@@ -9,6 +9,8 @@ export interface FlutterStoreApi {
   appendOps(boardId: string, ops: StoredOp[]): Promise<void>
   setFlags(boardId: string, seqs: number[], flags: { undone: boolean; dead: boolean }): Promise<void>
   loadBoard(boardId: string): Promise<StoredOp[]>
+  /** Latest valid snapshot (derived live state up to and including `seq`), or null. */
+  latestSnapshot(boardId: string): Promise<{ seq: number; state: BoardState } | null>
   renameBoard(id: string, title: string): Promise<void>
   deleteBoard(id: string): Promise<void>
 }
