@@ -358,6 +358,12 @@ The ledger deferred this to the start of Plan 2. `src/renderer/model/session.ts`
 - Modify: `src/renderer/ui/App.tsx`, `src/renderer/ui/TopBar.tsx` (the offline status, the hint button `?` calling `agents.hint()`), `src/renderer/styles.css`, `src/renderer/motion/loop.ts` (sprite and leader line per frame, transform only)
 - Test: `tests/unit/margin.test.ts` (render with React test utils), e2e in Task 10
 
+**Eric's choice (2026-11-08): the margin floats over the board's right edge.** It has a soft fade to `--paper` over 36 px.
+- The camera's subject (and the newest card) is always kept clear of the 310 px margin.
+- The rest of the board may run under the margin, which keeps the close-up look.
+- Turn `BoardStage.marginShown` on with this behaviour: the keep-out applies to the subject only, not to the whole framed set.
+- Add a camera.spec step: Eric's two Climbing stairs frames with the margin shown, where the subject is clear of the notes and the board is centred in the space left of them when it fits.
+
 **Behaviour** (inventory §5, L54-77, L93, L111-116, L494-514, L561-566, L650-651):
 - **Notes:**
   - The current note shows the tone label, rich text (KaTeX), an optional figure and the meta line `about “<30 chars>” · just now`, using the `ago()` wording.
