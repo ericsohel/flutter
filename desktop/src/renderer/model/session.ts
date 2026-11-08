@@ -107,6 +107,8 @@ export class BoardSession {
     }
     return ids
   }
+  /** the seq of the snapshot the open board's state is folded from, if any (a test hook) */
+  get restoredFrom(): number | null { return this.base?.seq ?? null }
   get canUndo(): boolean { return this.history.canUndo }
   get canRedo(): boolean { return this.history.canRedo }
 

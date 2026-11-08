@@ -56,6 +56,8 @@ export interface FlutterTestApi {
     stats(): import('../renderer/motion/meter').MeterStats
     samples(): { frame: number[]; tick: number[]; interval: number[] }
   }
+  /** the seq of the snapshot the open board was restored from (null: derived from its ops alone) */
+  restoredFrom(): number | null
   /** the layout's transport and counts; `mainSolves`: solves run on the main thread (must be 0) */
   layout(): { transport: string; requests: number; sent: number; answered: number; lastMs: number; mainSolves: number }
 }

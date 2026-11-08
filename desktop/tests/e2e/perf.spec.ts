@@ -19,6 +19,7 @@ import { test, expect, type CDPSession, type ElectronApplication, type Page } fr
 import { launchApp } from './support/launch'
 import flt from '../fixtures/flt.json'
 import type { Op } from '../../src/shared/types'
+import { derive } from '../../src/shared/derive'
 
 test.setTimeout(600000)
 
@@ -312,11 +313,28 @@ test('the probes see what they should: a 70 ms task is a long task, a long anima
   expect(frame.filter((x) => x >= 12).length).toBeGreaterThanOrEqual(1)
 })
 
-test('opening the whole Fermat board at once (one burst of 238 ops): no long task or long animation frame while it settles', async () => {
+test('opening the whole Fermat board at once (one burst of 238 ops): every card placed in under 1 s, no long task or long animation frame while it settles', async () => {
   const { page, errors, close } = await launch()
   await startProbe(page)
   await page.evaluate(() => window.__test!.perf.start())
-  await page.evaluate(({ ops }) => window.__test!.loadOps(ops), { ops: flt.ops as unknown as Op[] })
+  const visible = [...derive(flt.ops as unknown as Op[]).nodes.values()].filter((n) => n.vis).length
+  // from the call to every card drawn and placed (stored first, then derived, measured, solved in the worker)
+  const loadMs = await page.evaluate(async ({ ops, visible }) => {
+    const t0 = performance.now()
+    await window.__test!.loadOps(ops)
+    await new Promise<void>((r) => {
+      const f = () => {
+        const els = [...document.querySelectorAll<HTMLElement>('.n')]
+        const t = window.__test!.targets()
+        if (els.length === visible && els.every((e) => t[e.dataset.id!])) r()
+        else requestAnimationFrame(f)
+      }
+      f()
+    })
+    return performance.now() - t0
+  }, { ops: flt.ops as unknown as Op[], visible })
+  console.log('Fermat loaded and placed in', loadMs.toFixed(0), 'ms')
+  expect(loadMs).toBeLessThan(1000)
   await waitForRest(page)
   const probe = await stopProbe(page)
   const f = await page.evaluate(() => { const s = window.__test!.perf.samples().frame; window.__test!.perf.stop(); return s })

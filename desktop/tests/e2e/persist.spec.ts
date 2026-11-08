@@ -1,8 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import Database from 'better-sqlite3'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { launchApp } from './support/launch'
+import { derive } from '../../src/shared/derive'
+import type { Op } from '../../src/shared/types'
 
 test.setTimeout(90000)
 
@@ -110,6 +112,62 @@ test('a board survives a quit mid-glide: the list shows it, opening it restores 
     return (await window.flutter.store.loadBoard(b.id)).map((s) => s.undone)
   })
   expect(stored).toEqual([false, false, false, true])
+  expect(second.errors).toEqual([])
+  await second.close()
+  rmSync(first.profile, { recursive: true, force: true })
+})
+
+/** in the page: wait (rAF by rAF) until all `visible` cards are drawn and each has its place; ms since `t0` */
+const placedBy = (page: Page, visible: number) =>
+  page.evaluate((visible) => new Promise<void>((r) => {
+    const f = () => {
+      const els = [...document.querySelectorAll<HTMLElement>('.n')]
+      const t = window.__test!.targets()
+      if (els.length === visible && els.every((e) => t[e.dataset.id!])) r()
+      else requestAnimationFrame(f)
+    }
+    f()
+  }), visible)
+
+test('a stored 238-op board (Fermat) reopens through the board list from its snapshot: every card, placed in under 1 s', async () => {
+  const flt = JSON.parse(readFileSync(path.join(__dirname, '../fixtures/flt.json'), 'utf8')).ops as Op[]
+  expect(flt.length).toBe(238)
+  const visible = [...derive(flt).nodes.values()].filter((n) => n.vis).length
+  const first = await open()
+  await first.page.click('#bNewBoard')
+  await first.page.waitForSelector('.penwrap[data-ready="1"]')
+  await first.page.evaluate((ops) => window.__test!.loadOps(ops), flt)
+  expect(first.errors).toEqual([])
+  await first.app.close() // the profile is kept for the relaunch
+  // the store snapshotted the board at op 200
+  const db = new Database(path.join(first.profile, 'flutter.db'), { readonly: true })
+  const snaps = (db.prepare('SELECT seq FROM snapshots').all() as { seq: number }[]).map((r) => r.seq)
+  const n = (db.prepare('SELECT COUNT(*) AS n FROM ops').get() as { n: number }).n
+  db.close()
+  expect(n).toBe(238)
+  expect(snaps).toEqual([200])
+
+  const second = await open(first.profile)
+  const p = second.page
+  const item = p.locator('#boards .board')
+  await expect(item).toHaveCount(1)
+  // click → every card drawn and placed, timed in the page from the click
+  await p.evaluate(() => {
+    const t = { at: 0 }
+    document.querySelector('#boards .board')!.addEventListener('click', () => { t.at = performance.now() }, { capture: true, once: true })
+    ;(window as unknown as { __clickAt: typeof t }).__clickAt = t
+  })
+  await item.click()
+  await placedBy(p, visible)
+  const ms = await p.evaluate(() => performance.now() - (window as unknown as { __clickAt: { at: number } }).__clickAt.at)
+  console.log('reopen 238 ops:', ms.toFixed(0), 'ms')
+  expect(ms).toBeLessThan(1000)
+  // it came from the snapshot (the restore path), and shows exactly what the ops derive to
+  expect(await p.evaluate(() => window.__test!.restoredFrom())).toBe(200)
+  expect(await p.locator('.n').count()).toBe(visible)
+  const ids = await p.locator('.n').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id!).sort())
+  expect(ids).toEqual([...derive(flt).nodes.values()].filter((n) => n.vis).map((n) => n.id).sort())
+  await waitForRest(p)
   expect(second.errors).toEqual([])
   await second.close()
   rmSync(first.profile, { recursive: true, force: true })

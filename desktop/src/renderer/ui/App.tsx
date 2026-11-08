@@ -81,6 +81,7 @@ export function App() {
           stats: () => frameMeter.stats(),
           samples: () => frameMeter.samples()
         },
+        restoredFrom: () => session.restoredFrom,
         layout: () => ({ ...stage.layoutStats(), mainSolves: (globalThis as { __flutterSolves?: number }).__flutterSolves ?? 0 })
       }
     }
