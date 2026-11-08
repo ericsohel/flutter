@@ -472,7 +472,8 @@ export class Agents {
       r = { ok: false, code: 'failed' }
     }
     this.calls.delete(call)
-    this.unmarkTidying(card.id)
+    // a rewound call's mark is already gone (and its card's id may be another board's card now)
+    if (!call.dead) this.unmarkTidying(card.id)
     if (!this.alive(call)) return false
     if (!r.ok) {
       // Claude went away: the coach answers from the habits; a timeout or a failure just keeps the Pen's card
