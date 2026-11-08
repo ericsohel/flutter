@@ -15,7 +15,7 @@
   - built-in figures come from the prototype's family;
   - CodeMirror 6 replaces the Pen's textarea in code mode;
   - the sprite flies in the frame loop on a spring.
-- **Storage:** gains a per-board theme (schema version 2).
+- **Storage:** gains a per-board theme (schema version 3).
 - **Packaging:** `electron-builder`, unsigned.
 
 **Tech Stack:** As Plans 1–2, plus `@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/language`, `@codemirror/lang-python`, `@codemirror/lang-javascript` and `electron-builder` (dev).
@@ -68,7 +68,7 @@
    - The app never freezes.
    - Tests: Task 1.
 2. **Launched from Finder,** not a terminal: `python3` and `claude` are still found. Task 8 has a packaged-app e2e for this.
-3. **Old boards and recordings:** the Plan 1–2 SQLite file, the 8 trial fixtures and the Two Sum bundle use the old `redpen {id,line,text}` shape and schema version 1. They open, replay and migrate without loss. Tests: Tasks 3 and 6.
+3. **Old boards and recordings:** the Plan 1–2 SQLite file, the 8 trial fixtures and the Two Sum bundle use the old `redpen {id,line,text}` shape and schema versions 1–2. They open, replay and migrate without loss. Tests: Tasks 3 and 6.
 4. **Switching Words/Pictures, the theme, or the overview mid-glide.**
    - One smooth glide, no jump.
    - Pinching out after the overview works (the P1 T7 bug).
@@ -228,12 +228,12 @@ Inventory §4; L485-489, L650-655.
 Inventory §5.
 
 **Files:**
-- Modify: `src/main/store.ts` (`user_version` 1 → 2, `ALTER TABLE boards ADD COLUMN theme TEXT`; check `user_version` on open), `src/shared/api.ts` (`BoardMeta.theme: 'light'|'dark'|null`, `setTheme`), `src/main/ipc.ts`, `src/main/index.ts` (window `backgroundColor` before first paint; `nativeTheme.themeSource`), `src/renderer/ui/TopBar.tsx` (`Dark`/`Light`), `src/renderer/render/figs.ts` (a visible `hl` fill in dark)
+- Modify: `src/main/store.ts` (`user_version` 2 → 3 (Plan 2 took version 2 for `settings`): add migration step 3, `ALTER TABLE boards ADD COLUMN theme TEXT`), `src/shared/api.ts` (`BoardMeta.theme: 'light'|'dark'|null`, `setTheme`), `src/main/ipc.ts`, `src/main/index.ts` (window `backgroundColor` before first paint; `nativeTheme.themeSource`), `src/renderer/ui/TopBar.tsx` (`Dark`/`Light`), `src/renderer/render/figs.ts` (a visible `hl` fill in dark)
 - Create: `resources/fonts/OFL-*.txt` (the font licences)
-- Test: `tests/unit/store.test.ts` (migration of a v1 file, round trip), `tests/e2e/theme.spec.ts` (both themes' screenshots, no white flash: the first frame's background equals `--paper`)
+- Test: `tests/unit/store.test.ts` (migration of v1 and v2 files, round trip), `tests/e2e/theme.spec.ts` (both themes' screenshots, no white flash: the first frame's background equals `--paper`)
 
 **Steps:**
-- [ ] Failing tests, then implement, then commit `desktop: light/dark per board, migration to v2, no white flash, font licences`.
+- [ ] Failing tests, then implement, then commit `desktop: light/dark per board, migration to v3, no white flash, font licences`.
 
 ### Task 7: The overview key, recordings and the user-facing leftovers
 
