@@ -332,6 +332,10 @@ The ledger deferred this to the start of Plan 2. `src/renderer/model/session.ts`
   - every request carries `session.currentStep()`;
   - replies are applied with that step;
   - on undo, redo, new problem or board switch, call `brain.cancel({board, step})` and ignore replies for steps that are no longer live.
+- **From Task 6 (coach):**
+  - the queue uses `mergeCoachEvent(queued, next)`;
+  - when the final reply's `about` or `tone` differs from what the stream assumed, re-anchor the streamed note (one glide of the leader line, no re-typing);
+  - the habit that selects the question after a passing check calls the Pen's select.
 - When the Brain is unavailable, use local fallbacks only.
   - Keep asking for status: call `brain.status()` every 60 s while it's offline, since main only re-checks on an ask. Claude must come back on his own once the user logs in.
   - Test: `offline → online after a status flip: the next line goes to the Brain`.
