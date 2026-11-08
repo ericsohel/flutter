@@ -137,6 +137,12 @@ function outside(b: Awaited<ReturnType<typeof cards>>): string[] {
     .map((r) => `${r.id} ${r.x0.toFixed(0)},${r.y0.toFixed(0)},${r.x1.toFixed(0)},${r.y1.toFixed(0)}`)
 }
 
+/** cards cut by (or outside) the window itself (between the top bar and the Pen): Flutter's margin floats, so a
+ *  board may run under it but must not be cut by the window's edges */
+function outsideWindow(b: Awaited<ReturnType<typeof cards>>, w = W): string[] {
+  return outside({ ...b, area: { ...b.area, x: 0, w } })
+}
+
 /** whether the board fits the visible area (left of Flutter's margin) at its scale, with the camera's narrow 12 px
  *  margin: then it must be shown whole and centred there; a wider one runs on past an edge, its subject kept in view */
 function fitsLeft(b: Awaited<ReturnType<typeof cards>>): boolean {
@@ -160,7 +166,9 @@ const marginCheck = (page: Page) =>
     const m = document.getElementById('notes')!.getBoundingClientRect()
     const el = c.subject ? document.querySelector(`.n[data-id="${c.subject}"]`) : null
     const r = el?.getBoundingClientRect()
-    return { notes: document.querySelectorAll('#notes .thought').length, clear: !!r && r.right <= m.left + 40 && r.right <= c.area.x + c.area.w + 1 }
+    // clear of the notes: left of the margin, or at most into its 40 px fade and still 12 px short of the notes' text
+    // (the camera's last resort for keeping a board whole)
+    return { notes: document.querySelectorAll('#notes .thought').length, clear: !!r && r.right <= m.left + 40 - 12 + 1 && r.left >= c.area.x - 1 }
   })
 
 const menu = (app: ElectronApplication, id: 'undo' | 'redo') =>
@@ -374,7 +382,7 @@ test('the camera after every change: every row of the transition table, then Eri
 
   // replay and demo: each played step's subject, one glide per step; Eric's frames
   const stairs = fixture('run-5')
-  const marginFrames: Array<{ name: string; notes: number; clear: boolean; fits: boolean; out: string[]; off: [number, number] }> = []
+  const marginFrames: Array<{ name: string; notes: number; clear: boolean; fits: boolean; out: string[]; win: string[]; off: [number, number] }> = []
   let at = 0
   let m = { moved: 0, glides: 0 }
   await test.step('climbing stairs mid-replay: problem and every card fully in view, framing centred', async () => {
@@ -389,7 +397,7 @@ test('the camera after every change: every row of the transition table, then Eri
     expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 30)))
     await expect(page.locator('#title')).toHaveText('Flutter · ' + stairs.title)
     const mid = await cards(page)
-    marginFrames.push({ name: 'mid-replay', ...(await marginCheck(page)), fits: fitsLeft(mid), out: outside(mid), off: offCentre(mid) })
+    marginFrames.push({ name: 'mid-replay', ...(await marginCheck(page)), fits: fitsLeft(mid), out: outside(mid), win: outsideWindow(mid), off: offCentre(mid) })
     console.log('climbing stairs mid-replay', JSON.stringify({ s: mid.s, out: outside(mid), off: offCentre(mid), glides: m.glides }))
     await caption(page, `${n}. climbing stairs mid-replay: problem and every card fully in view, framing centred`)
     expect.soft(fitsLeft(mid), 'climbing stairs mid-replay: the board fits left of the notes').toBe(true)
@@ -412,18 +420,15 @@ test('the camera after every change: every row of the transition table, then Eri
     log.push({ n, row: 'replay to the code attempt', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
     expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 47)))
     const code = await cards(page)
-    marginFrames.push({ name: 'after the code attempt', ...(await marginCheck(page)), fits: fitsLeft(code), out: outside(code), off: offCentre(code) })
+    marginFrames.push({ name: 'after the code attempt', ...(await marginCheck(page)), fits: fitsLeft(code), out: outside(code), win: outsideWindow(code), off: offCentre(code) })
     console.log('climbing stairs after the code attempt', JSON.stringify({ s: code.s, out: outside(code), off: offCentre(code), glides: m.glides }))
     await caption(page, `${n}. climbing stairs after the code attempt: the whole board in view, centred`)
-    // with Flutter's margin shown this board (Looking back, scale 0.75) is as wide as the space left of the notes: it
-    // cannot be shown whole there, so only when it fits is it whole and centred; else its subject stays in view
-    if (fitsLeft(code)) {
-      expect.soft(outside(code), 'climbing stairs after the code attempt: the whole board in view').toEqual([])
-      for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
-    } else {
-      expect.soft((await subjectInView(page)).ok, 'climbing stairs after the code attempt: the subject in view').toBe(true)
-      expect.soft(code.s, 'climbing stairs after the code attempt: readable').toBeGreaterThanOrEqual(0.75 - 1e-6)
-    }
+    // with Flutter's margin shown this board (Looking back, scale 0.75) is wider than the space left of the notes: it
+    // is shown whole in the window (cards may sit under the floating margin), its subject clear of the notes
+    expect.soft(outsideWindow(code), 'climbing stairs after the code attempt: the whole board in the window').toEqual([])
+    expect.soft((await marginCheck(page)).clear, 'climbing stairs after the code attempt: the subject clear of the notes').toBe(true)
+    expect.soft(code.s, 'climbing stairs after the code attempt: readable').toBeGreaterThanOrEqual(0.75 - 1e-6)
+    if (fitsLeft(code)) for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
     await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-code.png') })
     await page.waitForTimeout(1200)
   })
@@ -434,6 +439,8 @@ test('the camera after every change: every row of the transition table, then Eri
       console.log('margin shown,', f.name, JSON.stringify(f))
       expect.soft(f.notes, `${f.name}: Flutter's notes are in the margin`).toBeGreaterThan(0)
       expect.soft(f.clear, `${f.name}: the subject is clear of the notes`).toBe(true)
+      // a board wider than the space left of the notes: whole in the window, running under them
+      expect.soft(f.win, `${f.name}: the whole board in the window`).toEqual([])
       // when the board fits left of the notes: whole and centred there
       if (!f.fits) continue
       expect.soft(f.out, `${f.name}: every card left of the notes`).toEqual([])

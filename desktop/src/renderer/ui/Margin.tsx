@@ -197,6 +197,12 @@ export function Margin({ session, agents, stage }: Props) {
   const cur = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLElement>(null)
   const sprite = useRef<SVGSVGElement>(null)
+  const flier = useRef<Flier | null>(null)
+  // positions the leader and the sprite (set below, after the render's values are known)
+  const place = useRef(() => {})
+  // the latest stream: the note that lands in its slot keeps its start time (the leader and `now` run from the first
+  // sentence, not from the landing)
+  const lastStream = useRef<{ base: number; since: number } | null>(null)
   // when the margin first showed each note (its slot and text); the notes a board opens with count as old
   const seen = useRef<{ board: string | null | undefined; at: Map<string, number> }>({ board: undefined, at: new Map() })
   useEffect(() => session.onChange(() => bump()), [session])
@@ -223,9 +229,10 @@ export function Margin({ session, agents, stage }: Props) {
   const sinceOf = (i: number, n: Note): number => {
     const k = i + ':' + n.text
     let v = sn.at.get(k)
-    if (v === undefined) sn.at.set(k, (v = t0))
+    if (v === undefined) sn.at.set(k, (v = lastStream.current?.base === i && t0 - lastStream.current.since < 60_000 ? lastStream.current.since : t0))
     return v
   }
+  if (stream) lastStream.current = { base: stream.base, since: stream.since }
   const live = stream && stream.base === st.notes.length ? stream : null
   const { current } = marginNotes(st.notes, live, sinceOf)
   const lead = current && now - current.since < leadFor(current) ? current : null
@@ -249,10 +256,8 @@ export function Margin({ session, agents, stage }: Props) {
     const off = stage.onFrame((dt) => { f.tick(dt) })
     return () => { off(); flier.current = null }
   }, [stage])
-  const flier = useRef<Flier | null>(null)
 
   // where the leader starts and the sprite sits: measured after each render and when the margin or window resizes
-  const place = useRef(() => {})
   place.current = () => {
     const wide = innerWidth > NARROW_W
     const note = cur.current?.firstElementChild as HTMLElement | null

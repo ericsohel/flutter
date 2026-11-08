@@ -21,7 +21,10 @@ export const MARGIN_W = 310
 /** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window while it is shown. The
  *  margin floats over the board's right edge (Eric, 2026-11-08): only the subject is kept clear of it, and a board
  *  that fits left of it is centred there (camera.ts `float`) */
-export const keepOut = (w: number, margin = false): KeepOut => ({ top: 64, bottom: 140, right: 0, float: margin && w > 760 ? MARGIN_W : 0 })
+/** the margin's fade: its 40 px left padding (the gradient to the paper) before the notes' text */
+export const MARGIN_FADE = 40
+export const keepOut = (w: number, margin = false): KeepOut =>
+  ({ top: 64, bottom: 140, right: 0, float: margin && w > 760 ? MARGIN_W : 0, fade: margin && w > 760 ? MARGIN_FADE : 0 })
 
 /** Flutter's current note and the card it is about: the leader line runs from the note's left edge (`x`, `y`, screen
  *  px; on a narrow window its top centre, `wide` false) to the card's right edge (below it when narrow) */

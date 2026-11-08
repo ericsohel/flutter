@@ -399,6 +399,72 @@ describe('Camera with the floating margin', () => {
     expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
   })
 
+  // the ruling on Task 9's concern 1: a board too wide for the space left of the notes but that fits the window at
+  // the readable scale is framed whole across the window, running under the notes, its subject clear of them
+  const inWindow = (c: Camera, b: Box, m = 0) => {
+    const r = onScreen(c, b)
+    return r.x >= m - 1e-6 && r.y >= FULL.y + m - 1e-6 && r.x + r.w <= W - m + 1e-6 && r.y + r.h <= FULL.y + FULL.h - m + 1e-6
+  }
+  it('a board that fits the window but not the space left of the notes: whole in the window, the subject clear', () => {
+    // a problem and four cards: 1260 px at scale 1 (> 1130 − 80, < 1440 − 80); the subject the card before the last
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(4, 0, 0)]
+    const board = union(cards)
+    expect(board.w).toBe(1260)
+    const subject = cards[3]
+    const c = cam(0, 0, 1)
+    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject, cards[4]] }))
+    settle(c)
+    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
+    for (const b of cards) expect(inWindow(c, b, 12)).toBe(true)
+    expect(inside(c, subject, 12)).toBe(true)
+    // nothing cut at the left while cards run under the notes on the right
+    expect(onScreen(c, cards[0]).x).toBeGreaterThanOrEqual(12 - 1e-6)
+  })
+
+  it('… with the subject at the left: centred in the window, the right running under the notes', () => {
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(4, 0, 0)]
+    const subject = cards[1]
+    const c = cam(0, 0, 1)
+    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject] }))
+    settle(c)
+    for (const b of cards) expect(inWindow(c, b, 12)).toBe(true)
+    expect(inside(c, subject, MARGIN - 1)).toBe(true)
+    const r0 = onScreen(c, cards[0]), r4 = onScreen(c, cards[4])
+    expect(Math.abs((r0.x + r4.x + r4.w) / 2 - W / 2)).toBeLessThan(1)
+    expect(r4.x + r4.w).toBeGreaterThan(W - 310)
+  })
+
+  it('a board whole only with its subject in the margin\'s fade: whole, the subject short of the notes\' text', () => {
+    // 1236 px wide, the subject the rightmost card: whole at 0.9 only if the subject reaches 28 px into the 40 px fade
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, { x: 0, y: 0, w: 220, h: 90 }, { x: 260, y: 0, w: 220, h: 90 }, { x: 756, y: 0, w: 220, h: 90 }]
+    const KFF: KeepOut = { ...KF, fade: 40 }
+    const subject = cards[3]
+    const c = cam(0, 0, 1)
+    c.focus(subject, fopts(cards, subject, { keepOut: KFF, around: [cards[0]], group: [subject] }))
+    settle(c)
+    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
+    for (const b of cards) expect(inWindow(c, b, 12)).toBe(true)
+    const r = onScreen(c, subject)
+    expect(r.x + r.w).toBeGreaterThan(W - 310 - 12)
+    expect(r.x + r.w).toBeLessThanOrEqual(W - 310 + 40 - 12 + 1e-6)
+    // without the fade it cannot stay whole: the subject clear of the margin, the left cut
+    const d = cam(0, 0, 1)
+    d.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject] }))
+    settle(d)
+    expect(inside(d, subject, 12 - 1e-6)).toBe(true)
+  })
+
+  it('a board that fits the window only if the subject sits under the notes: the subject clear, the left cut least', () => {
+    // 1380 px wide at 1 (fits 1440 − 24 tightly), the subject the last card: clearing it needs a shift of ~280 px
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(5, -100, 0)]
+    const subject = cards[5]
+    const c = cam(0, 0, 1)
+    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject] }))
+    settle(c)
+    expect(inside(c, subject, 12 - 1e-6)).toBe(true)
+    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
+  })
+
   it('a held camera: the person\'s line under the notes takes it back (it is off-screen for them)', () => {
     const cards = big()
     const subject = cards[60]
