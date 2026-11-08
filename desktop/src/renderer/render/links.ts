@@ -192,6 +192,38 @@ function detour(a: Placed, b: Placed, sg: 1 | -1, d: number): number[] {
   return [A0, A1, A0 + nx * d, A1 + ny * d, C0 + nx * d, C1 + ny * d, C0, C1]
 }
 
+/** a curve as a polyline of 16 pieces */
+function quadPts(c: number[]): number[] {
+  const [p, q, mx, my, r, s] = c
+  const o: number[] = []
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, u = 1 - t
+    o.push(u * u * p + 2 * u * t * mx + t * t * r, u * u * q + 2 * u * t * my + t * t * s)
+  }
+  return o
+}
+function cubicPts(c: number[]): number[] {
+  const [A0, A1, P0, P1, Q0, Q1, C0, C1] = c
+  const o: number[] = []
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, u = 1 - t
+    o.push(u * u * u * A0 + 3 * u * u * t * P0 + 3 * u * t * t * Q0 + t * t * t * C0,
+      u * u * u * A1 + 3 * u * u * t * P1 + 3 * u * t * t * Q1 + t * t * t * C1)
+  }
+  return o
+}
+/** how many of the straight lines `segs` the polyline `pts` crosses (each line once) */
+function crossings(pts: number[], segs: readonly { s: number[] }[]): number {
+  const o = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+  let n = 0
+  for (const { s: [x1, y1, x2, y2] } of segs)
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], ay = pts[i + 1], bx = pts[i + 2], by = pts[i + 3]
+      if (o(ax, ay, bx, by, x1, y1) * o(ax, ay, bx, by, x2, y2) < 0 && o(x1, y1, x2, y2, ax, ay) * o(x1, y1, x2, y2, bx, by) < 0) { n++; break }
+    }
+  return n
+}
+
 function quadHits(c: number[], cards: readonly Placed[], a: Placed, b: Placed): number {
   const [p, q, mx, my, r, s] = c
   return hits(c, (t, o) => {
@@ -219,15 +251,29 @@ export function planRoutes(lines: readonly Line[], at: ReadonlyMap<string, Place
   const out = new Map<string, Route>()
   const cards = [...at.values()]
   const fan = new Map<string, number[]>()
+  // every line as drawn straight, edge to edge: what a bent line may cross
+  const segs: { a: string; b: string; s: number[] }[] = []
+  for (const l of lines) {
+    const a = at.get(l.a), b = at.get(l.b)
+    if (a && b) segs.push({ a: l.a, b: l.b, s: [...edge(a, b.x, b.y), ...edge(b, a.x, a.y)] })
+  }
   for (const l of lines) {
     const a = at.get(l.a), b = at.get(l.b)
     if (!a || !b) continue
+    const others = segs.filter((g) => g.a !== l.a && g.a !== l.b && g.b !== l.a && g.b !== l.b)
     let best = 0.08
     let bh = quadHits(quad(a, b, best), cards, a, b)
-    for (const k of BENDS) {
-      if (bh === 0) break
-      const h = quadHits(quad(a, b, k), cards, a, b)
-      if (h < bh) { bh = h; best = k }
+    // a line that must bend takes the bend through fewest cards, then across fewest other lines (either side may
+    // clear the cards; the wrong one ties a knot with the lines beside it)
+    if (bh > 0) {
+      let bx = crossings(quadPts(quad(a, b, best)), others)
+      for (const k of BENDS) {
+        const c = quad(a, b, k)
+        const h = quadHits(c, cards, a, b)
+        if (h > bh) continue
+        const x = crossings(quadPts(c), others)
+        if (h < bh || x < bx) { bh = h; bx = x; best = k }
+      }
     }
     const [p, q] = edge(a, b.x, b.y)
     const [r, s] = edge(b, a.x, a.y)
@@ -240,12 +286,14 @@ export function planRoutes(lines: readonly Line[], at: ReadonlyMap<string, Place
     if (Math.abs(best) * L > MAX_BULGE) { best = (Math.sign(best) * MAX_BULGE) / L; bh = quadHits(quad(a, b, best), cards, a, b) }
     let route: Route = { k: best }
     if (bh > 0) {
-      let dh = bh
-      search: for (const sg of [1, -1] as const)
+      let dh = bh, dx = Infinity
+      for (const sg of [1, -1] as const)
         for (const d of DETOURS) {
-          const h = cubicHits(detour(a, b, sg, d), cards, a, b)
-          if (h < dh) { dh = h; route = { side: sg, d } }
-          if (dh === 0) break search
+          const c = detour(a, b, sg, d)
+          const h = cubicHits(c, cards, a, b)
+          if (h >= bh || h > dh) continue
+          const x = crossings(cubicPts(c), others)
+          if (h < dh || x < dx) { dh = h; dx = x; route = { side: sg, d } }
         }
     }
     out.set(l.a + '>' + l.b, route)

@@ -479,7 +479,7 @@ describe('layout: the approved shape (flow and polish)', () => {
     })
   }
 
-  it('run-5 — "Group by first step?" sits next to the cards it uses (link gap below 400)', () => {
+  it('run-5 — "Group by first step?" sits next to the cards it uses (link gap below 450)', () => {
     // the moment Eric watched (the claim card just closed, before the code ideas): u5 uses the counter u3 and the
     // first example u1. Its links arrive after the card, and the row must re-flow for them: written last, it sat at the
     // far end of the row with two long arcs over the conjecture (a link gap of 916 px)
@@ -490,9 +490,12 @@ describe('layout: the approved shape (flow and polish)', () => {
       const p = a.r.get(i)!, q = a.r.get(j)!, n = a.inp.nodes.find((k) => k.id === i)!, m = a.inp.nodes.find((k) => k.id === j)!
       return Math.max(0, Math.abs(p.x - q.x) - (n.w + m.w) / 2) + Math.max(0, Math.abs(p.y - q.y) - (n.h + m.h) / 2)
     }
-    expect(box('u5', 'u3') + box('u5', 'u1')).toBeLessThan(400)
+    expect(box('u5', 'u3') + box('u5', 'u1')).toBeLessThan(450)
     // one column past the counter, not past the conjecture
     expect(Math.abs(a.r.get('u5')!.x - a.r.get('u4')!.x)).toBeLessThan(1)
+    // and on top of the column, so its arc back to the first example goes over the row: level with the row, it ran
+    // through the counter and bent under it, across the counter's line to the refuted conjecture (a knot)
+    expect(a.r.get('u5')!.y).toBeLessThan(a.r.get('u4')!.y)
     expect(overlaps(a.inp, a.r)).toEqual([])
   })
 

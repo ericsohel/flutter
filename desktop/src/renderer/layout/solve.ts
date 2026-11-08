@@ -243,17 +243,55 @@ function flow(S: S, q: N, ord: N[], ux: number, E0: number, G: number, sg = 0): 
       take.add(c + ':' + r); rw.set(i, r)
       return want.reduce((s, w) => s + Math.abs(w - r), 0)
     }
+    // knots: on a rough grid of the block (q beside its first column), the lines drawn so far that cross each other
+    // or run through a card. A line through a card must bend round it, and the bend is where knots come from.
+    const pw = Math.max(...items.map((i) => 2 * ext(ord[i], 1, 0))) + G
+    const ph = Math.max(...items.map((i) => 2 * ext(ord[i], 0, 1))) + G
+    const qx = -(E0 + pw / 2), qy = sg ? -ph / 2 : 0
+    const knots = (cl: Map<number, number>, rw: Map<number, number>): number => {
+      const at = (i: number) => ({ x: cl.get(i)! * pw, y: rw.get(i)! * ph, w: ord[i].w, h: ord[i].h })
+      const placed = items.filter((i) => rw.has(i))
+      const lines: [number, number][] = []
+      for (const i of placed) {
+        const ds = deps[i].filter((j) => rw.has(j))
+        if (!deps[i].length) lines.push([i, -1]) // a root keeps its line to the question
+        for (const j of ds) lines.push([i, j])
+      }
+      const pt = (i: number) => (i < 0 ? { x: qx, y: qy, w: q.w, h: q.h } : at(i))
+      let k = 0
+      for (const [a, b] of lines) {
+        const A = pt(a), B = pt(b)
+        for (const n of placed) {
+          if (n === a || n === b) continue
+          const C = at(n)
+          for (let t = 0.12; t < 0.9; t += 0.06) {
+            const x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t
+            // a line that only clips a corner bends a little round it; one through the middle of a card is a knot
+            if (Math.abs(x - C.x) < C.w / 2 && Math.abs(y - C.y) < C.h * 0.375) { k++; break }
+          }
+        }
+      }
+      for (let u = 0; u < lines.length; u++)
+        for (let v = u + 1; v < lines.length; v++) {
+          const [a, b] = lines[u], [c, d] = lines[v]
+          if (a === c || a === d || b === c || b === d) continue
+          if (crosses(pt(a), pt(b), pt(c), pt(d))) k++
+        }
+      return k
+    }
     const layers = [...new Set(items.map((i) => layer[i]))].sort((a, b) => a - b)
     for (const L of layers) {
       const here = items.filter((i) => layer[i] === L).sort((a, b) => a - b)
       const c = L - base
       let best = here, bestCost = Infinity
-      // a wide layer (rare) is not searched: the idea that builds on the most goes first
+      // a wide layer (rare) is not searched: the idea that builds on the most goes first. A stacked column takes the
+      // order with the fewest knots, then the shortest links
       const tries = here.length <= 4 ? orders(here) : [here.slice().sort((a, b) => deps[b].length - deps[a].length || a - b)]
       for (const p of tries) {
-        const take = new Set(taken), rw = new Map(row)
+        const take = new Set(taken), rw = new Map(row), cl = new Map(col)
         let cost = 0
-        for (const i of p) cost += place(i, c, take, rw)
+        for (const i of p) { cost += place(i, c, take, rw); cl.set(i, c) }
+        if (here.length > 1) cost += 1000 * knots(cl, rw)
         if (cost < bestCost) { bestCost = cost; best = p }
       }
       for (const i of best) { place(i, c, taken, row); col.set(i, c); rows = Math.max(rows, row.get(i)! + 1) }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { drawLinks, LinkRouter, type LinkCtx, type Placed } from '../../src/renderer/render/links'
+import { drawLinks, LinkRouter, planRoutes, type LinkCtx, type Placed } from '../../src/renderer/render/links'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
 
@@ -200,6 +200,22 @@ describe('drawLinks', () => {
     const a = between(paths, pos.get('a')!, pos.get('q')!).filter((p) => p.dash.length === 0)
     expect(a.length).toBe(1)
     expect(a[0].segs[1].kind).toBe('Q')
+  })
+
+  it('a line that must bend goes round the side that crosses no other line', () => {
+    // a to b runs through a tall card m: either side clears m, but a long line runs under the row (or over it)
+    const box = (x: number, y: number, w = 100, h = 40): Placed => ({ x, y, w, h })
+    const side = (y: number) => {
+      const at = new Map<string, Placed>([['a', box(0, 0)], ['b', box(600, 0)], ['m', box(300, 0, 100, 150)],
+        ['c', box(-150, y, 10, 10)], ['d', box(750, y, 10, 10)]])
+      const r = planRoutes([{ a: 'a', b: 'b', t: 'uses' }, { a: 'c', b: 'd', t: 'refutes' }], at).get('a>b')!
+      return 'side' in r ? r.side : Math.sign(r.k)
+    }
+    const under = side(60), over = side(-60)
+    expect(under).not.toBe(over)
+    // with nothing in the way the first side tried is kept: the line under the row turns it to the other side
+    const alone = planRoutes([{ a: 'a', b: 'b', t: 'uses' }], new Map<string, Placed>([['a', box(0, 0)], ['b', box(600, 0)], ['m', box(300, 0, 100, 150)]])).get('a>b')!
+    expect('side' in alone ? alone.side : Math.sign(alone.k)).toBe(over)
   })
 
   it('routes are chosen once per layout: while cards glide the cached route is applied to the drawn places', () => {
