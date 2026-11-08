@@ -33,6 +33,8 @@ export interface FlutterTestApi {
   loadOps(ops: import('./types').Op[]): Promise<void>
   /** the replay's typing into the Pen (Task 10) */
   typeInto(text: string, kind: string, signal?: AbortSignal): Promise<void>
+  /** the speed "Replay demo" plays at (default 1) */
+  demoSpeed?: number
 }
 
 declare global {

@@ -1,0 +1,1234 @@
+{
+ "title": "For each number, ask whether its complement was already seen. One pass, O(n)O(n) time and space.",
+ "ops": [
+  {
+   "t": 0,
+   "op": "phase",
+   "p": "gathering"
+  },
+  {
+   "t": 0,
+   "op": "problem",
+   "text": "Given an array nums and a target, return the indices of two numbers that add up to target."
+  },
+  {
+   "t": 131,
+   "op": "think",
+   "at": "P",
+   "text": "What is the unknown? What are you given? Try a tiny case first.",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 2562,
+   "op": "question",
+   "id": "q1",
+   "parent": "P",
+   "text": "What exactly am I being asked for?"
+  },
+  {
+   "t": 5202,
+   "op": "idea",
+   "id": "e1",
+   "on": "q1",
+   "kind": "example",
+   "text": "nums = [2,7,11,15], target = 9 → [0,1]",
+   "fig": {
+    "w": 140,
+    "h": 76,
+    "els": [
+     {
+      "t": "rect",
+      "x": 6,
+      "y": 34,
+      "w": 32,
+      "h": 26,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 51,
+      "s": "2",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 72,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 38,
+      "y": 34,
+      "w": 32,
+      "h": 26,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 51,
+      "s": "7",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 72,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 70,
+      "y": 34,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 51,
+      "s": "11",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 72,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 102,
+      "y": 34,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 51,
+      "s": "15",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 72,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "path",
+      "d": "M22 32 C22 8 54 8 54 32"
+     },
+     {
+      "t": "text",
+      "x": 38,
+      "y": 10,
+      "s": "2 + 7 = 9",
+      "anchor": "middle",
+      "italic": 1
+     }
+    ]
+   }
+  },
+  {
+   "t": 5281,
+   "op": "think",
+   "at": "e1",
+   "text": "The page drew your example. What do you notice in it?",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 9249,
+   "op": "idea",
+   "id": "o1",
+   "on": "q1",
+   "kind": "observation",
+   "text": "Exactly one answer, and I can’t use the same element twice.",
+   "fig": null
+  },
+  {
+   "t": 9329,
+   "op": "close",
+   "id": "q1",
+   "claim": "Find $i \\ne j$ with $nums_i + nums_j = target$."
+  },
+  {
+   "t": 9347,
+   "op": "restate",
+   "text": "Find two different positions i, j whose values sum to target. Return i and j."
+  },
+  {
+   "t": 9347,
+   "op": "think",
+   "at": "q1",
+   "text": "Closed, so it folds away. You restated the problem in your own words.",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 9537,
+   "op": "phase",
+   "p": "exploring"
+  },
+  {
+   "t": 11073,
+   "op": "question",
+   "id": "q2",
+   "parent": "P",
+   "text": "How do I find the pair?"
+  },
+  {
+   "t": 24577,
+   "op": "idea",
+   "id": "a1",
+   "on": "q2",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))",
+   "fig": null
+  },
+  {
+   "t": 24705,
+   "op": "run",
+   "id": "a1"
+  },
+  {
+   "t": 25587,
+   "op": "out",
+   "id": "a1",
+   "out": "[0, 1]",
+   "err": false
+  },
+  {
+   "t": 30833,
+   "op": "idea",
+   "id": "k1",
+   "on": "q2",
+   "kind": "check",
+   "text": "Prints [0, 1] ✓. But it checks every pair: $\\binom{n}{2} = \\frac{n(n-1)}{2}$ of them.",
+   "fig": null
+  },
+  {
+   "t": 30962,
+   "op": "think",
+   "at": "k1",
+   "text": "Warmer: it works. Here is everything it looks at. Can you skip most of it?",
+   "tone": "warmer",
+   "red": false,
+   "fig": {
+    "w": 183,
+    "h": 99,
+    "els": [
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 36,
+      "y1": 30,
+      "x2": 45,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 51,
+      "y1": 30,
+      "x2": 60,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 30,
+      "x2": 75,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 78,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 81,
+      "y1": 30,
+      "x2": 90,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 51,
+      "y1": 45,
+      "x2": 60,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 45,
+      "x2": 75,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 78,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 81,
+      "y1": 45,
+      "x2": 90,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 60,
+      "x2": 75,
+      "y2": 51
+     },
+     {
+      "t": "rect",
+      "x": 78,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 81,
+      "y1": 60,
+      "x2": 90,
+      "y2": 51
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 78,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 81,
+      "y1": 75,
+      "x2": 90,
+      "y2": 66
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 78,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 78,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 78,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 78,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 78,
+      "y": 78,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "text",
+      "x": 55.5,
+      "y": 11,
+      "s": "j",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 7,
+      "y": 59.5,
+      "s": "i",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 105,
+      "y": 55.5,
+      "s": "10 pairs",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 105,
+      "y": 71.5,
+      "s": "with i < j",
+      "dim": 1
+     }
+    ]
+   }
+  },
+  {
+   "t": 33649,
+   "op": "idea",
+   "id": "d1",
+   "on": "q2",
+   "kind": "diagram",
+   "text": "draw two pointers on the sorted array",
+   "fig": {
+    "w": 172.4,
+    "h": 104,
+    "els": [
+     {
+      "t": "rect",
+      "x": 6,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 38,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 70,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 102,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 22,
+      "y1": 68,
+      "x2": 22,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 81,
+      "s": "L",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 118,
+      "y1": 68,
+      "x2": 118,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 81,
+      "s": "R",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 6,
+      "y": 98,
+      "s": "2 + 15 > 9, so move R left",
+      "italic": 1
+     }
+    ]
+   }
+  },
+  {
+   "t": 37233,
+   "op": "idea",
+   "id": "c2",
+   "on": "q2",
+   "kind": "conjecture",
+   "text": "Maybe sort, then walk two pointers in from both ends?",
+   "fig": null
+  },
+  {
+   "t": 37362,
+   "op": "rel",
+   "a": "c2",
+   "b": "d1",
+   "t2": "uses"
+  },
+  {
+   "t": 37363,
+   "op": "think",
+   "at": "c2",
+   "text": "Try it on nums = [3,2,4], target = 6. What do you return?",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 42930,
+   "op": "idea",
+   "id": "x1",
+   "on": "q2",
+   "kind": "counter",
+   "text": "But sorting moves things: I return [0,2] of the sorted array, the wrong positions ✗",
+   "fig": {
+    "w": 142,
+    "h": 102,
+    "els": [
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 6,
+      "w": 30,
+      "h": 24
+     },
+     {
+      "t": "text",
+      "x": 59,
+      "y": 22,
+      "s": 3,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "rect",
+      "x": 74,
+      "y": 6,
+      "w": 30,
+      "h": 24
+     },
+     {
+      "t": "text",
+      "x": 89,
+      "y": 22,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "rect",
+      "x": 104,
+      "y": 6,
+      "w": 30,
+      "h": 24
+     },
+     {
+      "t": "text",
+      "x": 119,
+      "y": 22,
+      "s": 4,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 74,
+      "w": 30,
+      "h": 24
+     },
+     {
+      "t": "text",
+      "x": 59,
+      "y": 90,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "rect",
+      "x": 74,
+      "y": 74,
+      "w": 30,
+      "h": 24
+     },
+     {
+      "t": "text",
+      "x": 89,
+      "y": 90,
+      "s": 3,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "rect",
+      "x": 104,
+      "y": 74,
+      "w": 30,
+      "h": 24
+     },
+     {
+      "t": "text",
+      "x": 119,
+      "y": 90,
+      "s": 4,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 59,
+      "y1": 33,
+      "x2": 89,
+      "y2": 71,
+      "red": true
+     },
+     {
+      "t": "arrow",
+      "x1": 89,
+      "y1": 33,
+      "x2": 59,
+      "y2": 71,
+      "red": true
+     },
+     {
+      "t": "arrow",
+      "x1": 119,
+      "y1": 33,
+      "x2": 119,
+      "y2": 71,
+      "red": false
+     },
+     {
+      "t": "text",
+      "x": 0,
+      "y": 22,
+      "s": "before",
+      "dim": 1
+     },
+     {
+      "t": "text",
+      "x": 0,
+      "y": 90,
+      "s": "sorted",
+      "dim": 1
+     }
+    ]
+   }
+  },
+  {
+   "t": 43057,
+   "op": "rel",
+   "a": "x1",
+   "b": "c2",
+   "t2": "refutes"
+  },
+  {
+   "t": 43058,
+   "op": "strike",
+   "id": "c2"
+  },
+  {
+   "t": 46064,
+   "op": "question",
+   "id": "q3",
+   "parent": "q2",
+   "text": "Can I keep the original indices while sorting?"
+  },
+  {
+   "t": 46130,
+   "op": "rel",
+   "a": "x1",
+   "b": "q3",
+   "t2": "opens"
+  },
+  {
+   "t": 46130,
+   "op": "think",
+   "at": "q3",
+   "text": "A Detour opened at the edge of the board. Nothing is lost by leaving it open for now.",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 46321,
+   "op": "think",
+   "at": "q2",
+   "text": "Colder lately: two tries on the same question. Look at what the inner loop is really asking.",
+   "tone": "colder",
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 50609,
+   "op": "idea",
+   "id": "r1",
+   "on": "q2",
+   "kind": "reframing",
+   "text": "It’s really asking, for each x: have I already seen target − x?",
+   "fig": null
+  },
+  {
+   "t": 50737,
+   "op": "sig",
+   "id": "r1",
+   "ch": "!"
+  },
+  {
+   "t": 50737,
+   "op": "think",
+   "at": "r1",
+   "text": "That changes the question. Follow it.",
+   "tone": "warmer",
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 53681,
+   "op": "question",
+   "id": "q4",
+   "parent": "q2",
+   "text": "How do I answer “have I seen v?” instantly?"
+  },
+  {
+   "t": 56113,
+   "op": "idea",
+   "id": "o2",
+   "on": "q4",
+   "kind": "observation",
+   "text": "A set answers membership in $O(1)$.",
+   "fig": null
+  },
+  {
+   "t": 59633,
+   "op": "idea",
+   "id": "o3",
+   "on": "q4",
+   "kind": "observation",
+   "text": "A dict also remembers where I saw it: value → index.",
+   "fig": {
+    "kind": "memo",
+    "w": 140,
+    "h": 122,
+    "els": [
+     {
+      "t": "rect",
+      "x": 6,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 38,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 70,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 102,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 54,
+      "y1": 68,
+      "x2": 54,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 81,
+      "s": "x = 7",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 6,
+      "y": 110,
+      "s": "seen",
+      "italic": 1
+     },
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 95,
+      "w": 66,
+      "h": 22
+     },
+     {
+      "t": "text",
+      "x": 77,
+      "y": 110,
+      "s": "2 → 0",
+      "anchor": "middle",
+      "mono": 1
+     }
+    ],
+    "caption": "Each step asks the table, then writes itself in."
+   }
+  },
+  {
+   "t": 59762,
+   "op": "close",
+   "id": "q4",
+   "claim": "A dict answers “seen target − x?” in $O(1)$ and gives the index."
+  },
+  {
+   "t": 59763,
+   "op": "think",
+   "at": "q4",
+   "text": "That one is yours now. It returns to the question it came from.",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 59952,
+   "op": "phase",
+   "p": "building"
+  },
+  {
+   "t": 72305,
+   "op": "idea",
+   "id": "a2",
+   "on": "q2",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))",
+   "fig": null
+  },
+  {
+   "t": 72433,
+   "op": "rel",
+   "a": "a2",
+   "b": "q4",
+   "t2": "uses"
+  },
+  {
+   "t": 72434,
+   "op": "run",
+   "id": "a2"
+  },
+  {
+   "t": 72437,
+   "op": "out",
+   "id": "a2",
+   "out": "[0, 0]",
+   "err": false
+  },
+  {
+   "t": 72562,
+   "op": "redpen",
+   "id": "a2",
+   "line": "seen[x] = i",
+   "text": "On [3,3] with target 6 this gives [0,0]? You store x before checking, so x can pair with itself."
+  },
+  {
+   "t": 86642,
+   "op": "idea",
+   "id": "a3",
+   "on": "q2",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))",
+   "fig": null
+  },
+  {
+   "t": 86770,
+   "op": "rel",
+   "a": "a3",
+   "b": "a2",
+   "t2": "corrects"
+  },
+  {
+   "t": 86770,
+   "op": "strike",
+   "id": "a2"
+  },
+  {
+   "t": 86770,
+   "op": "run",
+   "id": "a3"
+  },
+  {
+   "t": 86773,
+   "op": "out",
+   "id": "a3",
+   "out": "[1, 2] [0, 1]",
+   "err": false
+  },
+  {
+   "t": 89521,
+   "op": "idea",
+   "id": "k2",
+   "on": "q2",
+   "kind": "check",
+   "text": "[1, 2] ✓ and [0, 1] ✓. One pass, $O(n)$.",
+   "fig": null
+  },
+  {
+   "t": 89649,
+   "op": "close",
+   "id": "q2",
+   "claim": "One pass with a dict: check for target − x, then store x."
+  },
+  {
+   "t": 89650,
+   "op": "restate",
+   "text": "For each number, ask whether its complement was already seen. One pass, $O(n)$ time and space."
+  },
+  {
+   "t": 89778,
+   "op": "phase",
+   "p": "back"
+  },
+  {
+   "t": 89778,
+   "op": "sig",
+   "id": "q3",
+   "ch": ">"
+  },
+  {
+   "t": 89778,
+   "op": "think",
+   "at": "P",
+   "text": "Look back: the key was asking “have I seen the complement?” The sorting Detour is still open. It works too, in $O(n \\log n)$.",
+   "tone": null,
+   "red": false,
+   "fig": null
+  },
+  {
+   "t": 93362,
+   "op": "question",
+   "id": "q5",
+   "parent": "P",
+   "text": "Where else does “have I seen the complement?” work?"
+  },
+  {
+   "t": 93490,
+   "op": "think",
+   "at": "q5",
+   "text": "Subarray sum equals k is one. That ground is still unexplored. Go there when you’re ready.",
+   "tone": null,
+   "red": false,
+   "fig": null
+  }
+ ]
+}

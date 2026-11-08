@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, type SaveIssue, type SaveState } from '../model/session'
-import { Pen, typeInto, validTarget } from './Pen'
+import { Pen, clearPen, typeInto, validTarget } from './Pen'
+import { TopBar, type DemoState } from './TopBar'
+import { Gate, playOps } from '../replay/player'
+import twoSum from '../../../resources/demos/two-sum.json'
+
+const DEMO_OPS = twoSum.ops as unknown as Op[]
 
 /** the board: the latest board (or a new one) opened in a session, shown on the stage */
 export function App() {
@@ -13,6 +18,10 @@ export function App() {
   // the Pen's target: the problem or an open question
   const [target, setTarget] = useState('P')
   const stageRef = useRef<BoardStage | null>(null)
+  const [demo, setDemo] = useState<DemoState>('off')
+  const gate = useRef(new Gate())
+  const run = useRef<AbortController | null>(null)
+  const home = useRef<string | null>(null)
   useEffect(() => {
     const store = window.flutter.store
     const session = new BoardSession(store)
@@ -54,6 +63,7 @@ export function App() {
       }
     }
     return () => {
+      run.current?.abort()
       live = false
       offSave()
       offTarget()
@@ -63,8 +73,39 @@ export function App() {
     }
   }, [])
   useEffect(() => { stageRef.current?.select(target === 'P' ? null : target) }, [target, session])
+  /** the bundled Two Sum session, typed into the Pen on a fresh board that is never stored */
+  const replay = () => {
+    if (!session) return
+    run.current?.abort()
+    const ac = new AbortController()
+    run.current = ac
+    if (!session.ephemeral && session.boardId) home.current = session.boardId
+    gate.current.paused = false
+    session.openEphemeral()
+    setTarget('P')
+    setDemo('playing')
+    const speed = window.__test?.demoSpeed ?? 1
+    playOps(session, DEMO_OPS, { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
+      .then(() => { if (run.current === ac) setDemo('done') })
+      .catch((e) => { if (e?.name !== 'AbortError') console.error('The replay failed:', e) })
+  }
+  const toggle = () => {
+    gate.current.paused = !gate.current.paused
+    setDemo(gate.current.paused ? 'paused' : 'playing')
+  }
+  const back = async () => {
+    if (!session) return
+    run.current?.abort()
+    run.current = null
+    setDemo('off')
+    const boards = await window.flutter.store.listBoards()
+    const id = home.current && boards.some((b) => b.id === home.current) ? home.current : boards[0]?.id
+    if (id) await session.open(id)
+    setTarget('P')
+  }
   return (
     <main className="app">
+      <TopBar demo={demo} onReplay={replay} onToggle={toggle} onBack={() => void back()} />
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />
       {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} />}

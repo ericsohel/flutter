@@ -34,6 +34,10 @@ export const isPermanent = (err: unknown): boolean =>
 
 export class BoardSession {
   boardId: string | null = null
+  /** an unsaved board (the demo): nothing is written to the store */
+  ephemeral = false
+  /** a replay is applying ops: the Pen's writes and Undo wait */
+  playing = false
   private history = new History()
   private unsub: (() => void) | null = null
   private current: BoardState = derive([])
@@ -69,9 +73,23 @@ export class BoardSession {
     const stored = await this.store.loadBoard(boardId)
     if (token !== this.opening) return // a later open() won
     this.unsub?.()
+    this.ephemeral = false
+    this.playing = false
     this.boardId = boardId
     this.history = new History(stored)
     this.unsub = this.history.onChange((e) => this.persist(e))
+    this.changed()
+  }
+
+  /** a fresh board that is never stored (the bundled demo); the next `open` leaves it */
+  openEphemeral(): void {
+    ++this.opening // an open() still loading must not replace it
+    this.unsub?.()
+    this.unsub = null
+    this.ephemeral = true
+    this.playing = false
+    this.boardId = '(demo)'
+    this.history = new History()
     this.changed()
   }
 
@@ -119,7 +137,7 @@ export class BoardSession {
 
   private persist(e: HistoryChange): void {
     const id = this.boardId
-    if (!id) return
+    if (!id || this.ephemeral) return
     if (e.added) this.enqueue({ kind: 'append', id, ops: [e.added] })
     if (e.flipped?.length) {
       const all = new Map(this.history.all().map((o) => [o.seq, o]))

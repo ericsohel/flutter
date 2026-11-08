@@ -44,15 +44,17 @@ export function onLabel(st: BoardState, target: string): string {
 }
 
 interface PenControl {
-  type(text: string, kind: string, signal?: AbortSignal): Promise<void>
+  type(text: string, kind: string, signal?: AbortSignal, sleep?: (ms: number, signal?: AbortSignal) => Promise<void>): Promise<void>
   clear(): void
 }
 let control: PenControl | null = null
 
 /** type `text` into the Pen as `kind` (the replay's timing); rejects with an AbortError when `signal` aborts */
-export function typeInto(text: string, kind: string, signal?: AbortSignal): Promise<void> {
+export function typeInto(
+  text: string, kind: string, signal?: AbortSignal, sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+): Promise<void> {
   if (!control) return Promise.reject(new Error('The Pen is not mounted'))
-  return control.type(text, kind, signal)
+  return control.type(text, kind, signal, sleep)
 }
 /** empty the Pen (after a replayed line is placed) */
 export function clearPen(): void {
@@ -112,7 +114,8 @@ export function Pen({ session, ready, target, onTarget }: Props) {
 
   const commit = () => {
     const el = ta.current
-    if (!el || !session.boardId) return
+    if (!el || !session.boardId || session.playing) return
+    if (session.ephemeral) return setFlash('This demo board is not saved. Go back to your board to write.')
     const v = el.value.replace(/\s+$/, '')
     if (!v.trim()) return
     const kind = kindNow()
@@ -176,6 +179,7 @@ export function Pen({ session, ready, target, onTarget }: Props) {
         if (a === el) textRedo.current = cmd === 'undo' || (textRedo.current && document.queryCommandEnabled('redo'))
         return
       }
+      if (session.playing) return // the replay is still writing
       setLastPlace(null)
       if (cmd === 'redo') {
         if (!session.canRedo) return setFlash('Nothing to redo.')
@@ -210,14 +214,14 @@ export function Pen({ session, ready, target, onTarget }: Props) {
   // the replay player types through the Pen
   useEffect(() => {
     control = {
-      type: async (text, kind, signal) => {
+      type: async (text, kind, signal, sleep) => {
         const el = ta.current
         if (!el) throw new Error('The Pen is not mounted')
         kindManual.current = (KINDS as readonly string[]).includes(kind) || kind === 'answer' ? (kind as PenKind) : null
         el.value = ''
         setLastPlace(null)
         sync()
-        await typeText(text, (v) => { el.value = v; sync() }, { signal })
+        await typeText(text, (v) => { el.value = v; sync() }, { signal, ...(sleep ? { sleep } : {}) })
       },
       clear: () => {
         const el = ta.current
