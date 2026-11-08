@@ -1,0 +1,88 @@
+/**
+ * Critically damped springs: one smooth glide, no overshoot, no bounce.
+ *
+ * a = ω²(t − p) − 2ωv, integrated with two semi-implicit Euler substeps per frame (as the prototype's glide()).
+ * Everything takes dt in seconds, so a glide traces the same curve at 60 and 120 Hz.
+ */
+
+/** the card spring's stiffness: peak speed ≈ 0.11 s in, visually arrived (< 1%) ≈ 0.75 s, snapped ≈ 1.1 s for 400 px */
+export const CARD_OMEGA = 9
+/** snap when the remaining distance and speed are both invisible */
+export const SNAP_DIST = 0.3
+export const SNAP_SPEED = 3
+const SUBSTEPS = 2
+
+/**
+ * One substep of a critically damped spring along `d = target − p` (any number of axes).
+ * With `vmax`, the speed is limited without a kink: the pull is computed from a displacement capped at
+ * 2·vmax/ω, so the speed rises smoothly toward vmax (terminal speed of the capped pull is exactly vmax) and
+ * the hand-over to the plain spring is continuous in acceleration; since v ≤ vmax = ω·cap/2 < ω·cap there,
+ * the plain spring then lands without overshoot. A hard clamp of |v| ≤ vmax backs it up (it only engages
+ * when the spring starts faster than vmax). Mutates p and v.
+ */
+export function springSubstep(p: number[], v: number[], target: number[], omega: number, h: number, vmax = Infinity): void {
+  const n = p.length
+  let dd = 0
+  for (let i = 0; i < n; i++) dd += (target[i] - p[i]) ** 2
+  const dist = Math.sqrt(dd)
+  const cap = (2 * vmax) / omega
+  const k = dist > cap ? cap / dist : 1
+  let vv = 0
+  for (let i = 0; i < n; i++) {
+    v[i] += (omega * omega * (target[i] - p[i]) * k - 2 * omega * v[i]) * h
+    vv += v[i] * v[i]
+  }
+  const speed = Math.sqrt(vv)
+  const c = speed > vmax ? vmax / speed : 1
+  for (let i = 0; i < n; i++) {
+    v[i] *= c
+    p[i] += v[i] * h
+  }
+}
+
+/** a card's drawn place following its layout place */
+export class Spring2 {
+  x: number
+  y: number
+  vx = 0
+  vy = 0
+  tx: number
+  ty: number
+  readonly omega: number
+
+  constructor(x: number, y: number, omega = CARD_OMEGA) {
+    this.x = this.tx = x
+    this.y = this.ty = y
+    this.omega = omega
+  }
+
+  /** a new place; the velocity is kept, so a mid-glide retarget bends the path instead of restarting it */
+  setTarget(x: number, y: number): void {
+    this.tx = x
+    this.ty = y
+  }
+
+  /** jump to a place with no motion (a new card appears where it belongs) */
+  jump(x: number, y: number): void {
+    this.x = this.tx = x
+    this.y = this.ty = y
+    this.vx = this.vy = 0
+  }
+
+  /** advance by dt seconds; true while still moving */
+  step(dtSec: number): boolean {
+    if (this.vx === 0 && this.vy === 0 && this.x === this.tx && this.y === this.ty) return false
+    const p = [this.x, this.y]
+    const v = [this.vx, this.vy]
+    const t = [this.tx, this.ty]
+    const h = dtSec / SUBSTEPS
+    for (let k = 0; k < SUBSTEPS; k++) springSubstep(p, v, t, this.omega, h)
+    ;[this.x, this.y] = p
+    ;[this.vx, this.vy] = v
+    if (Math.hypot(this.tx - this.x, this.ty - this.y) < SNAP_DIST && Math.hypot(this.vx, this.vy) < SNAP_SPEED) {
+      this.jump(this.tx, this.ty)
+      return false
+    }
+    return true
+  }
+}

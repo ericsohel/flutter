@@ -1,0 +1,425 @@
+import { describe, it, expect } from 'vitest'
+import { Spring2 } from '../../src/renderer/motion/spring'
+import { Camera, type Box, type KeepOut } from '../../src/renderer/motion/camera'
+import { startLoop } from '../../src/renderer/motion/loop'
+
+const KEEP: KeepOut = { top: 64, bottom: 120, right: 0 }
+const W = 1200
+const H = 800
+
+/** run a 1-D glide 0 → 400 at a fixed dt and record every step */
+function glide(dt: number, to = 400, maxSteps = 400) {
+  const s = new Spring2(0, 0)
+  s.setTarget(to, 0)
+  const xs: number[] = []
+  const vs: number[] = []
+  let restAt = -1
+  for (let i = 0; i < maxSteps; i++) {
+    const moving = s.step(dt)
+    xs.push(s.x)
+    vs.push(s.vx)
+    if (!moving) {
+      restAt = (i + 1) * dt
+      break
+    }
+  }
+  return { s, xs, vs, restAt }
+}
+
+/** number of local maxima in a speed curve (a single smooth move has exactly one) */
+function peaks(vs: number[]): number {
+  let n = 0
+  for (let i = 1; i < vs.length - 1; i++) if (vs[i] > vs[i - 1] && vs[i] >= vs[i + 1]) n++
+  return n
+}
+
+function runCam(c: Camera, dt: number, seconds: number, each?: (c: Camera) => void): void {
+  for (let i = 0; i < Math.round(seconds / dt); i++) {
+    c.step(dt)
+    each?.(c)
+  }
+}
+
+describe('Spring2: one smooth move', () => {
+  for (const dt of [1 / 60, 1 / 120]) {
+    it(`0 → 400 px at dt=1/${Math.round(1 / dt)}: one speed peak, no overshoot, arrives, rests`, () => {
+      const { xs, vs, restAt } = glide(dt)
+      expect(peaks(vs)).toBe(1)
+      for (const x of xs) expect(x).toBeLessThanOrEqual(400)
+      for (const v of vs) expect(v).toBeGreaterThanOrEqual(0) // never reverses
+      // visually arrived by 0.75 s (within 5 px, crawling) ...
+      const at = Math.round(0.75 / dt) - 1
+      expect(400 - xs[at]).toBeLessThan(5)
+      expect(vs[at]).toBeLessThan(60)
+      // ... and snapped to rest by 1.2 s (ω = 9 with a 0.3 px snap cannot rest sooner: see the report)
+      expect(restAt).toBeGreaterThan(0)
+      expect(restAt).toBeLessThanOrEqual(1.2)
+    })
+  }
+
+  it('60 Hz and 120 Hz end in the same place and trace the same curve', () => {
+    const a = glide(1 / 60)
+    const b = glide(1 / 120)
+    expect(Math.abs(a.s.x - b.s.x)).toBeLessThan(0.5)
+    // mid-glide too: sample at 0.1 s steps
+    for (let t = 0.1; t < 0.8; t += 0.1) {
+      const xa = a.xs[Math.round(t * 60) - 1]
+      const xb = b.xs[Math.round(t * 120) - 1]
+      expect(Math.abs(xa - xb)).toBeLessThan(6)
+    }
+  })
+
+  it('step() is false and nothing moves when already at the target', () => {
+    const s = new Spring2(10, 20)
+    expect(s.step(1 / 120)).toBe(false)
+    expect([s.x, s.y, s.vx, s.vy]).toEqual([10, 20, 0, 0])
+  })
+})
+
+describe('Spring2: retarget keeps speed', () => {
+  for (const dt of [1 / 60, 1 / 120]) {
+    it(`retargeting mid-glide does not reset or jerk the velocity (dt=1/${Math.round(1 / dt)})`, () => {
+      const peak = glide(dt).vs.reduce((m, v) => Math.max(m, v), 0)
+      const a = new Spring2(0, 0)
+      const twin = new Spring2(0, 0)
+      a.setTarget(400, 0)
+      twin.setTarget(400, 0)
+      const n = Math.round(0.25 / dt)
+      for (let i = 0; i < n; i++) {
+        a.step(dt)
+        twin.step(dt)
+      }
+      const before = a.vx
+      a.setTarget(440, 30) // the layout nudged the card's place
+      expect(a.vx).toBe(before) // setTarget never touches velocity
+      a.step(dt)
+      twin.step(dt)
+      // the retarget bends the path: the velocity differs from the un-retargeted twin by under 5% of the peak
+      expect(Math.hypot(a.vx - twin.vx, a.vy - twin.vy)).toBeLessThan(0.05 * peak)
+      // and the glide still never overshoots its new place
+      while (a.step(dt)) expect(a.x).toBeLessThanOrEqual(440)
+      expect([a.x, a.y]).toEqual([440, 30])
+    })
+  }
+
+  it('at 120 Hz, |Δv| between steps stays under 5% of the peak through a retarget', () => {
+    const dt = 1 / 120
+    const peak = glide(dt).vs.reduce((m, v) => Math.max(m, v), 0)
+    const s = new Spring2(0, 0)
+    s.setTarget(400, 0)
+    let prev = 0
+    let worst = 0
+    for (let i = 0; i < 300; i++) {
+      if (i === Math.round(0.3 / dt)) s.setTarget(440, 0)
+      s.step(dt)
+      if (i * dt > 0.1) worst = Math.max(worst, Math.abs(s.vx - prev)) // past the launch
+      prev = s.vx
+    }
+    expect(worst).toBeLessThan(0.05 * peak)
+  })
+})
+
+describe('Camera', () => {
+  const near: Box = { x: 100, y: 100, w: 200, h: 100 }
+  const far: Box = { x: 3000, y: 2000, w: 200, h: 100 }
+
+  it('frames a focus outside the view and settles', () => {
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP })
+    runCam(c, 1 / 120, 6)
+    expect(c.step(1 / 120)).toBe(false)
+    const tl = c.worldToScreen(far.x, far.y)
+    const br = c.worldToScreen(far.x + far.w, far.y + far.h)
+    expect(tl.x).toBeGreaterThanOrEqual(0)
+    expect(tl.y).toBeGreaterThanOrEqual(KEEP.top)
+    expect(br.x).toBeLessThanOrEqual(W - KEEP.right)
+    expect(br.y).toBeLessThanOrEqual(H - KEEP.bottom)
+  })
+
+  it('worldToScreen and screenToWorld are inverses', () => {
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.5, keepOut: KEEP })
+    runCam(c, 1 / 60, 0.4) // mid-glide, s ≠ 1 in general
+    const p = c.screenToWorld(321, 456)
+    const q = c.worldToScreen(p.x, p.y)
+    expect(q.x).toBeCloseTo(321, 6)
+    expect(q.y).toBeCloseTo(456, 6)
+    const sp = c.worldToScreen(10, 20)
+    expect(sp.x).toBeCloseTo(c.x + 10 * c.s, 9)
+    expect(sp.y).toBeCloseTo(c.y + 20 * c.s, 9)
+  })
+
+  it('you win: after userPan, focus() does not move the camera; after recentre() it does', () => {
+    const c = new Camera(W, H)
+    c.userPan(-50, 30)
+    expect(c.userHold).toBe(true)
+    const at = [c.x, c.y, c.s]
+    c.focus(far, { minScale: 0.9, keepOut: KEEP })
+    runCam(c, 1 / 120, 2)
+    expect([c.x, c.y, c.s]).toEqual(at)
+    c.recentre()
+    expect(c.userHold).toBe(false)
+    runCam(c, 1 / 120, 2)
+    expect(Math.hypot(c.x - at[0], c.y - at[1])).toBeGreaterThan(100)
+  })
+
+  it('userZoom also holds, and zooms around the cursor point', () => {
+    const c = new Camera(W, H)
+    const before = c.screenToWorld(300, 200)
+    c.userZoom(1.25, 300, 200)
+    expect(c.userHold).toBe(true)
+    expect(c.s).toBeCloseTo(1.25, 9)
+    const after = c.screenToWorld(300, 200)
+    expect(after.x).toBeCloseTo(before.x, 9)
+    expect(after.y).toBeCloseTo(before.y, 9)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP })
+    expect(c.step(1 / 60)).toBe(false)
+  })
+
+  it('a user gesture mid-glide stops the camera dead (it never fights the user)', () => {
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP })
+    runCam(c, 1 / 120, 0.3)
+    c.userPan(5, 0)
+    const at = [c.x, c.y, c.s]
+    expect(c.step(1 / 120)).toBe(false)
+    expect([c.x, c.y, c.s]).toEqual(at)
+  })
+
+  it('newest stays visible: a newest box outside the view moves the camera even while held', () => {
+    const c = new Camera(W, H)
+    c.userPan(-10, 0)
+    c.focus(near, { minScale: 0.9, keepOut: KEEP, newest: far })
+    expect(c.userHold).toBe(false)
+    runCam(c, 1 / 120, 6)
+    const tl = c.worldToScreen(far.x, far.y)
+    const br = c.worldToScreen(far.x + far.w, far.y + far.h)
+    expect(tl.x).toBeGreaterThanOrEqual(0)
+    expect(tl.y).toBeGreaterThanOrEqual(KEEP.top)
+    expect(br.x).toBeLessThanOrEqual(W)
+    expect(br.y).toBeLessThanOrEqual(H - KEEP.bottom)
+  })
+
+  it('a newest box that is already visible does not break the hold', () => {
+    const c = new Camera(W, H)
+    c.userPan(-10, 0)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: { x: 300, y: 300, w: 100, h: 50 } })
+    expect(c.userHold).toBe(true)
+    expect(c.step(1 / 60)).toBe(false)
+  })
+
+  it('the same newest box breaks the hold only once (panning away from it again is respected)', () => {
+    const c = new Camera(W, H)
+    c.userPan(-10, 0)
+    c.focus(near, { minScale: 0.9, keepOut: KEEP, newest: far })
+    runCam(c, 1 / 120, 6)
+    c.userPan(4000, 4000) // the person looks elsewhere
+    const at = [c.x, c.y, c.s]
+    c.focus(near, { minScale: 0.9, keepOut: KEEP, newest: far }) // a later layout result repeats it
+    runCam(c, 1 / 120, 1)
+    expect(c.userHold).toBe(true)
+    expect([c.x, c.y, c.s]).toEqual(at)
+  })
+
+  it('no needless moves: a focus already visible with 40 px margin does not move the camera', () => {
+    const c = new Camera(W, H)
+    c.focus({ x: 300, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP })
+    expect(c.step(1 / 120)).toBe(false)
+    expect([c.x, c.y, c.s]).toEqual([0, 0, 1])
+  })
+
+  it('a focus visible but inside the 40 px margin does move', () => {
+    const c = new Camera(W, H)
+    c.focus({ x: 20, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP })
+    expect(c.step(1 / 120)).toBe(true)
+  })
+
+  it('keep-out zones count as hidden: a box under the top bar or the Pen is not "visible"', () => {
+    const c = new Camera(W, H)
+    c.focus({ x: 300, y: 10, w: 200, h: 40 }, { minScale: 0.9, keepOut: KEEP })
+    expect(c.step(1 / 120)).toBe(true)
+    const d = new Camera(W, H)
+    d.focus({ x: 300, y: 700, w: 200, h: 40 }, { minScale: 0.9, keepOut: KEEP })
+    expect(d.step(1 / 120)).toBe(true)
+    const e = new Camera(W, H)
+    e.focus({ x: 1000, y: 300, w: 150, h: 40 }, { minScale: 0.9, keepOut: { ...KEEP, right: 300 } })
+    expect(e.step(1 / 120)).toBe(true)
+  })
+
+  it('readable scale: the scale never drops below minScale while framing a huge focus', () => {
+    const c = new Camera(W, H)
+    let low = Infinity
+    c.focus({ x: 0, y: 0, w: 6000, h: 4000 }, { minScale: 0.9, keepOut: KEEP })
+    runCam(c, 1 / 120, 5, (k) => (low = Math.min(low, k.s)))
+    expect(low).toBeGreaterThanOrEqual(0.9 - 1e-9)
+    expect(c.s).toBeCloseTo(0.9, 6)
+  })
+
+  it('a small focus is framed at most at scale 1', () => {
+    const c = new Camera(W, H, { x: 0, y: 0, s: 0.5 })
+    c.focus({ x: 100, y: 100, w: 50, h: 30 }, { minScale: 0.9, keepOut: KEEP })
+    runCam(c, 1 / 120, 5)
+    expect(c.s).toBeCloseTo(1, 6)
+  })
+
+  it('the whole board is shown when it fits at ≥ minScale, else the focus is framed', () => {
+    const fits: Box = { x: 0, y: 0, w: 1000, h: 500 }
+    const c = new Camera(W, H, { x: 0, y: 0, s: 0.5 })
+    c.focus({ x: 900, y: 400, w: 100, h: 50 }, { minScale: 0.75, keepOut: KEEP, board: fits })
+    runCam(c, 1 / 120, 5)
+    for (const [wx, wy] of [[0, 0], [1000, 500]]) {
+      const p = c.worldToScreen(wx, wy)
+      expect(p.x).toBeGreaterThanOrEqual(0)
+      expect(p.x).toBeLessThanOrEqual(W)
+      expect(p.y).toBeGreaterThanOrEqual(KEEP.top)
+      expect(p.y).toBeLessThanOrEqual(H - KEEP.bottom)
+    }
+    const big: Box = { x: 0, y: 0, w: 5000, h: 3000 }
+    const d = new Camera(W, H, { x: 0, y: 0, s: 0.5 })
+    d.focus({ x: 4000, y: 2500, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, board: big })
+    runCam(d, 1 / 120, 5)
+    expect(d.s).toBeCloseTo(1, 6)
+    const p = d.worldToScreen(4100, 2550)
+    expect(p.x).toBeCloseTo(W / 2, 3)
+    expect(p.y).toBeCloseTo((KEEP.top + H - KEEP.bottom) / 2, 3)
+  })
+
+  for (const dt of [1 / 60, 1 / 120]) {
+    it(`speed limits: pan ≤ 2,400 px/s across a 10,000 px jump, one smooth move (dt=1/${Math.round(1 / dt)})`, () => {
+      const c = new Camera(W, H)
+      c.focus({ x: 10000, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP })
+      let px = c.x
+      let py = c.y
+      let top = 0
+      const speeds: number[] = []
+      runCam(c, dt, 8, (k) => {
+        const v = Math.hypot(k.x - px, k.y - py) / dt
+        speeds.push(v)
+        top = Math.max(top, v)
+        px = k.x
+        py = k.y
+      })
+      expect(top).toBeLessThanOrEqual(2400 + 1e-6)
+      expect(top).toBeGreaterThan(2000) // it does travel at a decent pace
+      expect(c.step(dt)).toBe(false)
+      expect(c.x).toBeCloseTo(W / 2 - 10100, 3)
+      // smooth: speed rises, plateaus, falls; never a second hump, never a jolt
+      let rises = true
+      let humps = 0
+      // (the last moving step is the sub-pixel snap onto the target: ≤ 0.3 px, invisible, left out of the shape check)
+      let lastMove = speeds.length - 1
+      while (lastMove > 0 && speeds[lastMove] === 0) lastMove--
+      for (let i = 1; i < lastMove; i++) {
+        if (rises && speeds[i] < speeds[i - 1] - 1e-6) rises = false
+        else if (!rises && speeds[i] > speeds[i - 1] + 1e-6) humps++
+        // past the launch (a spring always starts with its strongest pull), no step changes speed by > 8% of the limit
+        if (i * dt > 0.2) expect(Math.abs(speeds[i] - speeds[i - 1])).toBeLessThan(0.08 * 2400)
+      }
+      // the launch is a smooth ease-in toward the limit: each step adds less speed than the last
+      for (let i = 2; i * dt <= 0.2; i++) expect(speeds[i] - speeds[i - 1]).toBeLessThanOrEqual(speeds[i - 1] - speeds[i - 2] + 1e-6)
+      expect(humps).toBe(0)
+      expect(speeds[lastMove] * dt).toBeLessThan(0.35) // one tail step + the < 0.3 px snap
+    })
+  }
+
+  it('zoom rate ≤ 1.5×/s', () => {
+    const c = new Camera(W, H, { x: 0, y: 0, s: 0.25 })
+    c.focus({ x: 100, y: 100, w: 50, h: 30 }, { minScale: 0.9, keepOut: KEEP })
+    const dt = 1 / 120
+    let prev = c.s
+    runCam(c, dt, 6, (k) => {
+      expect(Math.pow(k.s / prev, 1 / dt)).toBeLessThanOrEqual(1.5 + 1e-6)
+      prev = k.s
+    })
+    expect(c.s).toBeCloseTo(1, 6)
+  })
+
+  it('60 Hz and 120 Hz camera moves end in the same place', () => {
+    const a = new Camera(W, H)
+    const b = new Camera(W, H)
+    a.focus(far, { minScale: 0.9, keepOut: KEEP })
+    b.focus(far, { minScale: 0.9, keepOut: KEEP })
+    runCam(a, 1 / 60, 6)
+    runCam(b, 1 / 120, 6)
+    expect(Math.abs(a.x - b.x)).toBeLessThan(0.5)
+    expect(Math.abs(a.y - b.y)).toBeLessThan(0.5)
+    expect(Math.abs(a.s - b.s)).toBeLessThan(1e-3)
+  })
+
+  it('overview(true) shows the whole board, overview(false) returns to the previous view', () => {
+    const board: Box = { x: -2000, y: -1000, w: 8000, h: 5000 }
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, board })
+    runCam(c, 1 / 120, 6)
+    const before = [c.x, c.y, c.s]
+    c.overview(true)
+    runCam(c, 1 / 120, 8)
+    expect(c.s).toBeLessThan(0.2)
+    for (const [wx, wy] of [[-2000, -1000], [6000, 4000]]) {
+      const p = c.worldToScreen(wx, wy)
+      expect(p.x).toBeGreaterThanOrEqual(-1e-6)
+      expect(p.x).toBeLessThanOrEqual(W + 1e-6)
+      expect(p.y).toBeGreaterThanOrEqual(KEEP.top - 1e-6)
+      expect(p.y).toBeLessThanOrEqual(H - KEEP.bottom + 1e-6)
+    }
+    c.focus(near, { minScale: 0.9, keepOut: KEEP, board }) // ignored while in overview
+    c.overview(false)
+    runCam(c, 1 / 120, 8)
+    expect(c.x).toBeCloseTo(before[0], 3)
+    expect(c.y).toBeCloseTo(before[1], 3)
+    expect(c.s).toBeCloseTo(before[2], 6)
+  })
+})
+
+describe('startLoop', () => {
+  function fakeRaf() {
+    let next: ((t: number) => void) | null = null
+    let cancelled = 0
+    return {
+      raf: (cb: (t: number) => void) => {
+        next = cb
+        return 1
+      },
+      caf: () => void cancelled++,
+      frame(t: number) {
+        const cb = next
+        next = null
+        cb?.(t)
+      },
+      get pending() {
+        return next !== null
+      },
+      get cancelled() {
+        return cancelled
+      }
+    }
+  }
+
+  it('passes real dt in seconds, clamps it to 50 ms, and stop() ends the loop', () => {
+    const f = fakeRaf()
+    const got: [number, number][] = []
+    const stop = startLoop((dt, now) => got.push([dt, now]), { raf: f.raf, caf: f.caf })
+    f.frame(1000)
+    f.frame(1008.333)
+    f.frame(1016.666)
+    f.frame(1500) // a stalled frame (tab hidden, GC)
+    expect(got[0]).toEqual([0, 1000])
+    expect(got[1][0]).toBeCloseTo(0.008333, 5)
+    expect(got[2][0]).toBeCloseTo(0.008333, 5)
+    expect(got[3]).toEqual([0.05, 1500])
+    stop()
+    expect(f.cancelled).toBe(1)
+    f.frame(1508) // a frame already queued before stop() must not tick
+    expect(got.length).toBe(4)
+    expect(f.pending).toBe(false)
+  })
+
+  it('a timestamp going backwards gives dt 0, never negative', () => {
+    const f = fakeRaf()
+    const dts: number[] = []
+    startLoop((dt) => dts.push(dt), { raf: f.raf, caf: f.caf })
+    f.frame(100)
+    f.frame(90)
+    expect(dts).toEqual([0, 0])
+  })
+})
