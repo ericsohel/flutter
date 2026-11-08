@@ -150,6 +150,28 @@ describe('BoardSession permanent failures', () => {
     expect(b.saveIssue).toBe('lost')
   })
 
+  it('when the store and the recovery file both fail, the op stays pending and flush reports failure (quit asks)', async () => {
+    let disk = false
+    const { s, log } = store(() => IPC('invalid argument: malformed stored op'), async () => {
+      if (!disk) throw new Error('disk full')
+      return '/r.json'
+    })
+    const b = new BoardSession(s, { retryMs: 1 })
+    await b.open('b')
+    b.beginStep()
+    b.apply({ t: 0, op: 'problem', text: 'p' })
+    expect(await b.flush()).toBe(false)
+    expect(b.saveIssue).toBe('lost')
+    expect(b.pendingOps().map((o) => o.seq)).toEqual([1])
+    // every later flush tries the recovery file again; once it is written the op is no longer pending
+    expect(await b.flush()).toBe(false)
+    disk = true
+    expect(await b.flush()).toBe(true)
+    expect(b.pendingOps()).toEqual([])
+    expect(b.saveIssue).toBe('recovered')
+    expect(log.filter((l) => l.startsWith('recover')).length).toBe(3)
+  })
+
   it('a transient error keeps retrying (no recovery file)', async () => {
     let n = 2
     const { s, log } = store(() => (n-- > 0 ? IPC('SQLITE_BUSY: database is locked') : null), async () => '')

@@ -74,6 +74,9 @@ export class BoardSession {
   private opening = 0
   saveState: SaveState = 'saved'
   private queue: Write[] = []
+  /** writes the store refused for good whose recovery file failed too: kept here (never dropped), with the store's
+   *  error, and offered to the recovery file again on every flush */
+  private lost: Array<{ w: Write; error: string }> = []
   private draining = false
   private waiters: Array<() => void> = []
   saveIssue: SaveIssue = null
@@ -186,10 +189,23 @@ export class BoardSession {
     return () => { this.fns.delete(fn) }
   }
 
-  /** resolves when every write queued so far is stored (it waits through retries) */
-  flush(): Promise<void> {
-    if (!this.draining && !this.queue.length) return Promise.resolve()
-    return new Promise((r) => this.waiters.push(r))
+  /** resolves when every write queued so far is stored (it waits through retries): true when each one is in the
+   *  store or a recovery file, false while any is held only in memory (the quit guard then asks) */
+  async flush(): Promise<boolean> {
+    // writes lost before this flush get another try at the recovery file (not those that just failed in it)
+    const n = this.lost.length
+    if (this.draining || this.queue.length) await new Promise<void>((r) => this.waiters.push(r))
+    if (n) {
+      const earlier = this.lost.splice(0, n)
+      for (const { w, error } of earlier) await this.recover(w, error)
+      if (!this.lost.length && this.saveIssue === 'lost') this.setIssue('recovered')
+    }
+    return !this.lost.length
+  }
+
+  /** the ops not yet stored anywhere: queued, or held after both the store and the recovery file failed */
+  pendingOps(): StoredOp[] {
+    return [...this.queue, ...this.lost.map((l) => l.w)].flatMap((w) => (w.kind === 'append' ? w.ops : []))
   }
 
   /** 'saved', 'saving', or 'retrying' (a write failed: the work is kept in memory and retried with backoff), and the
@@ -290,6 +306,7 @@ export class BoardSession {
     for (const f of this.waiters.splice(0)) f()
   }
 
+  /** keep a refused write in a recovery file; if that fails too, hold it in `lost` */
   private async recover(w: Write, err: unknown): Promise<void> {
     const error = err instanceof Error ? err.message : String(err)
     const { id: _id, ...rest } = w
@@ -300,6 +317,7 @@ export class BoardSession {
       if (this.saveIssue !== 'lost') this.setIssue('recovered')
     } catch (e) {
       console.error('Flutter could not save some changes, nor write a recovery file:', error, e, JSON.stringify(writes))
+      this.lost.push({ w, error })
       this.setIssue('lost')
     }
   }

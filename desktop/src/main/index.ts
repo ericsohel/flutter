@@ -39,7 +39,9 @@ function guardClose(win: BrowserWindow): void {
       const r = await dialog.showMessageBox(win, {
         type: 'warning',
         message: "Some changes haven't been saved yet.",
-        detail: 'Flutter is still trying to save them. Wait keeps Flutter open while it retries.',
+        detail:
+          'Flutter is still trying to save them, or could not save them or keep them in a recovery file. ' +
+          'Quitting now loses them. Wait keeps Flutter open while it retries.',
         buttons: ['Wait', 'Quit anyway'],
         defaultId: 0,
         cancelId: 0

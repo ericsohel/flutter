@@ -51,8 +51,9 @@ export function App() {
       ;(document.getElementById('pen') as HTMLTextAreaElement | null)?.focus()
     }
     const offSave = session.onSaveState((s, i) => { setSave(s); setIssue(i) })
-    // main asks before the window closes: answer once everything is stored (main gives up after 3 s and asks)
-    window.flutter.onFlushRequest(async () => { await session.flush(); return true })
+    // main asks before the window closes: answer once everything is stored (main gives up after 3 s and asks); a
+    // write held only in memory (the store and the recovery file both failed) answers false, so main asks too
+    window.flutter.onFlushRequest(() => session.flush())
     let stopPerf: (() => void) | null = null
     if (window.flutter.test) {
       window.__test = {
