@@ -69,6 +69,10 @@ Everything runs on Eric's own Claude login, and the board stays usable without C
   - Below 760 px the margin docks at the bottom (max 30vh, earlier notes hidden).
 - Calm motion: notes fade (opacity .8 s); the sprite glides once to the new note (the Plan 1 spring) and its wings flap at 0.34 s, or 0.18 s while thinking. No flap under `prefers-reduced-motion`.
 - Red only means wrong: red notes are red-pen notes only.
+- **The camera makes sense after every change** (Eric, 2026-11-08; Task 0 sets the rule and its transition table).
+  - Every task that adds a kind of change must add its row: the change's subject, and whether the camera glides once or stays still.
+  - It must also add a step to `tests/e2e/camera.spec.ts`.
+  - Agent changes (Scribe move, Shape, pictures, notes) never break the person's pan or zoom hold.
 - Frame budget unchanged: under 8 ms per frame while replies stream (the perf e2e still passes).
 - Commit only on `desktop-v1`. Stage only `desktop/` and this plan. No attribution lines.
 

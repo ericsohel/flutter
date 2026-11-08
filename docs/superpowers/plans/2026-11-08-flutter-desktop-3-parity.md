@@ -39,6 +39,8 @@
   - agents never run during replay;
   - red only means wrong;
   - stage only `desktop/` plus the plan; no attribution lines.
+- **Camera after every change** (Plan 2 Task 0's rule):
+  - Each new kind of change adds its row and a `camera.spec.ts` step: a run's output growing a card, Words/Pictures, a code version, the theme switch, overview, opening a recording.
 - **Runner:**
   - `python3` (via `resolveBin`), a new process per run, source on stdin;
   - a 10 s timeout, then SIGKILL and the message `stopped: ran over 10 s`;
