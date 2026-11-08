@@ -105,7 +105,7 @@ describe('playOps', () => {
 })
 
 describe('ops placed together', () => {
-  it('a rel / strike / close right after a typed op apply in the same frame, with no wait; agent ops keep their pacing', async () => {
+  it('a rel / strike right after a typed op apply in the same frame, with no wait; agent ops keep their pacing', async () => {
     const s = new BoardSession(store)
     await s.open('b')
     const waits: number[] = []
@@ -122,11 +122,11 @@ describe('ops placed together', () => {
       { t: 9400, op: 'sig', id: 'q1', ch: '?' }
     ]
     await playOps(s, o, { speed: 1, signal: new AbortController().signal, type: async () => {}, clear: () => {}, sleep: async (ms) => { waits.push(ms) } })
-    // waits: problem, question, idea, [rel strike close together], think (500), sig after an agent op (3000): paced
-    expect(waits).toEqual([500, 3000, 3000, 500, 3000])
+    // waits: problem, question, idea, [rel strike together], close (100 -> 500), think (500), sig (3000): paced
+    expect(waits).toEqual([500, 3000, 3000, 500, 500, 3000])
     await new Promise((r) => setTimeout(r, 0))
     // the typed op and its rel / strike / close reached the listeners as one burst
-    expect(seen.length).toBe(5) // problem, question, idea+rel+strike+close, think, sig
+    expect(seen.length).toBe(6) // problem, question, idea+rel+strike, close, think, sig
     expect(s.state.nodes.get('c1')?.struck).toBe(true)
   })
 })

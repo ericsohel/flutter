@@ -33,12 +33,25 @@ const visible = (ops: Op[]) => [...derive(ops).nodes.values()].filter((n) => n.v
 test('Replay demo at speed 20 finishes with no console errors, on the same board as the recording derives to, unsaved', async () => {
   const { page, errors, close } = await launch(20)
   const before = await page.evaluate(() => window.flutter.store.listBoards().then((b) => b.length))
+  // every card that gets drawn at any time during the replay
+  await page.evaluate(() => {
+    const seen = new Set<string>()
+    ;(window as unknown as { __seen: Set<string> }).__seen = seen
+    new MutationObserver((ms) => {
+      for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement && n.dataset.id) seen.add(n.dataset.id)
+    }).observe(document.getElementById('world')!, { childList: true })
+  })
   await page.click('#bRe')
   await expect(page.locator('#bPlay')).toHaveText('Pause')
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   await page.waitForFunction((n) => document.querySelectorAll('.n').length === n, visible(replayOps(rec)), { timeout: 5000 })
   expect(await page.locator('.n').count()).toBe(visible(replayOps(rec)))
+  // every typed card was rendered before a later op (a close) could fold it away
+  const seen = await page.evaluate(() => [...(window as unknown as { __seen: Set<string> }).__seen])
+  const typed = rec.flatMap((o) => (o.op === 'idea' || o.op === 'question' ? [o.id] : []))
+  expect(typed.length).toBeGreaterThan(15)
+  expect(typed.filter((id) => !seen.includes(id))).toEqual([])
   // a demo board is not saved: no new board in the store
   expect(await page.evaluate(() => window.flutter.store.listBoards().then((b) => b.length))).toBe(before)
   expect(errors).toEqual([])

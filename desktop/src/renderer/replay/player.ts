@@ -4,11 +4,11 @@
  * - Before each op it waits clamp(Δt, 500, 3500) / speed (Δt is the gap to the previous played op).
  * - `problem` / `question` / `idea` are typed into the Pen first (11–22 ms a char, scaled by speed), then applied.
  *   Other ops apply directly.
- * - The ops `place()` makes in the same instant as the line it places (a `rel`, `strike`, `from`, `sig`, `close`,
- *   `restate` or `phase` right after a typed op, or after one of those) are applied with no wait, in the same frame,
- *   so the board gets one layout for the batch and no card is sent somewhere and corrected 500 ms later. Ops that come
- *   from the agent (`think`, `text`, `kind`, `move`, `shape`, `fig`, `livefig`, `redpen`, `suggest`, `run`, `out`)
- *   keep their own pacing.
+ * - The ops `place()` makes in the same instant as the line it places (a `from`, `rel` or `strike` right after a typed
+ *   op, or after one of those) are applied with no wait, in the same frame,
+ *   so the board gets one layout for the batch and no card is sent somewhere and corrected 500 ms later. Everything else
+ *   (`close`, `restate`, `phase`, `sig` and the agent's ops) keeps its own pacing, so a typed card is seen before a
+ *   close folds it.
  * - Steps are the ones a person would make: each problem / question / idea starts a step and takes the ops that follow
  *   until the next one, so Undo works on a replayed board. Ops before the first of those form a step of their own.
  * - A demo never runs code or calls anything: a `run` is played only when a later `out` for the same card exists
@@ -43,7 +43,7 @@ export interface PlayOpts {
 
 const POLL_MS = 40
 /** ops the Pen's `place()` applies in the same instant as the line it places */
-const WITH_PLACE = new Set(['rel', 'strike', 'from', 'sig', 'close', 'restate', 'phase'])
+const WITH_PLACE = new Set(['from', 'rel', 'strike'])
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 const abortError = () => new DOMException('The replay was stopped', 'AbortError')
 
