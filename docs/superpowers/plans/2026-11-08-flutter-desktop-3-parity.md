@@ -267,3 +267,8 @@ Inventory §8.
   - the Brain status is available.
 - [ ] Commit `desktop: unsigned arm64 .dmg with icon; packaged-app e2e`.
 - [ ] **Send Eric:** the `.dmg` path, the one install command, and a numbered checklist for his first session.
+
+
+## After Plan 3 (Eric, 2026-11-08)
+
+- Export a finished board as short discovery videos, with on-screen text only. See `app/linkedin/PLAN.md` §8 and `app/linkedin/VIDEO-AUDIT.md`.
