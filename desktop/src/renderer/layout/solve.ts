@@ -854,6 +854,44 @@ function polish(S: S, prev: Map<string, Prev>): void {
     }
 }
 
+/** the size fields of a key (`keyOf`: w and h in 6 px buckets) */
+const SIZE_AT = [3, 4]
+const sameBut = (a: string, b: string, skip: number[]) => {
+  const x = a.split(SEP), y = b.split(SEP)
+  return x.length === y.length && x.every((v, i) => v === y[i] || skip.includes(i))
+}
+/** the board is unchanged but for cards that changed size (a run's output, a measured card): same cards, same
+ *  keys apart from w and h, and at least one card resized */
+function resizedOnly(S: S, prev: Map<string, Prev>, keys: Map<string, string>): boolean {
+  let any = false
+  for (const n of S.vis) {
+    const pv = prev.get(n.id), k = keys.get(n.id)!
+    if (!pv || pv.key === undefined || !sameBut(pv.key, k, SIZE_AT)) return false
+    if (pv.key !== k) any = true
+  }
+  for (const id of prev.keys()) if (!S.all.has(id)) return false
+  return any
+}
+/**
+ * After a resize alone, every card that did not change keeps its place when it moved less than the travelling
+ * distance and its old place is clear: a neighbour growing in its row re-centres the row, but must not nudge the
+ * cards beside it there and back (only the card that grew, and what it would overlap, move).
+ */
+function holdNeighbours(S: S, prev: Map<string, Prev>, keys: Map<string, string>): void {
+  const clear = (a: N) => S.vis.every((b) => b === a ||
+    !((a.w + b.w) / 2 + 14 - Math.abs(a.x - b.x) > 0 && (a.h + b.h) / 2 + 14 - Math.abs(a.y - b.y) > 0))
+  for (const n of S.vis) {
+    const pv = prev.get(n.id)!
+    if (n.fixed || pv.key !== keys.get(n.id)) continue
+    const d = Math.hypot(n.x - pv.x, n.y - pv.y)
+    if (d < 6 || d >= TRAVEL) continue
+    const x = n.x, y = n.y
+    n.x = pv.x
+    n.y = pv.y
+    if (!clear(n)) { n.x = x; n.y = y }
+  }
+}
+
 /** a previous place: a `Target` from the last solve, or just a position (then what changed is inferred) */
 export type Prev = { x: number; y: number; side?: 1 | -1; key?: string; off?: XY }
 /** `key` and `off` are opaque: pass results back as `prev` */
@@ -935,6 +973,7 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
       closeOver(S, region)
     }
   }
+  if (resizedOnly(S, prev, keys)) holdNeighbours(S, prev, keys)
   for (const n of S.vis) {
     const pv = prev.get(n.id)
     let x = n.x, y = n.y

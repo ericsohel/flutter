@@ -498,3 +498,24 @@ describe('layout: the approved shape (flow and polish)', () => {
     same(r, solve(inp, new Map()))
   })
 })
+
+describe('layout: a card that grows does not nudge its neighbours', () => {
+  const vp = { w: 1440, h: 900, margin: 310 }
+  const node = (id: string, type: 'P' | 'q' | 'i', parent?: string, o: Partial<LNode> = {}): LNode =>
+    ({ id, type, parent, vis: true, kind: type === 'i' ? 'attempt' : undefined, ...sizeOf({ type, text: 'card ' + id }), ...o })
+  // a split: a, b and c hold, x broke; the holding rows centre on their tallest card
+  const nodes = [node('P', 'P'), node('q', 'q', 'P', { open: true }),
+    node('a', 'i', 'q', { kind: 'reframing' }), node('b', 'i', 'q'), node('c', 'i', 'q'), node('x', 'i', 'q', { struck: true })]
+  const inp: LayoutInput = { nodes, viewport: vp }
+
+  it('b grows (its output arrives): a, c and the rest stay put, b alone moves', () => {
+    const r1 = solve(inp, new Map())
+    const grown = nodes.map((n) => (n.id === 'b' ? { ...n, h: n.h + 40 } : n))
+    const r2 = solve({ nodes: grown, viewport: vp }, r1)
+    for (const id of ['P', 'q', 'a', 'c', 'x']) expect([r2.get(id)!.x, r2.get(id)!.y], id).toEqual([r1.get(id)!.x, r1.get(id)!.y])
+    expect(overlaps({ nodes: grown, viewport: vp }, r2)).toEqual([])
+    // and as it shrinks back, nothing else moves either
+    const r3 = solve(inp, r2)
+    for (const id of ['P', 'q', 'a', 'c', 'x']) expect([r3.get(id)!.x, r3.get(id)!.y], id).toEqual([r1.get(id)!.x, r1.get(id)!.y])
+  })
+})
