@@ -1,0 +1,445 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { Agents, CLOSE_MS, IDLE_MS, POLL_MS, type NoteStream } from '../../src/renderer/agents/agents'
+import { BoardSession } from '../../src/renderer/model/session'
+import { place } from '../../src/renderer/pen/place'
+import type { AskOpts, AskResult, BrainStatus, FlutterBrainApi, FlutterStoreApi, Role } from '../../src/shared/api'
+import type { StoredOp } from '../../src/shared/types'
+
+/** an in-memory store: every board starts empty */
+function memStore(): FlutterStoreApi {
+  return {
+    openBoard: async () => ({ ops: [] as StoredOp[], snapshot: null, title: '' }),
+    renameBoard: async () => {},
+    createBoard: async (title: string, id?: string) => ({ id: id ?? 'x', title, created: 0, updated: 0 }),
+    appendOps: async () => {},
+    setFlags: async () => {}
+  } as unknown as FlutterStoreApi
+}
+
+interface FakeCall { id: string; role: Role; prompt: string; opts: AskOpts; done: boolean; sent: number; resolve(r: AskResult): void }
+
+/** a Brain the test answers by hand: `stream` sends deltas, `reply` sends the rest and resolves with the whole text */
+function fakeBrain(status: BrainStatus = { available: true }) {
+  const calls: FakeCall[] = []
+  const cancels: Array<{ board: string; step?: number; id?: string }> = []
+  const deltaFns = new Set<(id: string, d: string) => void>()
+  const statusFns = new Set<(s: BrainStatus) => void>()
+  let st = status
+  let statusAsks = 0
+  const api: FlutterBrainApi = {
+    ask: (id, role, prompt, opts) =>
+      new Promise<AskResult>((res) => {
+        const c: FakeCall = { id, role, prompt, opts, done: false, sent: 0, resolve: (r) => { if (!c.done) { c.done = true; res(r) } } }
+        calls.push(c)
+      }),
+    onDelta: (fn) => { deltaFns.add(fn); return () => { deltaFns.delete(fn) } },
+    cancel: (m) => {
+      cancels.push(m)
+      for (const c of calls) {
+        if (c.done || c.opts.board !== m.board) continue
+        if (m.id !== undefined ? c.id === m.id : m.step === undefined || c.opts.step >= m.step) c.resolve({ ok: false, code: 'cancelled' })
+      }
+    },
+    status: async () => { statusAsks++; return st },
+    onStatus: (fn) => { statusFns.add(fn); return () => { statusFns.delete(fn) } },
+    models: async () => ({}) as Record<Role, string>,
+    setModel: async () => {}
+  }
+  const b = {
+    api,
+    calls,
+    cancels,
+    get statusAsks() { return statusAsks },
+    running: () => calls.filter((c) => !c.done),
+    /** send the text of `c`'s reply up to `upto` as deltas (5 characters at a time) */
+    stream(c: FakeCall, text: string, upto = text.length) {
+      for (; c.sent < upto; c.sent = Math.min(upto, c.sent + 5)) for (const fn of deltaFns) fn(c.id, text.slice(c.sent, Math.min(upto, c.sent + 5)))
+    },
+    reply(c: FakeCall, text: string) {
+      b.stream(c, text)
+      c.resolve({ ok: true, text, ms: 1, cached: false })
+    },
+    fail(c: FakeCall, code: 'unavailable' | 'timeout' | 'failed') { c.resolve({ ok: false, code }) },
+    /** main's status changes without announcing it (the renderer has to ask) */
+    set(s: BrainStatus) { st = s },
+    announce(s: BrainStatus) { st = s; for (const fn of statusFns) fn(s) }
+  }
+  return b
+}
+
+const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
+const EMPTY = '{"phase":null,"moves":[]}'
+const note = (text: string, about = '', tone = 'plain') => JSON.stringify({ phase: null, moves: [{ do: 'note', about, text, tone }] })
+
+/** a stored board with its problem already written, then the coordinator attached */
+async function setup(status?: BrainStatus, onSelect?: (id: string) => void) {
+  const s = new BoardSession(memStore())
+  await s.open('b1')
+  place(s, 'Find two numbers in a list that add up to a target.', 'problem', 'P')
+  const brain = fakeBrain(status)
+  const agents = new Agents(s, brain.api, { onSelect })
+  await settle()
+  const write = async (text: string, kind: Parameters<typeof place>[2], on = 'P') => {
+    const r = place(s, text, kind, on)
+    await settle()
+    return r
+  }
+  return { s, brain, agents, write }
+}
+
+afterEach(() => { vi.useRealTimers() })
+
+describe('Agents: the coach on the person\'s steps', () => {
+  it('a line runs the coach on its step, and the note lands on that step', async () => {
+    const { s, brain, agents, write } = await setup()
+    const r = await write('What exactly am I being asked for?', 'question')
+    expect(brain.calls.map((c) => c.role)).toEqual(['coach'])
+    const c = brain.calls[0]
+    expect(c.opts).toEqual({ board: 'b1', step: s.currentStep(), stream: true })
+    expect(c.prompt).toContain('Event: The learner just wrote #' + r.id)
+    expect(agents.status).toEqual({ online: true, thinking: true })
+    brain.reply(c, note('What would a tiny case tell you?', '#' + r.id))
+    await settle()
+    expect(agents.status).toEqual({ online: true, thinking: false })
+    expect(s.state.notes.map((n) => [n.at, n.text])).toEqual([[r.id, 'What would a tiny case tell you?']])
+    s.undo() // the note belongs to the line's step: it goes with it
+    expect(s.state.notes).toEqual([])
+    expect(s.state.nodes.has(r.id!)).toBe(false)
+    agents.dispose()
+  })
+
+  it('the problem, a claim on the problem and a run raise problem, answered and ran', async () => {
+    const s = new BoardSession(memStore())
+    await s.open('b1')
+    const brain = fakeBrain()
+    const agents = new Agents(s, brain.api)
+    await settle()
+    place(s, 'Two sum.', 'problem', 'P')
+    await settle()
+    expect(brain.calls[0].prompt).toContain('Event: The learner just wrote the problem.')
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    const a = place(s, 'claim: keep a table of the numbers seen', 'claim', 'P')
+    await settle()
+    expect(brain.calls[1].prompt).toContain('#' + a.id)
+    expect(brain.calls[1].prompt).toMatch(/answer/)
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    s.beginStep()
+    s.apply({ t: 2, op: 'out', id: a.id!, out: 'ok' })
+    await settle()
+    expect(brain.calls[2].prompt).toMatch(new RegExp('ran #' + a.id))
+    agents.dispose()
+  })
+
+  it('streams the note sentence by sentence before the reply ends, then re-anchors when the final about differs', async () => {
+    const { s, brain, agents, write } = await setup()
+    const seen: NoteStream[] = []
+    agents.onNoteStream((n) => seen.push(n))
+    const q = await write('What is the unknown here?', 'question')
+    const c = brain.calls[0]
+    // "about" comes after "text": the stream assumes the event's card, the final reply names the problem
+    const text = '{"phase":null,"moves":[{"do":"note","text":"Good start. What would a tiny case tell you?","tone":"warmer","about":"#P"}]}'
+    brain.stream(c, text, text.indexOf('What would') + 3)
+    expect(seen).toEqual([{ id: c.id, step: c.opts.step, about: q.id, tone: null, sentences: ['Good start.'], done: false }])
+    brain.reply(c, text)
+    await settle()
+    expect(seen.map((n) => n.sentences.length)).toEqual([1, 2, 2])
+    expect(seen[2]).toMatchObject({ about: 'P', tone: 'warmer', done: true, reanchored: true })
+    // the final think op lands through the session, once, with the whole note
+    expect(s.state.notes.map((n) => [n.at, n.text])).toEqual([['P', 'Good start. What would a tiny case tell you?']])
+    agents.dispose()
+  })
+
+  it('undo while the coach runs cancels it and no ops land', async () => {
+    const { s, brain, agents, write } = await setup()
+    const seen: NoteStream[] = []
+    agents.onNoteStream((n) => seen.push(n))
+    await write('What exactly am I being asked for?', 'question')
+    const c = brain.calls[0]
+    const text = note('Good start. What would a tiny case tell you?')
+    brain.stream(c, text, text.indexOf('What would'))
+    const step = c.opts.step
+    s.undo()
+    expect(brain.cancels).toEqual([{ board: 'b1', step }])
+    expect(c.done).toBe(true) // the fake resolved it 'cancelled', as main does
+    brain.reply(c, text) // too late
+    await settle()
+    expect(s.state.notes).toEqual([])
+    expect(seen[seen.length - 1]).toMatchObject({ done: true, dropped: true })
+    s.redo()
+    await settle()
+    expect(s.state.notes).toEqual([])
+    expect(brain.calls).toHaveLength(1) // a redo asks nothing
+    agents.dispose()
+  })
+
+  it('a reply for a step undone and redone is dropped', async () => {
+    const { s, brain, agents, write } = await setup()
+    await write('What exactly am I being asked for?', 'question')
+    const c = brain.calls[0]
+    // main has not seen the cancel yet: the reply arrives after the undo and the redo
+    const late = vi.spyOn(brain.api, 'cancel').mockImplementation(() => {})
+    s.undo()
+    s.redo()
+    expect(s.isLive(c.opts.step)).toBe(true)
+    brain.reply(c, note('What would a tiny case tell you?'))
+    await settle()
+    expect(late).toHaveBeenCalledTimes(2)
+    expect(s.state.notes).toEqual([])
+    agents.dispose()
+  })
+
+  it('switching boards cancels and nothing lands on the new board', async () => {
+    const { s, brain, agents, write } = await setup()
+    await write('What exactly am I being asked for?', 'question')
+    const c = brain.calls[0]
+    const late = vi.spyOn(brain.api, 'cancel')
+    s.openNew()
+    expect(late).toHaveBeenCalledWith({ board: 'b1' })
+    late.mockImplementation(() => {})
+    place(s, 'A new problem.', 'problem', 'P')
+    await settle()
+    brain.reply(c, note('What would a tiny case tell you?'))
+    await settle()
+    expect(s.state.notes).toEqual([])
+    // the new board's own problem asks the coach afresh, on the new board
+    expect(brain.calls[1].opts.board).toBe(s.boardId)
+    agents.dispose()
+  })
+
+  it('a reply that is not JSON, or a failed call, falls back to the habits', async () => {
+    const { s, brain, agents, write } = await setup()
+    const e = await write('nums = [2, 7, 11, 15]', 'example')
+    brain.reply(brain.calls[0], 'Sorry, I cannot help with that.')
+    await settle()
+    expect(s.state.notes.map((n) => [n.at, n.text])).toEqual([[e.id, 'A concrete case. What do you notice in it?']])
+    const q = await write('What are we asked for?', 'question')
+    brain.fail(brain.calls[1], 'timeout')
+    await settle()
+    expect(s.state.notes.map((n) => n.at)).toEqual([e.id, q.id])
+    expect(agents.status.online).toBe(true) // a timeout is not "offline"
+    agents.dispose()
+  })
+})
+
+describe('Agents: without Claude', () => {
+  it('unavailable brain → habits note appears, no tidying mark stays', async () => {
+    const { s, brain, agents, write } = await setup({ available: false, reason: 'not logged in' })
+    expect(agents.status.online).toBe(false)
+    const marks: number[] = []
+    agents.onTidying((ids) => marks.push(ids.size))
+    const e = await write('nums = [2, 7, 11, 15]', 'example')
+    expect(brain.calls).toHaveLength(0) // local rules only: nothing is asked
+    expect(s.state.notes.map((n) => [n.at, n.text])).toEqual([[e.id, 'A concrete case. What do you notice in it?']])
+    expect(agents.tidying.size).toBe(0)
+    expect(marks.every((n) => n === 0)).toBe(true)
+    agents.dispose()
+  })
+
+  it('an ask that answers unavailable goes offline and gives the habit at once', async () => {
+    const { s, brain, agents, write } = await setup()
+    const e = await write('nums = [2, 7, 11, 15]', 'example')
+    brain.fail(brain.calls[0], 'unavailable')
+    await settle()
+    expect(agents.status.online).toBe(false)
+    expect(s.state.notes.map((n) => n.at)).toEqual([e.id])
+    agents.dispose()
+  })
+
+  it('offline → online after a status flip: the next line goes to the Brain', async () => {
+    vi.useFakeTimers()
+    const { brain, agents, write } = await setup({ available: false, reason: 'not logged in' })
+    await write('nums = [2, 7]', 'example')
+    expect(brain.calls).toHaveLength(0)
+    const asked = brain.statusAsks
+    brain.set({ available: true }) // the person logs in; main does not announce it
+    await vi.advanceTimersByTimeAsync(POLL_MS - 1)
+    expect(brain.statusAsks).toBe(asked)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(brain.statusAsks).toBe(asked + 1)
+    expect(agents.status.online).toBe(true)
+    await write('What are we asked for?', 'question')
+    expect(brain.calls.map((c) => c.role)).toEqual(['coach'])
+    // online again: the polling stopped
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3)
+    expect(brain.statusAsks).toBe(asked + 1)
+    agents.dispose()
+  })
+
+  it('an announced status change is followed at once', async () => {
+    const { brain, agents, write } = await setup()
+    brain.announce({ available: false, reason: 'logged out' })
+    await write('nums = [2, 7]', 'example')
+    expect(brain.calls).toHaveLength(0)
+    brain.announce({ available: true })
+    await write('What are we asked for?', 'question')
+    expect(brain.calls).toHaveLength(1)
+    agents.dispose()
+  })
+
+  it('the passing-check habit moves the Pen to its question', async () => {
+    const picked: string[] = []
+    const { agents, write } = await setup({ available: false }, (id) => picked.push(id))
+    const q = await write('Does the table idea work?', 'question')
+    await write('maybe a table of seen numbers', 'conjecture', q.target)
+    await write('works on the example ✓', 'check', q.target)
+    expect(picked).toEqual([q.id])
+    agents.dispose()
+  })
+})
+
+describe('Agents: never in a replay or the demo', () => {
+  it('replay and demo run no agents', async () => {
+    vi.useFakeTimers()
+    const s = new BoardSession(memStore())
+    const brain = fakeBrain()
+    const agents = new Agents(s, brain.api)
+    // the demo: an ephemeral board
+    s.openEphemeral()
+    place(s, 'Two sum.', 'problem', 'P')
+    place(s, 'What is asked?', 'question', 'P')
+    await settle()
+    // a replay on a stored board
+    await s.open('b2')
+    const play = s.beginPlay()
+    place(s, 'Two sum.', 'problem', 'P')
+    const q = place(s, 'What is asked?', 'question', 'P')
+    place(s, 'claim: two indices', 'claim', q.id!)
+    agents.hint() // the hint button while the replay plays
+    agents.poke()
+    s.endPlay(play)
+    await vi.advanceTimersByTimeAsync(IDLE_MS + CLOSE_MS)
+    expect(brain.calls).toHaveLength(0)
+    expect(s.state.notes).toEqual([])
+    expect(s.state.phase).not.toBe('resting')
+    agents.dispose()
+  })
+})
+
+describe('Agents: the coach queue', () => {
+  it('ten lines in 2 s: <=3 calls run, the coach has one running and one merged queued event', async () => {
+    const { s, brain, agents, write } = await setup()
+    const ids: string[] = []
+    for (let i = 0; i < 10; i++) ids.push((await write('Example ' + (i + 1) + ': nums = [' + i + ']', 'example')).id!)
+    expect(brain.running().length).toBeLessThanOrEqual(3)
+    expect(brain.running().filter((c) => c.role === 'coach')).toHaveLength(1)
+    expect(agents.coachRunning).toBe(true)
+    const q = agents.coachQueued!
+    expect(q).toMatchObject({ type: 'placed', id: ids[9] })
+    expect(q.also!.map((e) => e.id)).toEqual(ids.slice(1, 9)) // merged, not dropped
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    // the queued event runs as one call, naming every line it merged
+    expect(brain.calls).toHaveLength(2)
+    expect(brain.calls[1].prompt).toContain('#' + ids[9])
+    expect(brain.calls[1].prompt).toContain('They also just wrote ' + ids.slice(1, 9).map((x) => '#' + x).join(', '))
+    expect(brain.calls[1].opts.step).toBe(s.currentStep())
+    expect(agents.coachQueued).toBeNull()
+    agents.dispose()
+  })
+
+  it('an undo takes the undone line out of the queue', async () => {
+    const { s, brain, agents, write } = await setup()
+    const a = await write('nums = [1]', 'example')
+    const b = await write('nums = [2]', 'example')
+    const c = await write('nums = [3]', 'example')
+    expect(agents.coachQueued).toMatchObject({ id: c.id })
+    s.undo()
+    expect(agents.coachQueued).toMatchObject({ type: 'placed', id: b.id })
+    expect(brain.running()).toHaveLength(1) // a's call is on an older step: it still runs
+    brain.reply(brain.calls[0], note('A concrete case. What do you notice?', '#' + a.id))
+    await settle()
+    expect(s.state.notes.map((n) => n.at)).toEqual([a.id])
+    expect(brain.calls[1].prompt).toContain('#' + b.id)
+    expect(brain.calls[1].prompt).not.toContain('#' + c.id + ' ')
+    agents.dispose()
+  })
+})
+
+describe('Agents: claims, idle, hints', () => {
+  it('a claim raises closed after 1200 ms while other questions are open, subclosed on the last one', async () => {
+    vi.useFakeTimers()
+    const { s, brain, agents, write } = await setup()
+    const q1 = await write('What is asked?', 'question')
+    const q2 = await write('How fast must it be?', 'question')
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    await write('claim: two indices', 'claim', q1.id)
+    await vi.advanceTimersByTimeAsync(CLOSE_MS - 1)
+    expect(brain.calls).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(brain.calls[2].prompt).toContain('closed #' + q1.id)
+    brain.reply(brain.calls[2], EMPTY)
+    await settle()
+    await write('claim: one pass', 'claim', q2.id)
+    await vi.advanceTimersByTimeAsync(CLOSE_MS)
+    expect(brain.calls[3].prompt).toContain('No question is open now')
+    expect(s.state.phase).not.toBe('back')
+    agents.dispose()
+  })
+
+  it('the last claim on a worked and answered problem sets Looking back and raises allclosed', async () => {
+    vi.useFakeTimers()
+    const { s, brain, agents, write } = await setup({ available: false })
+    await write('claim: keep a table of the numbers seen', 'claim', 'P')
+    const q = await write('Does it work?', 'question')
+    await write('works on [2,7] ✓', 'check', q.id)
+    await write('claim: yes', 'claim', q.id)
+    await vi.advanceTimersByTimeAsync(CLOSE_MS)
+    expect(s.state.phase).toBe('back')
+    expect(s.state.notes.map((n) => n.text).pop()).toBe('Look back. What was the one idea that made it work? Where else would it work?')
+    expect(brain.calls).toHaveLength(0)
+    agents.dispose()
+  })
+
+  it('a claim undone before 1200 ms raises nothing', async () => {
+    vi.useFakeTimers()
+    const { s, brain, agents, write } = await setup()
+    const q = await write('What is asked?', 'question')
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    await write('claim: two indices', 'claim', q.id)
+    s.undo()
+    await vi.advanceTimersByTimeAsync(CLOSE_MS * 2)
+    expect(brain.calls).toHaveLength(1)
+    agents.dispose()
+  })
+
+  it('150 s idle gives phase resting; the next poke gives the phase back', async () => {
+    vi.useFakeTimers()
+    const { s, agents, write } = await setup({ available: false })
+    await write('nums = [2, 7]', 'example')
+    expect(s.state.phase).toBe('gathering')
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 1)
+    expect(s.state.phase).toBe('gathering')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(s.state.phase).toBe('resting')
+    agents.poke()
+    expect(s.state.phase).toBe('gathering')
+    agents.dispose()
+  })
+
+  it('hint() asks the coach for a hint on the Pen\'s target', async () => {
+    const { brain, agents, write } = await setup()
+    const q = await write('What is asked?', 'question')
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    agents.hint(q.id)
+    expect(brain.calls[1].prompt).toMatch(/hint/)
+    expect(brain.calls[1].prompt).toContain('#' + q.id)
+    agents.dispose()
+  })
+
+  it('dispose cancels what runs and stops listening', async () => {
+    const { s, brain, agents, write } = await setup()
+    await write('What is asked?', 'question')
+    agents.dispose()
+    expect(brain.cancels).toEqual([{ board: 'b1' }])
+    place(s, 'nums = [1]', 'example', 'P')
+    await settle()
+    expect(brain.calls).toHaveLength(1)
+  })
+})

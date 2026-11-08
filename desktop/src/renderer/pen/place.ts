@@ -1,6 +1,8 @@
 /**
- * Placing a line from the Pen (the prototype's `place`, without the Claude parts — the Scribe and Flutter's reply
- * come in Plan 2). One user action is ONE step: `beginStep()` once, then all of its ops.
+ * Placing a line from the Pen (the prototype's `place`, without the Claude parts). One user action is ONE step:
+ * `beginStep()` once, then all of its ops. The agents (agents/agents.ts) hear that step through the session's
+ * `onApplied` and answer on it: Flutter's reply (`placed`, `answered`, a claim's `closed` after 1200 ms), and later the
+ * Scribe, Shape and the Visualizer. Nothing here waits on them, so typing never blocks.
  *  - the first line is the problem (as written); `restate` rewrites it;
  *  - the line is tidied (code and the problem are kept as written);
  *  - `claim:` closes the target question; a claim on the problem is the learner's answer, an `answer` card (trial 4);

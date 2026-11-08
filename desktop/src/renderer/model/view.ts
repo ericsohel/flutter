@@ -176,6 +176,11 @@ export class BoardStage {
     this.view.select(id)
   }
 
+  /** the cards waiting on the Scribe show `tidying…` */
+  tidying(ids: ReadonlySet<string>): void {
+    this.view.setTidying(ids)
+  }
+
   dispose(): void {
     this.stop()
     for (const f of this.off) f()

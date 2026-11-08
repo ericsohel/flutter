@@ -1,0 +1,457 @@
+/**
+ * The coordinator: it hears the person's steps from the session, asks the agents through the Brain, and applies
+ * their checked replies back through the session, on the step they were asked for. Ported from the prototype's
+ * place / respond / closeQ / poke (app/lantern/lantern.html L392-411, L715-722, L953-971, L985-989).
+ *
+ * Coach first (Plan 2's execution order): this wires Flutter and the local fallbacks. The Scribe (Task 4), the
+ * Shape agent (Task 5) and the Visualizer and drawings (Task 7) add their triggers in `onStep`, before and after the
+ * coach, and use `markTidying` / `unmarkTidying` for the `tidying…` mark.
+ *
+ * The rules every agent keeps:
+ *  - every request carries `session.currentStep()`, and its reply is applied on that step (undoing the step takes
+ *    the reply back with it);
+ *  - an undo, redo, new board or board switch cancels the calls for that step and later ones (or for that board),
+ *    and a reply for a step that is no longer live, or that was rewound meanwhile, is dropped;
+ *  - nothing runs during a replay or the demo (the session does not report their ops; replies are checked too);
+ *  - while Claude is unavailable only the local rules run (habits), and `brain.status()` is asked every 60 s, so
+ *    Flutter comes back on his own once the person logs in.
+ */
+import type { AskResult, FlutterBrainApi } from '../../shared/api'
+import type { BoardState, Op } from '../../shared/types'
+import type { BoardSession, Rewind } from '../model/session'
+import { isAgentOp } from '../model/subject'
+import type { CoachEvent } from './board'
+import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
+import { parseReply } from './guards'
+
+/** a claim closes a question: Flutter speaks after the fold has settled (L409) */
+export const CLOSE_MS = 1200
+/** a long pause becomes Resting (L986) */
+export const IDLE_MS = 150_000
+/** while Claude is unavailable, ask main how it is this often */
+export const POLL_MS = 60_000
+
+/** Flutter's note as it streams: the sentences shown so far (each passed noteGuard), the card it is about and its
+ *  tone. `done`: the reply ended; its final `think` op is applied through the session as usual, and `about` / `tone`
+ *  are then the final note's (`reanchored`: they differ from what the stream assumed, so the margin glides the
+ *  leader line once, without re-typing). `dropped`: the reply was cancelled or became stale; the note never lands. */
+export interface NoteStream {
+  id: string
+  step: number
+  about: string
+  tone: string | null
+  sentences: string[]
+  done: boolean
+  reanchored?: boolean
+  dropped?: boolean
+}
+
+/** whether Claude is usable (`online`) and whether Flutter is thinking (a coach call is running) */
+export interface AgentsStatus { online: boolean; thinking: boolean }
+
+interface Call { id: string; board: string; step: number; dead: boolean }
+interface Timer { step: number; h: ReturnType<typeof setTimeout> }
+
+export interface AgentsOpts {
+  /** the Pen moves to a question (the habit after a passing check selects it, as the prototype did) */
+  onSelect?: (id: string) => void
+  now?: () => number
+}
+
+const isObj = (x: unknown): boolean => !!x && typeof x === 'object' && !Array.isArray(x)
+
+export class Agents {
+  private calls = new Set<Call>()
+  private seq = 0
+  private disposed = false
+  private online = true
+  private poll: ReturnType<typeof setInterval> | null = null
+  /** the step being collected: one onApplied per op, one event per step */
+  private batch: { board: string | null; step: number; ops: Op[] } | null = null
+  /** the agents are applying their own ops (the session reports them too) */
+  private applying = false
+  /** the coach: one running call, and the events queued behind it (merged into one when it runs) */
+  private coachRun: Call | null = null
+  private coachQueue: Array<{ ev: CoachEvent; step: number }> = []
+  /** the habits already used on this board */
+  private once = new Set<string>()
+  private timers = new Set<Timer>()
+  private idle: ReturnType<typeof setTimeout> | null = null
+  /** the phase before Resting, given back on the next poke */
+  private prevPhase: string | null = null
+  private tidy = new Map<string, number>()
+  private noteFns = new Set<(s: NoteStream) => void>()
+  private tidyFns = new Set<(ids: ReadonlySet<string>) => void>()
+  private statusFns = new Set<(s: AgentsStatus) => void>()
+  private streams = new Map<string, CoachStream>()
+  private offs: Array<() => void> = []
+  private now: () => number
+  private onSelect: (id: string) => void
+
+  constructor(private session: BoardSession, private brain: FlutterBrainApi, opts: AgentsOpts = {}) {
+    this.now = opts.now ?? Date.now
+    this.onSelect = opts.onSelect ?? (() => {})
+    this.offs.push(
+      session.onApplied((ops, step) => this.heard(ops, step)),
+      session.onRewind((e) => this.rewind(e)),
+      brain.onDelta((id, d) => this.streams.get(id)?.push(d)),
+      brain.onStatus((s) => this.setOnline(s.available))
+    )
+    void brain.status().then((s) => this.setOnline(s.available), () => {})
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    for (const off of this.offs) off()
+    const boards = new Set([...this.calls].map((c) => c.board))
+    for (const c of this.calls) c.dead = true
+    for (const b of boards) this.brain.cancel({ board: b })
+    this.clearTimers(() => true)
+    if (this.idle) clearTimeout(this.idle)
+    if (this.poll) clearInterval(this.poll)
+    this.coachQueue = []
+    this.streams.clear()
+  }
+
+  /** the person asks for a hint (on the Pen's target, if given) */
+  hint(on?: string): void {
+    const s = this.session
+    if (this.disposed || !this.active() || !s.state.nodes.has('P')) return
+    this.poke()
+    this.coach({ type: 'hint', ...(on && on !== 'P' && s.state.nodes.has(on) ? { id: on } : {}) }, s.currentStep())
+  }
+
+  /** the person is here (typing in the Pen, touching the board): Resting ends, the idle clock starts again (L985-988) */
+  poke(): void {
+    if (this.disposed) return
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = null
+    if (!this.active()) return
+    if (this.session.state.phase === 'resting' && this.prevPhase) {
+      const p = this.prevPhase
+      this.prevPhase = null
+      this.applyOps([{ t: this.now(), op: 'phase', p }], this.session.currentStep())
+    }
+    this.idle = setTimeout(() => {
+      this.idle = null
+      const st = this.session.state
+      if (!this.active() || !st.nodes.has('P') || st.phase === 'back' || st.phase === 'resting') return
+      this.prevPhase = st.phase
+      this.applyOps([{ t: this.now(), op: 'phase', p: 'resting' }], this.session.currentStep())
+    }, IDLE_MS)
+  }
+
+  /** Flutter's notes as they stream (Task 9's margin renders them); returns an unsubscribe */
+  onNoteStream(fn: (s: NoteStream) => void): () => void {
+    this.noteFns.add(fn)
+    return () => { this.noteFns.delete(fn) }
+  }
+
+  /** the cards waiting on the Scribe (they show `tidying…`) */
+  get tidying(): ReadonlySet<string> { return new Set(this.tidy.keys()) }
+  onTidying(fn: (ids: ReadonlySet<string>) => void): () => void {
+    this.tidyFns.add(fn)
+    return () => { this.tidyFns.delete(fn) }
+  }
+
+  get status(): AgentsStatus { return { online: this.online, thinking: this.coachRun !== null } }
+  onStatus(fn: (s: AgentsStatus) => void): () => void {
+    this.statusFns.add(fn)
+    return () => { this.statusFns.delete(fn) }
+  }
+
+  /** the coach's queue (a test hook): the event behind the running call, merged */
+  get coachQueued(): CoachEvent | null {
+    return this.coachQueue.reduce<CoachEvent | null>((q, p) => mergeCoachEvent(q, p.ev), null)
+  }
+  get coachRunning(): boolean { return this.coachRun !== null }
+
+  // ---------- the person's steps ----------
+
+  /** agents run on a stored board the person is writing on: never during a replay or the demo */
+  private active(): boolean {
+    const s = this.session
+    return !!s.boardId && !s.ephemeral && !s.playing
+  }
+
+  /** the session reports one op at a time: collect a step's ops, then act once, a microtask later */
+  private heard(ops: Op[], step: number): void {
+    if (this.applying || this.disposed) return
+    const board = this.session.boardId
+    if (!this.batch || this.batch.step !== step || this.batch.board !== board) {
+      this.flush()
+      this.batch = { board, step, ops: [] }
+      queueMicrotask(() => this.flush())
+    }
+    this.batch.ops.push(...ops)
+  }
+
+  private flush(): void {
+    const b = this.batch
+    this.batch = null
+    if (!b || b.board !== this.session.boardId || !this.active()) return
+    const mine = b.ops.filter((o) => !isAgentOp(o))
+    if (!mine.length) return
+    this.poke()
+    this.onStep(mine, b.step)
+  }
+
+  /** what a step of the person's sets off (L953-971): the coach on a new card, a claim's fold, a run */
+  private onStep(ops: Op[], step: number): void {
+    if (ops.some((o) => o.op === 'problem')) return this.coach({ type: 'problem' }, step)
+    const card = ops.find((o): o is Extract<Op, { op: 'idea' | 'question' }> => o.op === 'idea' || o.op === 'question')
+    if (card) {
+      // Task 4: the Scribe runs here first, for an idea or question that is not code, a diagram, a restate or a claim;
+      // Task 7: drawDiagram for a `diagram` card, and the Visualizer (not awaited) for ideas, after the coach
+      return this.coach(card.op === 'idea' && card.kind === 'answer' ? { type: 'answered', id: card.id } : { type: 'placed', id: card.id }, step)
+    }
+    const close = ops.find((o): o is Extract<Op, { op: 'close' }> => o.op === 'close')
+    if (close) return this.closed(close.id, step)
+    const out = ops.find((o): o is Extract<Op, { op: 'out' }> => o.op === 'out')
+    if (out) return this.coach({ type: 'ran', id: out.id }, step)
+  }
+
+  /** L403-411: a claim folds its question; once the fold has settled Flutter speaks: `closed` while other questions
+   *  are open, else `allclosed` (and phase Looking back) when the problem was worked and answered, else `subclosed` */
+  private closed(id: string, step: number): void {
+    this.later(step, CLOSE_MS, () => {
+      const st = this.session.state
+      const qs = [...st.nodes.values()].filter((n) => n.type === 'q')
+      if (qs.some((n) => n.open)) return this.coach({ type: 'closed', id }, this.session.currentStep())
+      const kindOf = (f: string) => st.nodes.get(f)?.kind ?? ''
+      const worked = st.phase === 'building' || st.phase === 'back' || qs.some((q) => (q.folded ?? []).some((f) => /^(attempt|check)$/.test(kindOf(f))))
+      const answered = [...st.nodes.values()].some((n) => n.type === 'i' && n.kind === 'answer' && !n.struck)
+      const at = this.session.currentStep()
+      if (worked && answered) {
+        if (st.phase !== 'back') this.applyOps([{ t: this.now(), op: 'phase', p: 'back' }], at)
+        this.coach({ type: 'allclosed' }, at)
+      } else this.coach({ type: 'subclosed', id }, at)
+    })
+  }
+
+  private later(step: number, ms: number, fn: () => void): void {
+    const t: Timer = {
+      step,
+      h: setTimeout(() => {
+        this.timers.delete(t)
+        if (!this.disposed && this.active() && this.session.isLive(step)) fn()
+      }, ms)
+    }
+    this.timers.add(t)
+  }
+
+  private clearTimers(match: (t: Timer) => boolean): void {
+    for (const t of [...this.timers]) if (match(t)) {
+      clearTimeout(t.h)
+      this.timers.delete(t)
+    }
+  }
+
+  // ---------- undo, redo, board switch ----------
+
+  private rewind(e: Rewind): void {
+    if (this.disposed) return
+    this.batch = null
+    if (e.kind === 'board') {
+      if (e.board !== null) {
+        for (const c of this.calls) if (c.board === e.board) c.dead = true
+        this.brain.cancel({ board: e.board })
+      }
+      this.coachQueue = []
+      this.clearTimers(() => true)
+      this.once = new Set()
+      this.prevPhase = null
+      if (this.idle) clearTimeout(this.idle)
+      this.idle = null
+      this.setTidy(() => true)
+      return
+    }
+    const from = e.step ?? 0
+    if (e.board === null) return
+    for (const c of this.calls) if (c.board === e.board && c.step >= from) c.dead = true
+    this.brain.cancel({ board: e.board, step: from })
+    this.coachQueue = this.coachQueue.filter((p) => p.step < from)
+    this.clearTimers((t) => t.step >= from)
+    this.setTidy((step) => step >= from)
+  }
+
+  // ---------- calls ----------
+
+  private track(id: string, board: string, step: number): Call {
+    const c: Call = { id, board, step, dead: false }
+    this.calls.add(c)
+    return c
+  }
+
+  /** a reply may still land: its call was not rewound, its board is open and its step is on the board */
+  private alive(c: Call): boolean {
+    const s = this.session
+    return !c.dead && !this.disposed && s.boardId === c.board && this.active() && s.isLive(c.step)
+  }
+
+  /** agent ops join `step` (never a step of their own); ops naming a card that is gone are left out */
+  private applyOps(ops: Op[], step: number): void {
+    if (!ops.length || step <= 0 || !this.session.boardId) return
+    const st = this.session.state
+    this.applying = true
+    try {
+      for (const op of ops) if (refsOk(op, st)) this.session.apply(op, step)
+    } finally {
+      this.applying = false
+    }
+  }
+
+  private setOnline(on: boolean): void {
+    if (this.disposed) return
+    if (!on) this.startPoll()
+    else if (this.poll) {
+      clearInterval(this.poll)
+      this.poll = null
+    }
+    if (on === this.online) return
+    this.online = on
+    this.statusChanged()
+  }
+
+  private startPoll(): void {
+    if (this.poll) return
+    this.poll = setInterval(() => {
+      void this.brain.status().then((s) => this.setOnline(s.available), () => {})
+    }, POLL_MS)
+  }
+
+  private statusChanged(): void {
+    const s = this.status
+    for (const fn of [...this.statusFns]) {
+      try { fn(s) } catch (err) { console.error(err) }
+    }
+  }
+
+  // ---------- the coach ----------
+
+  /** one running, one queued: a newer event merges into the queued one (mergeCoachEvent), nothing is dropped */
+  private coach(ev: CoachEvent, step: number): void {
+    if (this.coachRun) {
+      this.coachQueue.push({ ev, step })
+      return
+    }
+    void this.runCoach(ev)
+  }
+
+  private next(): void {
+    if (this.coachRun || this.disposed || !this.coachQueue.length) return
+    const ev = this.coachQueued!
+    this.coachQueue = []
+    void this.runCoach(ev)
+  }
+
+  /** without Claude: Pólya's habits (and the Pen's select, when a habit asks for one) */
+  private local(ev: CoachEvent, step: number): void {
+    const fx: { select?: string } = {}
+    this.applyOps(habits(ev, this.session.state, this.once, this.now(), fx), step)
+    if (fx.select && this.session.state.nodes.has(fx.select)) this.onSelect(fx.select)
+  }
+
+  private async runCoach(ev: CoachEvent): Promise<void> {
+    const s = this.session
+    const board = s.boardId
+    const step = s.currentStep()
+    if (!board || !this.active() || step <= 0) return this.next()
+    if (!this.online) {
+      this.local(ev, step)
+      return this.next()
+    }
+    const st = s.state
+    const id = 'coach:' + ++this.seq
+    const call = this.track(id, board, step)
+    this.coachRun = call
+    this.statusChanged()
+    const stream = new CoachStream(ev, st)
+    const ns: NoteStream = { id, step, about: stream.about, tone: stream.tone, sentences: [], done: false }
+    stream.onSentence((sentence, about) => {
+      ns.sentences.push(sentence)
+      ns.about = about
+      ns.tone = stream.tone
+      if (this.alive(call)) this.emitNote(ns)
+    })
+    this.streams.set(id, stream)
+    const notes = st.notes.map((n) => n.text).filter(Boolean)
+    let r: AskResult
+    try {
+      r = await this.brain.ask(id, 'coach', coachRequest(ev, st, notes), { board, step, stream: true })
+    } catch {
+      r = { ok: false, code: 'failed' }
+    }
+    this.streams.delete(id)
+    this.calls.delete(call)
+    this.coachRun = null
+    if (this.disposed) return
+    if (!this.alive(call) || (!r.ok && r.code === 'cancelled')) {
+      if (ns.sentences.length) this.emitNote({ ...ns, done: true, dropped: true })
+    } else {
+      if (!r.ok && r.code === 'unavailable') this.setOnline(false)
+      const t = this.now()
+      // a reply that is not JSON at all (or no reply) falls back to the habits, unless sentences are already shown
+      const fallback = !ns.sentences.length && (!r.ok || !isObj(parseReply(r.text)))
+      if (fallback) this.local(ev, step)
+      else {
+        const ops = stream.finish(t, r.ok ? r.text : '')
+        this.applyOps(ops, step)
+        if (ns.sentences.length) {
+          const lead = ns.sentences.join(' ')
+          const fin = ops.find((o): o is Extract<Op, { op: 'think' }> => o.op === 'think' && o.text.startsWith(lead))
+          const about = fin?.at ?? ns.about
+          const tone = fin ? fin.tone ?? null : ns.tone
+          this.emitNote({ ...ns, about, tone, done: true, reanchored: about !== ns.about || tone !== ns.tone })
+        }
+      }
+    }
+    this.statusChanged()
+    this.next()
+  }
+
+  private emitNote(ns: NoteStream): void {
+    const out = { ...ns, sentences: [...ns.sentences] }
+    for (const fn of [...this.noteFns]) {
+      try { fn(out) } catch (err) { console.error(err) }
+    }
+  }
+
+  // ---------- the tidying… mark (the Scribe, Task 4) ----------
+
+  /** card `id` waits on the Scribe's reply for `step` */
+  protected markTidying(id: string, step: number): void {
+    this.tidy.set(id, step)
+    this.tidyChanged()
+  }
+  /** the Scribe's reply for `id` applied or failed */
+  protected unmarkTidying(id: string): void {
+    if (this.tidy.delete(id)) this.tidyChanged()
+  }
+  private setTidy(drop: (step: number) => boolean): void {
+    let changed = false
+    for (const [id, step] of [...this.tidy]) if (drop(step)) changed = this.tidy.delete(id) || changed
+    if (changed) this.tidyChanged()
+  }
+  private tidyChanged(): void {
+    const ids = this.tidying
+    for (const fn of [...this.tidyFns]) {
+      try { fn(ids) } catch (err) { console.error(err) }
+    }
+  }
+}
+
+/** an agent op may only name cards that are on the board when it lands (a think on a card that is gone: dropped) */
+function refsOk(op: Op, st: BoardState): boolean {
+  switch (op.op) {
+    case 'think': return st.nodes.has(op.at)
+    case 'sig':
+    case 'redpen':
+    case 'suggest':
+    case 'fig':
+      return st.nodes.has(op.id)
+    case 'shape': return st.nodes.has(op.q)
+    default: return true
+  }
+}

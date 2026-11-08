@@ -9,6 +9,7 @@ import { PerfOverlay } from './PerfOverlay'
 import { BoardList } from './BoardList'
 import { lastTarget } from './boards'
 import { frameMeter } from '../motion/meter'
+import { Agents } from '../agents/agents'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -43,6 +44,13 @@ export function App() {
     const stage = new BoardStage(host.current!, session)
     stageRef.current = stage
     setSession(session)
+    // Flutter and the agents: they hear the person's steps and answer through the session (never in a replay or the demo)
+    const agents = new Agents(session, window.flutter.brain, { onSelect: (id) => setTarget(id) })
+    const offTidy = agents.onTidying((ids) => stage.tidying(ids))
+    // typing or touching the board: Resting ends, the idle clock starts again
+    const poke = () => agents.poke()
+    addEventListener('keydown', poke, true)
+    addEventListener('pointerdown', poke, true)
     // a closed, undone or folded target hands the Pen to the nearest question that can still take writing
     const offTarget = session.onChange((st) => {
       setTarget((t) => validTarget(st, t))
@@ -101,6 +109,10 @@ export function App() {
     }
     return () => {
       run.current?.abort()
+      removeEventListener('keydown', poke, true)
+      removeEventListener('pointerdown', poke, true)
+      offTidy()
+      agents.dispose()
       offSave()
       offTarget()
       stage.dispose()

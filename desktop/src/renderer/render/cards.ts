@@ -129,6 +129,8 @@ export class BoardView {
   private byEl = new WeakMap<Element, Card>()
   /** the Pen's target question (drawn with a ring) */
   private selected: string | null = null
+  /** the cards waiting on the Scribe (marked `tidying…`) */
+  private tidy: ReadonlySet<string> = new Set()
 
   constructor(private root: HTMLElement) {
     this.ro = new ResizeObserver((entries) => {
@@ -214,8 +216,19 @@ export class BoardView {
     }
   }
 
+  /** mark the cards waiting on the Scribe: a quiet `tidying…` under each (drawn by CSS, outside the card's box, so
+   *  its size and the layout never change) */
+  setTidying(ids: ReadonlySet<string>): void {
+    const was = this.tidy
+    this.tidy = new Set(ids)
+    for (const id of new Set([...was, ...ids])) {
+      const c = this.cards.get(id)
+      if (c) this.restyle(c)
+    }
+  }
+
   private restyle(c: Card): void {
-    const cls = 'n ' + c.mcls + (c.id === this.selected ? ' sel' : '') + (c.spring ? '' : ' wait')
+    const cls = 'n ' + c.mcls + (c.id === this.selected ? ' sel' : '') + (this.tidy.has(c.id) ? ' tidying' : '') + (c.spring ? '' : ' wait')
     if (cls !== c.cls) {
       c.el.className = cls
       c.cls = cls
