@@ -107,6 +107,8 @@ const withoutCaseParams = (s: string): string => s.replace(CASE_PARAM, (m, d: st
  */
 export function noteGuard(sentence: string, st: BoardState): boolean {
   const s = String(sentence ?? '')
+  // an internal id is never shown, on the board or not (an undone or deleted card's id is still internal)
+  if (/(?<![A-Za-z0-9])#(?:P|[A-Za-z]+\d+)(?![A-Za-z0-9])/.test(s)) return false
   for (const id of st.nodes.keys()) if (new RegExp('(?<![A-Za-z0-9])#' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9])').test(s)) return false
   if (/(?<![A-Za-z0-9#])u\d+(?![A-Za-z0-9])/.test(s)) return false
   const have = boardNumbers(st)

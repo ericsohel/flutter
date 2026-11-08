@@ -104,6 +104,14 @@ describe('noteGuard', () => {
     expect(noteGuard('Look at #u1 again.', st)).toBe(false)
     expect(noteGuard('Look at u1 again.', st)).toBe(false)
     expect(noteGuard('Your #P is clear.', st)).toBe(false)
+    // an id that is not on the board is just as internal (undone or deleted cards)
+    const three = board({ op: 'idea', id: 'u1', on: 'P', kind: 'example', text: 'abcabcbb gives 3' })
+    expect(three.nodes.has('u3')).toBe(false)
+    expect(boardNumbers(three).has('3')).toBe(true)
+    expect(noteGuard('Look at #u3.', three)).toBe(false)
+    expect(noteGuard('Look at #q2 again.', three)).toBe(false)
+    expect(noteGuard('Look at u3 again.', three)).toBe(false)
+    expect(noteGuard('A C# example with 3.', three)).toBe(true)
     expect(noteGuard('What does P look like for a short string?', st)).toBe(true)
     expect(noteGuard('Which of the unit cases?', st)).toBe(true)
   })
@@ -191,12 +199,23 @@ describe('normFig and figIssues', () => {
     expect(normFig(f)).toBe(f)
     expect(normFig(null as unknown as Fig)).toBeNull()
   })
-  it('counts a label that still touches a shape after tidying (0 for a clean figure)', () => {
+  it('gives 0 for a clean figure, and for a label on a line that tidying moves clear', () => {
     const clean: Fig = { w: 200, h: 100, els: [{ t: 'rect', x: 10, y: 40, w: 40, h: 20 }, { t: 'text', x: 100, y: 20, s: 'a' }] }
     expect(figIssues(clean)).toBe(0)
     expect(figIssues(undefined as unknown as Fig)).toBe(0)
-    const boxed: Fig = { w: 60, h: 40, els: [{ t: 'rect', x: 0, y: 0, w: 60, h: 40 }, { t: 'text', x: 30, y: 20, s: 'a very long label here', anchor: 'middle' }, { t: 'text', x: 30, y: 22, s: 'another long label here', anchor: 'middle' }] }
-    expect(figIssues(boxed)).toBeGreaterThanOrEqual(0)
+    const onLine: Fig = { w: 200, h: 100, els: [{ t: 'line', x1: 0, y1: 50, x2: 200, y2: 50 }, { t: 'text', x: 100, y: 50, s: 'label', anchor: 'middle' }] }
+    expect(figIssues(onLine)).toBe(0)
+    const stacked: Fig = { w: 200, h: 100, els: [{ t: 'text', x: 100, y: 50, s: 'alpha' }, { t: 'text', x: 100, y: 50, s: 'alpha' }] }
+    expect(figIssues(stacked)).toBe(0)
+  })
+  it('counts labels that still touch a line or each other after tidying (found by searching small figures, as the prototype’s lint would count them)', () => {
+    // the label is moved to the top margin (y 12) and lands on the sloping line
+    const touchesLine: Fig = { w: 60, h: 40, els: [{ t: 'line', x1: 0, y1: 12, x2: 60, y2: 16 }, { t: 'text', x: 19, y: 8, s: 'lab0' }] }
+    expect(figIssues(touchesLine)).toBeGreaterThan(0)
+    const touchesLine2: Fig = { w: 60, h: 40, els: [{ t: 'line', x1: 0, y1: 7, x2: 60, y2: 21 }, { t: 'text', x: 15, y: 18, s: 'lab0' }] }
+    expect(figIssues(touchesLine2)).toBeGreaterThan(0)
+    const overlap: Fig = { w: 60, h: 40, els: [{ t: 'text', x: 10, y: 23, s: 'lab0' }, { t: 'text', x: 9, y: 23, s: 'lab1' }, { t: 'text', x: 6, y: 1, s: 'lab2' }] }
+    expect(figIssues(overlap)).toBeGreaterThan(0)
   })
   it('runs on every recorded figure reply without throwing', () => {
     for (const f of ['visualizer.json', 'drawings.json'])
