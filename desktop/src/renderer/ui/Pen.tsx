@@ -114,8 +114,8 @@ export function Pen({ session, ready, target, onTarget }: Props) {
 
   const commit = () => {
     const el = ta.current
-    if (!el || !session.boardId || session.playing) return
-    if (session.ephemeral) return setFlash('This demo board is not saved. Go back to your board to write.')
+    if (!el || !session.boardId) return
+    if (session.ephemeral || session.playing) return setFlash('This demo board is not saved. Go back to your board to write.')
     const v = el.value.replace(/\s+$/, '')
     if (!v.trim()) return
     const kind = kindNow()

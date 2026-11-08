@@ -36,8 +36,17 @@ export class BoardSession {
   boardId: string | null = null
   /** an unsaved board (the demo): nothing is written to the store */
   ephemeral = false
+  private playToken: object | null = null
+  private demos = 0
   /** a replay is applying ops: the Pen's writes and Undo wait */
-  playing = false
+  get playing(): boolean { return this.playToken !== null }
+  /** a replay starts; keep the token and give it back to `endPlay` (a run that was cut short cannot end a newer run's play) */
+  beginPlay(): object {
+    return (this.playToken = {})
+  }
+  endPlay(token: object): void {
+    if (this.playToken === token) this.playToken = null
+  }
   private history = new History()
   private unsub: (() => void) | null = null
   private current: BoardState = derive([])
@@ -74,7 +83,7 @@ export class BoardSession {
     if (token !== this.opening) return // a later open() won
     this.unsub?.()
     this.ephemeral = false
-    this.playing = false
+    this.playToken = null
     this.boardId = boardId
     this.history = new History(stored)
     this.unsub = this.history.onChange((e) => this.persist(e))
@@ -87,8 +96,8 @@ export class BoardSession {
     this.unsub?.()
     this.unsub = null
     this.ephemeral = true
-    this.playing = false
-    this.boardId = '(demo)'
+    this.playToken = null
+    this.boardId = '(demo)#' + ++this.demos // a new id each time: the stage forgets the last demo's places
     this.history = new History()
     this.changed()
   }
@@ -363,6 +372,11 @@ export class BoardStage {
     this.placed.clear()
     this.lastSide.clear()
     this.newestId = undefined
+  }
+
+  /** a test hook: how often each card's layout target moved after its first place */
+  retargetCounts(): ReadonlyMap<string, number> {
+    return this.view.retargets
   }
 
   /** a card was clicked (not a button on it) */

@@ -59,7 +59,8 @@ export function App() {
           for (const op of ops) session.apply(op)
           await session.flush()
         },
-        typeInto
+        typeInto,
+        retargets: () => Object.fromEntries(stage.retargetCounts())
       }
     }
     return () => {
@@ -85,7 +86,7 @@ export function App() {
     setTarget('P')
     setDemo('playing')
     const speed = window.__test?.demoSpeed ?? 1
-    playOps(session, DEMO_OPS, { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
+    playOps(session, DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length), { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
       .then(() => { if (run.current === ac) setDemo('done') })
       .catch((e) => { if (e?.name !== 'AbortError') console.error('The replay failed:', e) })
   }

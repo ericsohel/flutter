@@ -32,9 +32,15 @@ export interface FlutterTestApi {
   /** create a new board, open it, and apply `ops` to it as one step (stored first, as always) */
   loadOps(ops: import('./types').Op[]): Promise<void>
   /** the replay's typing into the Pen (Task 10) */
-  typeInto(text: string, kind: string, signal?: AbortSignal): Promise<void>
+  typeInto(
+    text: string, kind: string, signal?: AbortSignal, sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+  ): Promise<void>
   /** the speed "Replay demo" plays at (default 1) */
   demoSpeed?: number
+  /** play only the first n ops of the demo (the motion checks run a slice at a slow pace) */
+  demoOps?: number
+  /** how often each card's layout target moved after its first place */
+  retargets(): Record<string, number>
 }
 
 declare global {

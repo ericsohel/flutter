@@ -19,7 +19,14 @@ await page.waitForSelector('#bPlay', { state: 'hidden', timeout: 300000 }) // â€
 const rec = JSON.parse(await page.evaluate(() => JSON.stringify(window.LANTERN.recording())))
 await browser.close()
 
+// The prototype stamps ops with real elapsed time, which drifts run to run. The file keeps the order and the kinds of
+// pause (a thought, a question, an idea take their time) but not the jitter: each op follows the one before it by a
+// fixed gap for its kind, so regenerating gives the same bytes.
+const GAP = { question: 2500, idea: 3000, out: 900 }
+const gap = (op) => GAP[op] ?? (op === 'think' || op === 'run' || op === 'rel' || op === 'close' || op === 'sig' || op === 'redpen' ? 100 : 0)
+
 // a sig '*' is the prototype's transient "working" mark, not board content
-const ops = rec.ops.filter((o) => !(o.op === 'sig' && o.ch === '*'))
+let t = 0
+const ops = rec.ops.filter((o) => !(o.op === 'sig' && o.ch === '*')).map((o) => ({ ...o, t: (t += gap(o.op)) }))
 writeFileSync(out, JSON.stringify({ title: rec.title, ops }, null, 1) + '\n')
 console.log(`wrote ${ops.length} ops (${rec.ops.length - ops.length} filtered) to ${out}`)

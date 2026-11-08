@@ -12,6 +12,8 @@ export const SNAP_DIST = 0.3
 export const SNAP_SPEED = 3
 /** semi-implicit Euler substeps per frame (shared by the card spring and the camera) */
 export const SUBSTEPS = 2
+/** a retarget against the current motion eases the opposing velocity out over this long (seconds) */
+export const BRAKE_S = 0.08
 
 /**
  * One substep of a critically damped spring along `d = target − p` (any number of axes).
@@ -61,10 +63,25 @@ export class Spring2 {
     this.omega = omega
   }
 
-  /** a new place; the velocity is kept, so a mid-glide retarget bends the path instead of restarting it */
+  /** the part of the velocity that points away from a new target is eased out over BRAKE_S, not flipped in a frame */
+  private brake = 0
+  private ux = 0
+  private uy = 0
+
+  /** a new place; the velocity is kept, so a mid-glide retarget bends the path instead of restarting it. When the new
+   *  target lies against the way the card is moving, the velocity along that way is eased to zero over BRAKE_S
+   *  (continuous: the card slows into the turn instead of being thrown back within one frame). */
   setTarget(x: number, y: number): void {
     this.tx = x
     this.ty = y
+    const dx = x - this.x
+    const dy = y - this.y
+    const d = Math.hypot(dx, dy)
+    if (d > 0 && dx * this.vx + dy * this.vy < 0) {
+      this.ux = dx / d
+      this.uy = dy / d
+      this.brake = BRAKE_S
+    } else this.brake = 0
   }
 
   /** jump to a place with no motion (a new card appears where it belongs) */
@@ -72,6 +89,7 @@ export class Spring2 {
     this.x = this.tx = x
     this.y = this.ty = y
     this.vx = this.vy = 0
+    this.brake = 0
   }
 
   /** advance by dt seconds; true while still moving */
@@ -84,6 +102,20 @@ export class Spring2 {
     v[1] = this.vy
     t[0] = this.tx
     t[1] = this.ty
+    if (this.brake > 0) {
+      // remove the velocity pointing away from the target, linearly over what is left of BRAKE_S
+      const along = v[0] * this.ux + v[1] * this.uy
+      if (along < 0) {
+        const f = Math.min(1, dtSec / this.brake)
+        v[0] -= along * f * this.ux
+        v[1] -= along * f * this.uy
+      }
+      this.brake = Math.max(0, this.brake - dtSec)
+      // and the pull toward the new place comes in over the same time, so the card slows into the turn before it leaves
+      const ramp = 1 - this.brake / BRAKE_S
+      t[0] = p[0] + (this.tx - p[0]) * ramp
+      t[1] = p[1] + (this.ty - p[1]) * ramp
+    }
     const h = dtSec / SUBSTEPS
     for (let k = 0; k < SUBSTEPS; k++) springSubstep(p, v, t, this.omega, h)
     this.x = p[0]

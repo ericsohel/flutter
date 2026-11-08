@@ -57,63 +57,131 @@ test('Undo works on a replayed board once it has finished (a step at a time)', a
   await close()
 })
 
-test('during playback each glide of a card has a single speed peak', async () => {
-  const { page, errors, close } = await launch(20)
+/** Motion of every card (its centre: the transform anchors the centre, so a resize moves nothing) over a slice of the demo. */
+async function motion(speed: number, ops: number) {
+  const { page, errors, close } = await launch(speed)
+  await page.evaluate((n) => { window.__test!.demoOps = n }, ops)
   await page.evaluate(() => {
-    const w = window as unknown as { __samples: Record<string, Array<[number, number, number]>>; __stop: boolean }
-    w.__samples = {}
+    const w = window as unknown as { __s: Record<string, Array<[number, number, number]>>; __stop: boolean }
+    w.__s = {}
     w.__stop = false
     const frame = (now: number) => {
       for (const el of document.querySelectorAll<HTMLElement>('.n')) {
         const m = /translate3d\(([-\d.e]+)px,\s*([-\d.e]+)px/.exec(el.style.transform)
-        if (!m) continue
-        const id = el.dataset.id!
-        ;(w.__samples[id] ??= []).push([now, +m[1], +m[2]])
+        if (m) (w.__s[el.dataset.id!] ??= []).push([now, +m[1], +m[2]])
       }
       if (!w.__stop) requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
   })
   await page.click('#bRe')
-  await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
+  await page.waitForSelector('#bPlay', { state: 'detached', timeout: 110000 })
   await waitForRest(page)
-  const samples = await page.evaluate(() => {
-    const w = window as unknown as { __samples: Record<string, Array<[number, number, number]>>; __stop: boolean }
+  const { samples, retargets } = await page.evaluate(() => {
+    const w = window as unknown as { __s: Record<string, Array<[number, number, number]>>; __stop: boolean }
     w.__stop = true
-    return w.__samples
+    return { samples: w.__s, retargets: window.__test!.retargets() }
   })
-  const report: string[] = []
-  let glides = 0
+  await close()
+  const OMEGA2 = 81
+  const out = { cards: 0, glides: 0, maxDv: 0, over: [] as string[], reversals: [] as string[], extra: [] as string[], errors }
   for (const [id, s] of Object.entries(samples)) {
-    // speed per frame, px/ms
-    const v: number[] = []
+    out.cards++
+    // velocity (px/ms) between frames, with the time of the later frame
+    const v: Array<[number, number, number, number]> = []
     for (let i = 1; i < s.length; i++) {
       const dt = s[i][0] - s[i - 1][0]
-      v.push(dt > 0 ? Math.hypot(s[i][1] - s[i - 1][1], s[i][2] - s[i - 1][2]) / dt : 0)
+      if (dt > 0) v.push([(s[i][1] - s[i - 1][1]) / dt, (s[i][2] - s[i - 1][2]) / dt, dt, s[i][0]])
     }
-    // A glide is one bell of speed. A card is often sent somewhere new while the last bell's tail is still running; that
-    // restart rises out of a deep valley (under half the last peak) and starts a new glide. Within a glide the speed
-    // must rise to one peak and fall away: a rise out of a shallow valley is a second peak (a bump), which is a wobble.
-    let top = 0, valley = 0, rising = true, len = 0
-    const end = () => { if (len >= 5) glides++ }
-    for (const x of v) {
-      if (x <= 0.005) { end(); top = 0; rising = true; len = 0; continue }
-      len++
-      if (rising) {
-        if (x >= top) top = x
-        else if (x < top - 0.1 * top) { rising = false; valley = x }
-      } else {
-        if (x < valley) valley = x
-        else if (x > valley + 0.1 * top) {
-          if (valley < 0.5 * top) { end(); top = x; len = 1; rising = true }
-          else { report.push(`${id}: second peak at ${x.toFixed(2)} out of a valley of ${valley.toFixed(2)} (peak ${top.toFixed(2)})`); rising = true; top = x }
-        }
+    let glides = 0
+    let moving = false
+    let prevSpeed = 0
+    let peakSoFar = 0
+    let falling = false
+    for (let i = 0; i < v.length; i++) {
+      const [vx, vy, dt] = v[i]
+      const sp = Math.hypot(vx, vy)
+      if (i > 0) {
+        const [px, py] = v[i - 1]
+        // no jump a spring cannot make: a frame changes the velocity by at most ω²·d·dt for a pull of d ≤ 700 px
+        const dv = Math.hypot(vx - px, vy - py)
+        out.maxDv = Math.max(out.maxDv, dv)
+        if (dv > (OMEGA2 * 700 * dt) / 1e6 + 0.02) out.over.push(`${id} dv ${dv.toFixed(2)} px/ms in ${dt.toFixed(1)} ms at ${v[i][3].toFixed(0)}`)
+        // no direction reversal: successive velocities that point opposite ways while the card is really moving
+        if (px * vx + py * vy < 0 && Math.hypot(px, py) > 0.03 && sp > 0.03) out.reversals.push(`${id} (${px.toFixed(2)},${py.toFixed(2)}) -> (${vx.toFixed(2)},${vy.toFixed(2)}) at ${v[i][3].toFixed(0)}`)
       }
+      // (the last frame of a glide snaps the final 0.3 px: a one-frame blip before rest is not a push)
+      // a glide begins when a card at rest starts, or its speed rises again after it had begun to fall
+      const snapNext = i + 1 >= v.length || Math.hypot(v[i + 1][0], v[i + 1][1]) <= 0.005
+      if (sp > 0.005 && !moving) { if (!snapNext) glides++; moving = true; peakSoFar = sp; falling = false }
+      else if (sp <= 0.005) { moving = false; peakSoFar = 0; falling = false }
+      else {
+        if (sp < prevSpeed) falling = true
+        if (falling && !snapNext && sp > prevSpeed + 0.1 * peakSoFar) { glides++; falling = false; peakSoFar = sp }
+        peakSoFar = Math.max(peakSoFar, sp)
+      }
+      prevSpeed = sp
     }
-    end()
+    out.glides += glides
+    // a glide needs a cause: a card moved at most once per layout target it was given (plus the launch from its first place)
+    if (glides > (retargets[id] ?? 0)) out.extra.push(`${id}: ${glides} glides, ${retargets[id] ?? 0} retargets`)
   }
-  expect(glides).toBeGreaterThan(10)
-  expect(report).toEqual([])
+  return out
+}
+
+test('during playback (speed 2, the first 26 ops) cards move smoothly: no jumps, no reversals, every glide has a retarget behind it', async () => {
+  const m = await motion(2, 26)
+  console.log('motion', JSON.stringify({ cards: m.cards, glides: m.glides, maxDv: +m.maxDv.toFixed(3), jumps: m.over.length, reversals: m.reversals.length }))
+  expect(m.cards).toBeGreaterThan(3)
+  expect(m.glides).toBeGreaterThan(3)
+  expect(m.over).toEqual([])
+  expect(m.reversals).toEqual([])
+  expect(m.extra).toEqual([])
+  expect(m.errors).toEqual([])
+})
+
+test('a card that changes size does not move: the centre stays put', async () => {
+  const { page, close } = await launch(40)
+  await page.click('#bRe')
+  await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
+  await waitForRest(page)
+  const hop = await page.evaluate(async () => {
+    const el = document.querySelector<HTMLElement>('.n.q')!
+    const centre = () => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
+    const before = centre()
+    const tx = el.querySelector('.qt') as HTMLElement
+    const note = document.createElement('i')
+    note.textContent = ' and then a good deal more words that make the question wrap onto more lines than before '.repeat(2)
+    tx.append(note)
+    await new Promise((r) => requestAnimationFrame(r))
+    const after = centre()
+    return Math.hypot(after[0] - before[0], after[1] - before[1])
+  })
+  expect(hop).toBeLessThan(0.5)
+  await close()
+})
+
+test('pressing Replay demo twice quickly: undo stays blocked while the second run plays, and the camera follows its cards', async () => {
+  const { app, page, errors, close } = await launch(10)
+  await page.click('#bRe')
+  await page.waitForFunction(() => document.querySelectorAll('.n').length >= 3, null, { timeout: 30000 })
+  await page.click('#bRe')
+  await page.waitForTimeout(300) // the first run's abort has settled by now
+  const count = () => page.locator('.n').count()
+  const n0 = await count()
+  await app.evaluate(({ Menu }) => { Menu.getApplicationMenu()!.getMenuItemById('undo')!.click() })
+  await page.waitForTimeout(100)
+  // nothing was undone: the board only grows while it plays
+  expect(await count()).toBeGreaterThanOrEqual(n0)
+  await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
+  await waitForRest(page)
+  // the newest card of the second run is in view (the stage forgot the first run)
+  const out = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll<HTMLElement>('.n')]
+    const r = cards[cards.length - 1].getBoundingClientRect()
+    return r.left >= 0 && r.top >= 64 && r.right <= innerWidth - (innerWidth > 760 ? 310 : 0) && r.bottom <= innerHeight - 140 ? 'in' : `out ${r.left},${r.top},${r.right},${r.bottom}`
+  })
+  expect(out).toBe('in')
   expect(errors).toEqual([])
   await close()
 })

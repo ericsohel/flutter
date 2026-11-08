@@ -104,6 +104,32 @@ describe('playOps', () => {
   })
 })
 
+describe('replay ownership', () => {
+  it('a run that was cut short cannot clear a newer run\'s playing flag', async () => {
+    const s = new BoardSession(store)
+    await s.open('b')
+    const a = new AbortController()
+    const never = () => new Promise<void>(() => {})
+    const first = playOps(s, ops, { speed: 1, signal: a.signal, type: async () => {}, clear: () => {}, sleep: (_ms, sig) => new Promise((_r, rej) => sig?.addEventListener('abort', () => rej(new DOMException('x', 'AbortError')))) })
+    a.abort()
+    s.openEphemeral()
+    const b = new AbortController()
+    const second = playOps(s, ops, { speed: 1, signal: b.signal, type: async () => {}, clear: () => {}, sleep: never })
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+    expect(s.playing).toBe(true) // the first run's finally ran after the second began
+    b.abort()
+    void second.catch(() => {})
+  })
+  it('each unsaved demo board gets a new id, so the stage forgets the last one', async () => {
+    const s = new BoardSession(store)
+    s.openEphemeral()
+    const one = s.boardId
+    s.openEphemeral()
+    expect(s.boardId).not.toBe(one)
+    expect(s.ephemeral).toBe(true)
+  })
+})
+
 describe('BoardSession.openEphemeral', () => {
   it('opens an unsaved board: nothing goes to the store', async () => {
     const calls: string[] = []

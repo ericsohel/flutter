@@ -123,6 +123,45 @@ describe('Spring2: retarget keeps speed', () => {
   })
 })
 
+describe('Spring2: a retarget against the motion', () => {
+  it('eases the opposing velocity out over ~80 ms: no frame flips it, and it stays continuous', () => {
+    for (const dt of [1 / 60, 1 / 120]) {
+      const s = new Spring2(0, 0)
+      s.setTarget(400, 0)
+      for (let i = 0; i < Math.round(0.25 / dt); i++) s.step(dt)
+      const v0 = s.vx
+      expect(v0).toBeGreaterThan(300)
+      const goal = s.x - 240
+      s.setTarget(goal, 0) // the layout now wants it behind
+      expect(s.vx).toBe(v0) // setTarget itself never jumps the velocity
+      let prev = v0
+      let worst = 0
+      let flipped = 0
+      for (let i = 0; i < Math.round(0.6 / dt); i++) {
+        s.step(dt)
+        worst = Math.max(worst, Math.abs(s.vx - prev))
+        if (prev > 0 && s.vx < 0) flipped++
+        prev = s.vx
+        expect(s.x).toBeGreaterThanOrEqual(goal - 1e-6)
+      }
+      // continuous: the velocity falls through 0 over the brake and the pull comes in with it; the bare spring (which
+      // kept the velocity and pulled at once) changed it by 0.79·v0 in a 60 Hz frame, this by 0.51·v0
+      expect(worst).toBeLessThan(v0 * dt * 36)
+      expect(flipped).toBeLessThanOrEqual(1)
+      expect(s.x).toBeGreaterThanOrEqual(goal - 1e-6) // it settles on the new place without passing it
+    }
+  })
+  it('it ends on the new place', () => {
+    const s = new Spring2(0, 0)
+    s.setTarget(400, 0)
+    for (let i = 0; i < 30; i++) s.step(1 / 120)
+    s.setTarget(-100, 20)
+    let n = 0
+    while (s.step(1 / 120) && n++ < 2000);
+    expect([s.x, s.y]).toEqual([-100, 20])
+  })
+})
+
 describe('Camera', () => {
   const near: Box = { x: 100, y: 100, w: 200, h: 100 }
   const far: Box = { x: 3000, y: 2000, w: 200, h: 100 }

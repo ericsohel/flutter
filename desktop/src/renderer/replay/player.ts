@@ -42,11 +42,15 @@ const abortError = () => new DOMException('The replay was stopped', 'AbortError'
 
 /** the ops a replay plays: no transient `sig` '*', no `run` without a later `out` for its card */
 export function replayOps(ops: readonly Op[]): Op[] {
-  return ops.filter((o, i) => {
-    if (o.op === 'sig') return o.ch !== '*'
-    if (o.op === 'run') return ops.slice(i + 1).some((x) => x.op === 'out' && x.id === o.id)
-    return true
-  })
+  const out = new Set<string>() // cards with an `out` later than the op being looked at (scanned from the end)
+  const keep: Op[] = []
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i]
+    if (o.op === 'out') out.add(o.id)
+    if (o.op === 'sig' ? o.ch === '*' : o.op === 'run' && !out.has(o.id)) continue
+    keep.push(o)
+  }
+  return keep.reverse()
 }
 
 export async function playOps(session: BoardSession, all: readonly Op[], opts: PlayOpts): Promise<void> {
@@ -69,7 +73,7 @@ export async function playOps(session: BoardSession, all: readonly Op[], opts: P
   const { type, clear } = opts
 
   const ops = replayOps(all)
-  session.playing = true
+  const play = session.beginPlay()
   try {
     let last = 0
     let stepped = false
@@ -94,6 +98,6 @@ export async function playOps(session: BoardSession, all: readonly Op[], opts: P
       if (o.op === 'question') opts.onTarget?.(o.id) // the new question is where writing goes on
     }
   } finally {
-    session.playing = false
+    session.endPlay(play)
   }
 }

@@ -12,7 +12,7 @@
    "text": "Given an array nums and a target, return the indices of two numbers that add up to target."
   },
   {
-   "t": 131,
+   "t": 100,
    "op": "think",
    "at": "P",
    "text": "What is the unknown? What are you given? Try a tiny case first.",
@@ -21,14 +21,14 @@
    "fig": null
   },
   {
-   "t": 2562,
+   "t": 2600,
    "op": "question",
    "id": "q1",
    "parent": "P",
    "text": "What exactly am I being asked for?"
   },
   {
-   "t": 5202,
+   "t": 5600,
    "op": "idea",
    "id": "e1",
    "on": "q1",
@@ -150,7 +150,7 @@
    }
   },
   {
-   "t": 5281,
+   "t": 5700,
    "op": "think",
    "at": "e1",
    "text": "The page drew your example. What do you notice in it?",
@@ -159,7 +159,7 @@
    "fig": null
   },
   {
-   "t": 9249,
+   "t": 8700,
    "op": "idea",
    "id": "o1",
    "on": "q1",
@@ -168,18 +168,18 @@
    "fig": null
   },
   {
-   "t": 9329,
+   "t": 8800,
    "op": "close",
    "id": "q1",
    "claim": "Find $i \\ne j$ with $nums_i + nums_j = target$."
   },
   {
-   "t": 9347,
+   "t": 8800,
    "op": "restate",
    "text": "Find two different positions i, j whose values sum to target. Return i and j."
   },
   {
-   "t": 9347,
+   "t": 8900,
    "op": "think",
    "at": "q1",
    "text": "Closed, so it folds away. You restated the problem in your own words.",
@@ -188,19 +188,19 @@
    "fig": null
   },
   {
-   "t": 9537,
+   "t": 8900,
    "op": "phase",
    "p": "exploring"
   },
   {
-   "t": 11073,
+   "t": 11400,
    "op": "question",
    "id": "q2",
    "parent": "P",
    "text": "How do I find the pair?"
   },
   {
-   "t": 24577,
+   "t": 14400,
    "op": "idea",
    "id": "a1",
    "on": "q2",
@@ -209,19 +209,19 @@
    "fig": null
   },
   {
-   "t": 24705,
+   "t": 14500,
    "op": "run",
    "id": "a1"
   },
   {
-   "t": 25587,
+   "t": 15400,
    "op": "out",
    "id": "a1",
    "out": "[0, 1]",
    "err": false
   },
   {
-   "t": 30833,
+   "t": 18400,
    "op": "idea",
    "id": "k1",
    "on": "q2",
@@ -230,7 +230,7 @@
    "fig": null
   },
   {
-   "t": 30962,
+   "t": 18500,
    "op": "think",
    "at": "k1",
    "text": "Warmer: it works. Here is everything it looks at. Can you skip most of it?",
@@ -544,7 +544,7 @@
    }
   },
   {
-   "t": 33649,
+   "t": 21500,
    "op": "idea",
    "id": "d1",
    "on": "q2",
@@ -687,7 +687,7 @@
    }
   },
   {
-   "t": 37233,
+   "t": 24500,
    "op": "idea",
    "id": "c2",
    "on": "q2",
@@ -696,14 +696,14 @@
    "fig": null
   },
   {
-   "t": 37362,
+   "t": 24600,
    "op": "rel",
    "a": "c2",
    "b": "d1",
    "t2": "uses"
   },
   {
-   "t": 37363,
+   "t": 24700,
    "op": "think",
    "at": "c2",
    "text": "Try it on nums = [3,2,4], target = 6. What do you return?",
@@ -712,7 +712,7 @@
    "fig": null
   },
   {
-   "t": 42930,
+   "t": 27700,
    "op": "idea",
    "id": "x1",
    "on": "q2",
@@ -854,33 +854,33 @@
    }
   },
   {
-   "t": 43057,
+   "t": 27800,
    "op": "rel",
    "a": "x1",
    "b": "c2",
    "t2": "refutes"
   },
   {
-   "t": 43058,
+   "t": 27800,
    "op": "strike",
    "id": "c2"
   },
   {
-   "t": 46064,
+   "t": 30300,
    "op": "question",
    "id": "q3",
    "parent": "q2",
    "text": "Can I keep the original indices while sorting?"
   },
   {
-   "t": 46130,
+   "t": 30400,
    "op": "rel",
    "a": "x1",
    "b": "q3",
    "t2": "opens"
   },
   {
-   "t": 46130,
+   "t": 30500,
    "op": "think",
    "at": "q3",
    "text": "A Detour opened at the edge of the board. Nothing is lost by leaving it open for now.",
@@ -889,7 +889,7 @@
    "fig": null
   },
   {
-   "t": 46321,
+   "t": 30600,
    "op": "think",
    "at": "q2",
    "text": "Colder lately: two tries on the same question. Look at what the inner loop is really asking.",
@@ -898,7 +898,7 @@
    "fig": null
   },
   {
-   "t": 50609,
+   "t": 33600,
    "op": "idea",
    "id": "r1",
    "on": "q2",
@@ -907,13 +907,13 @@
    "fig": null
   },
   {
-   "t": 50737,
+   "t": 33700,
    "op": "sig",
    "id": "r1",
    "ch": "!"
   },
   {
-   "t": 50737,
+   "t": 33800,
    "op": "think",
    "at": "r1",
    "text": "That changes the question. Follow it.",
@@ -922,14 +922,14 @@
    "fig": null
   },
   {
-   "t": 53681,
+   "t": 36300,
    "op": "question",
    "id": "q4",
    "parent": "q2",
    "text": "How do I answer “have I seen v?” instantly?"
   },
   {
-   "t": 56113,
+   "t": 39300,
    "op": "idea",
    "id": "o2",
    "on": "q4",
@@ -938,7 +938,7 @@
    "fig": null
   },
   {
-   "t": 59633,
+   "t": 42300,
    "op": "idea",
    "id": "o3",
    "on": "q4",
@@ -1087,13 +1087,13 @@
    }
   },
   {
-   "t": 59762,
+   "t": 42400,
    "op": "close",
    "id": "q4",
    "claim": "A dict answers “seen target − x?” in $O(1)$ and gives the index."
   },
   {
-   "t": 59763,
+   "t": 42500,
    "op": "think",
    "at": "q4",
    "text": "That one is yours now. It returns to the question it came from.",
@@ -1102,12 +1102,12 @@
    "fig": null
   },
   {
-   "t": 59952,
+   "t": 42500,
    "op": "phase",
    "p": "building"
   },
   {
-   "t": 72305,
+   "t": 45500,
    "op": "idea",
    "id": "a2",
    "on": "q2",
@@ -1116,33 +1116,33 @@
    "fig": null
   },
   {
-   "t": 72433,
+   "t": 45600,
    "op": "rel",
    "a": "a2",
    "b": "q4",
    "t2": "uses"
   },
   {
-   "t": 72434,
+   "t": 45700,
    "op": "run",
    "id": "a2"
   },
   {
-   "t": 72437,
+   "t": 46600,
    "op": "out",
    "id": "a2",
    "out": "[0, 0]",
    "err": false
   },
   {
-   "t": 72562,
+   "t": 46700,
    "op": "redpen",
    "id": "a2",
    "line": "seen[x] = i",
    "text": "On [3,3] with target 6 this gives [0,0]? You store x before checking, so x can pair with itself."
   },
   {
-   "t": 86642,
+   "t": 49700,
    "op": "idea",
    "id": "a3",
    "on": "q2",
@@ -1151,31 +1151,31 @@
    "fig": null
   },
   {
-   "t": 86770,
+   "t": 49800,
    "op": "rel",
    "a": "a3",
    "b": "a2",
    "t2": "corrects"
   },
   {
-   "t": 86770,
+   "t": 49800,
    "op": "strike",
    "id": "a2"
   },
   {
-   "t": 86770,
+   "t": 49900,
    "op": "run",
    "id": "a3"
   },
   {
-   "t": 86773,
+   "t": 50800,
    "op": "out",
    "id": "a3",
    "out": "[1, 2] [0, 1]",
    "err": false
   },
   {
-   "t": 89521,
+   "t": 53800,
    "op": "idea",
    "id": "k2",
    "on": "q2",
@@ -1184,29 +1184,29 @@
    "fig": null
   },
   {
-   "t": 89649,
+   "t": 53900,
    "op": "close",
    "id": "q2",
    "claim": "One pass with a dict: check for target − x, then store x."
   },
   {
-   "t": 89650,
+   "t": 53900,
    "op": "restate",
    "text": "For each number, ask whether its complement was already seen. One pass, $O(n)$ time and space."
   },
   {
-   "t": 89778,
+   "t": 53900,
    "op": "phase",
    "p": "back"
   },
   {
-   "t": 89778,
+   "t": 54000,
    "op": "sig",
    "id": "q3",
    "ch": ">"
   },
   {
-   "t": 89778,
+   "t": 54100,
    "op": "think",
    "at": "P",
    "text": "Look back: the key was asking “have I seen the complement?” The sorting Detour is still open. It works too, in $O(n \\log n)$.",
@@ -1215,14 +1215,14 @@
    "fig": null
   },
   {
-   "t": 93362,
+   "t": 56600,
    "op": "question",
    "id": "q5",
    "parent": "P",
    "text": "Where else does “have I seen the complement?” work?"
   },
   {
-   "t": 93490,
+   "t": 56700,
    "op": "think",
    "at": "q5",
    "text": "Subarray sum equals k is one. That ground is still unexplored. Go there when you’re ready.",

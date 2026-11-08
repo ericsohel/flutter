@@ -5,7 +5,7 @@
  *   cheap and set on their own.
  * - Sizes come from a ResizeObserver (never read in the frame loop); a size change calls `onSize`, which asks for a
  *   layout.
- * - Motion: each card follows its layout target on a Spring2; `tick` writes `transform: translate3d()` only for cards
+ * - Motion: each card follows its layout target on a Spring2; `tick` writes `transform: translate3d() translate(-50%,-50%)` (the centre) only for cards
  *   whose drawn place changed, so an idle board writes nothing.
  * - A new card waits, hidden, until its first target, then appears there (spring initialised at the target) and
  *   fades in (the prototype's `ink` animation). A node that is hidden (folded) or gone fades out and is removed.
@@ -24,6 +24,8 @@ export const GLYPH: Record<Kind, string> = {
 const SHAPE_GLYPH = { fan: '⌒', chain: '⋯', stack: '≡', split: '∣' } as const
 /** how long a hidden card takes to fade out before its element is removed (the prototype's .9 s) */
 const FADE_MS = 900
+/** a size change under this is rounding, not content: no new layout */
+const SUBPX = 1
 
 interface Card {
   id: string
@@ -38,7 +40,7 @@ interface Card {
   h: number
   measured: boolean
   spring: Spring2 | null
-  /** last written transform position (top-left), to skip unchanged writes */
+  /** last written transform position (the card's centre), to skip unchanged writes */
   wx: number
   wy: number
   dirty: boolean
@@ -118,6 +120,8 @@ export class BoardView {
   readonly positions = new Map<string, Placed>()
   /** a card's measured size changed (or a new card was measured): the layout must be asked again */
   onSize: (() => void) | null = null
+  /** how often each card's layout target moved (≥ 0.5 px) after its first place: a test hook for the motion checks */
+  readonly retargets = new Map<string, number>()
   /** true when the last tick wrote anything (the links must be redrawn) */
   drew = false
   private cards = new Map<string, Card>()
@@ -135,13 +139,8 @@ export class BoardView {
         const b = e.borderBoxSize?.[0]
         const w = b ? b.inlineSize : e.contentRect.width
         const h = b ? b.blockSize : e.contentRect.height
-        if (c.measured && Math.abs(w - c.w) < 0.5 && Math.abs(h - c.h) < 0.5) continue
-        c.w = w
-        c.h = h
-        c.measured = true
-        c.dirty = true
-        const p = this.positions.get(c.id)
-        if (p) { p.w = w; p.h = h }
+        if (c.measured && Math.abs(w - c.w) < SUBPX && Math.abs(h - c.h) < SUBPX) continue
+        this.setSize(c, w, h)
         changed = true
       }
       if (changed) this.onSize?.()
@@ -151,6 +150,7 @@ export class BoardView {
   render(st: BoardState): void {
     const ideas = ideasOf(st)
     const seen = new Set<string>()
+    const touched: Card[] = []
     for (const id of st.order) {
       const n = st.nodes.get(id)
       if (!n || !n.vis) continue
@@ -164,11 +164,13 @@ export class BoardView {
         this.byEl.set(el, c)
         this.root.appendChild(el)
         this.ro.observe(el, { box: 'border-box' })
+        touched.push(c)
       }
       const ks = ideas.get(id) ?? []
       const key = contentKey(n, st, ks)
       if (key !== c.key) {
         c.key = key
+        touched.push(c)
         const m = markup(n, st, ks)
         c.mcls = m.cls
         if (m.html !== c.html) {
@@ -179,6 +181,26 @@ export class BoardView {
       this.restyle(c)
     }
     for (const [id, c] of this.cards) if (!seen.has(id)) this.retire(c)
+    // measure what was just written now (one read after all the writes), so the next layout never works from a size
+    // the content has already outgrown: a card is not sent somewhere and then corrected a frame later
+    for (const c of touched) this.measure(c)
+  }
+
+  private measure(c: Card): void {
+    const w = c.el.offsetWidth
+    const h = c.el.offsetHeight
+    if (!w || !h) return
+    if (c.measured && Math.abs(w - c.w) < SUBPX && Math.abs(h - c.h) < SUBPX) return
+    this.setSize(c, w, h)
+  }
+
+  private setSize(c: Card, w: number, h: number): void {
+    c.w = w
+    c.h = h
+    c.measured = true
+    c.dirty = true
+    const p = this.positions.get(c.id)
+    if (p) { p.w = w; p.h = h }
   }
 
   /** mark the Pen's target (null: none) */
@@ -210,7 +232,10 @@ export class BoardView {
         c.dirty = true
         this.restyle(c)
         this.positions.set(id, { x: p.x, y: p.y, w: c.w, h: c.h })
-      } else c.spring.setTarget(p.x, p.y)
+      } else {
+        if (Math.hypot(p.x - c.spring.tx, p.y - c.spring.ty) >= 0.5) this.retargets.set(id, (this.retargets.get(id) ?? 0) + 1)
+        c.spring.setTarget(p.x, p.y)
+      }
     }
   }
 
@@ -222,12 +247,15 @@ export class BoardView {
       const s = c.spring
       if (!s) continue
       if (s.step(dt)) moving = true
-      const x = s.x - c.w / 2
-      const y = s.y - c.h / 2
+      // the card is anchored by its centre in CSS, so a size change moves nothing on screen
+      const x = s.x
+      const y = s.y
       if (!c.dirty && x === c.wx && y === c.wy) continue
-      c.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
-      c.wx = x
-      c.wy = y
+      if (x !== c.wx || y !== c.wy) {
+        c.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-50%)'
+        c.wx = x
+        c.wy = y
+      }
       c.dirty = false
       this.drew = true
       const p = this.positions.get(c.id)
@@ -252,6 +280,7 @@ export class BoardView {
   /** retire every card (another board is shown) */
   clear(): void {
     for (const c of [...this.cards.values()]) this.retire(c)
+    this.retargets.clear()
   }
 
   dispose(): void {
