@@ -4,6 +4,8 @@ export type DemoState = 'off' | 'playing' | 'paused' | 'done'
 
 interface Props {
   demo: DemoState
+  /** what the demo plays: "Two Sum demo", or a played recording's title */
+  demoTitle: string
   onReplay(): void
   onToggle(): void
   /** leave the demo board for the person's own */
@@ -14,11 +16,11 @@ interface Props {
   onBoards(): void
 }
 
-export function TopBar({ demo, onReplay, onToggle, onBack, onNew, onBoards }: Props) {
+export function TopBar({ demo, demoTitle, onReplay, onToggle, onBack, onNew, onBoards }: Props) {
   return (
     <header className="topbar">
       <button id="bBoards" type="button" onClick={onBoards}>Boards</button>
-      <span id="title">{demo === 'off' ? 'Flutter' : 'Flutter · Two Sum demo'}</span>
+      <span id="title">{demo === 'off' ? 'Flutter' : 'Flutter · ' + demoTitle}</span>
       <span className="grow" />
       {(demo === 'playing' || demo === 'paused') && (
         <button id="bPlay" type="button" onClick={onToggle}>{demo === 'playing' ? 'Pause' : 'Play'}</button>

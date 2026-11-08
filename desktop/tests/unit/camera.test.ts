@@ -1,0 +1,234 @@
+/**
+ * The camera's move / no-move decision and its framing after a change (Task 0): use the space (centre what is framed),
+ * never cut a card while there is room, stay close up on a big board, one correction while the layout settles.
+ */
+import { describe, it, expect } from 'vitest'
+import { Camera, MARGIN, type Box, type FocusOpts, type KeepOut } from '../../src/renderer/motion/camera'
+
+const W = 1440
+const H = 900
+const KO: KeepOut = { top: 64, bottom: 140, right: 310 }
+const AREA = { x: 0, y: KO.top, w: W - KO.right, h: H - KO.top - KO.bottom }
+const AREA_C = [AREA.x + AREA.w / 2, AREA.y + AREA.h / 2]
+
+const settle = (c: Camera) => { for (let i = 0; i < 1200 && c.step(1 / 120); i++); }
+const union = (bs: Box[]): Box => {
+  const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y))
+  return { x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y }
+}
+/** the box on screen */
+const onScreen = (c: Camera, b: Box) => {
+  const p = c.worldToScreen(b.x, b.y)
+  return { x: p.x, y: p.y, w: b.w * c.s, h: b.h * c.s }
+}
+const inside = (c: Camera, b: Box, m = 0) => {
+  const r = onScreen(c, b)
+  return r.x >= AREA.x + m - 1e-6 && r.y >= AREA.y + m - 1e-6 && r.x + r.w <= AREA.x + AREA.w - m + 1e-6 && r.y + r.h <= AREA.y + AREA.h - m + 1e-6
+}
+const centre = (c: Camera, b: Box) => {
+  const r = onScreen(c, b)
+  return [r.x + r.w / 2, r.y + r.h / 2]
+}
+/** a camera showing world (wx, wy) at the area centre at scale s */
+const cam = (wx: number, wy: number, s = 1) => new Camera(W, H, { x: AREA_C[0] - wx * s, y: AREA_C[1] - wy * s, s })
+
+/** a row of cards 220 × 90, 40 px apart, from x0 */
+const row = (n: number, x0 = 0, y = 0): Box[] => Array.from({ length: n }, (_, i) => ({ x: x0 + i * 260, y, w: 220, h: 90 }))
+
+function opts(cards: Box[], subject: Box, extra: Partial<FocusOpts> = {}): FocusOpts {
+  return { minScale: 0.9, keepOut: KO, board: union(cards), subject, group: [subject], cards, cause: 'person', ...extra }
+}
+
+describe('Camera after a change: use the space', () => {
+  it('Eric\'s first finding: the new card in view, the problem cut at the left while the board fits: one glide centres the whole board', () => {
+    // a problem card at the left and three cards in a row: 1000 px wide, fits the 1130 px area at scale 1
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(3, 0, 0)]
+    const board = union(cards)
+    const subject = cards[3]
+    // the camera sits so the newest card is in view but the problem is cut at the left
+    const c = cam(subject.x - 200, 0, 1)
+    expect(inside(c, subject)).toBe(true)
+    expect(inside(c, cards[0])).toBe(false)
+    c.focus(subject, opts(cards, subject))
+    settle(c)
+    for (const b of cards) expect(inside(c, b, MARGIN - 1)).toBe(true)
+    const [cx, cy] = centre(c, board)
+    expect(Math.abs(cx - AREA_C[0])).toBeLessThan(1)
+    expect(Math.abs(cy - AREA_C[1])).toBeLessThan(1)
+    expect(c.s).toBeLessThanOrEqual(1)
+    expect(c.s).toBeGreaterThanOrEqual(0.9)
+  })
+
+  it('no move when the whole board (it fits) is already in view at a readable scale', () => {
+    const cards = row(3)
+    const c = cam(380, 45, 1)
+    c.focus(cards[2], opts(cards, cards[2]))
+    expect(c.step(1 / 120)).toBe(false)
+  })
+
+  it('Eric\'s second finding: a small board cut at the left with the right empty is centred, not zoomed', () => {
+    const cards = [{ x: -400, y: -40, w: 260, h: 120 }, ...row(3, -100, 0)]
+    const c = cam(400, 40, 1) // the left of the board is off-screen, a third of the right empty
+    c.focus(cards[3], opts(cards, cards[3]))
+    settle(c)
+    expect(c.s).toBe(1)
+    for (const b of cards) expect(inside(c, b, MARGIN - 1)).toBe(true)
+    expect(Math.abs(centre(c, union(cards))[0] - AREA_C[0])).toBeLessThan(1)
+  })
+
+  it('a big board stays close up at scale 1 (never shrinks to fit more), the subject group in view, the view full', () => {
+    // a 3000 × 2000 board of cards (Fermat's end)
+    const cards: Box[] = []
+    for (let y = 0; y < 2000; y += 160) cards.push(...row(11, 0, y))
+    const subject = cards[60]
+    const group = [subject, cards[59], cards[61], cards[49]]
+    const c = cam(0, 0, 0.6)
+    c.focus(union(group), { ...opts(cards, subject), group, around: [cards[0]] })
+    settle(c)
+    expect(c.s).toBeCloseTo(1, 6)
+    for (const b of group) expect(inside(c, b)).toBe(true)
+    // the view is full: cards reach every edge of the visible area (and run off it)
+    const rs = cards.map((b) => onScreen(c, b))
+    expect(rs.some((r) => r.x < AREA.x + 60)).toBe(true)
+    expect(rs.some((r) => r.x + r.w > AREA.x + AREA.w - 60)).toBe(true)
+    expect(rs.some((r) => r.y < AREA.y + 60)).toBe(true)
+    expect(rs.some((r) => r.y + r.h > AREA.y + AREA.h - 60)).toBe(true)
+  })
+
+  it('a big board: the subject never ends under the top bar or the Pen', () => {
+    const cards: Box[] = []
+    for (let y = 0; y < 2000; y += 160) cards.push(...row(11, 0, y))
+    const subject = cards[5] // the top row
+    const c = cam(1500, 1000, 1)
+    c.focus(subject, opts(cards, subject))
+    settle(c)
+    expect(inside(c, subject, MARGIN - 1)).toBe(true)
+  })
+
+  it('a big board with the subject group already in view does not move, though cards run off the edges', () => {
+    const cards: Box[] = []
+    for (let y = 0; y < 2000; y += 160) cards.push(...row(11, 0, y))
+    const subject = cards[60]
+    const c = cam(subject.x + 110, subject.y + 45, 1)
+    c.focus(subject, opts(cards, subject))
+    expect(c.step(1 / 120)).toBe(false)
+  })
+
+  it('a subject larger than the view shows its top-left part', () => {
+    const subject: Box = { x: 0, y: 0, w: 3000, h: 2000 }
+    const c = cam(5000, 5000, 1)
+    c.focus(subject, opts([subject], subject))
+    settle(c)
+    const r = onScreen(c, subject)
+    expect(r.x).toBeCloseTo(AREA.x + MARGIN, 3)
+    expect(r.y).toBeCloseTo(AREA.y + MARGIN, 3)
+  })
+})
+
+describe('Camera after a change: causes', () => {
+  const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(3, 0, 0)]
+
+  it('layout (a reshape, no new subject): no move while the subject is in view, even with the board cut', () => {
+    const subject = cards[3]
+    const c = cam(subject.x - 200, 0, 1)
+    c.focus(subject, opts(cards, subject, { cause: 'layout' }))
+    expect(c.step(1 / 120)).toBe(false)
+  })
+
+  it('layout: the subject left the view: one glide back to it', () => {
+    const subject = cards[3]
+    const c = cam(-3000, 0, 1)
+    c.focus(subject, opts(cards, subject, { cause: 'layout' }))
+    settle(c)
+    expect(inside(c, subject)).toBe(true)
+  })
+
+  it('settle: one correction glide after a change, never a second', () => {
+    const subject = cards[3]
+    const c = cam(subject.x + 110, 0, 1) // the subject in view, the problem cut
+    // the change itself: framed (one glide)
+    c.focus(subject, opts(cards, subject, { cause: 'person' }))
+    settle(c)
+    // the board re-wraps: a card now pokes out at the left — one correction
+    const moved = [{ ...cards[0], x: cards[0].x - 60 }, ...cards.slice(1)]
+    c.focus(subject, opts(moved, subject, { cause: 'settle' }))
+    expect(c.step(1 / 120)).toBe(true)
+    settle(c)
+    const after = c.targetView
+    // and again: no second correction (the subject is in view)
+    const again = [{ ...cards[0], x: cards[0].x - 400 }, ...cards.slice(1)]
+    c.focus(subject, opts(again, subject, { cause: 'settle' }))
+    expect(c.targetView).toEqual(after)
+    // the next change frames its own subject
+    const next = { x: 2400, y: 0, w: 220, h: 90 }
+    c.focus(next, opts([...again, next], next, { cause: 'person' }))
+    expect(c.step(1 / 120)).toBe(true)
+  })
+
+  it('a manual pan holds the camera through agent and layout changes; the person\'s line off-screen takes it back once', () => {
+    const subject = cards[3]
+    const c = cam(subject.x + 110, 0, 1)
+    c.userPan(-900, 0) // the subject leaves the view
+    const at = [c.x, c.y, c.s]
+    for (const cause of ['auto', 'layout', 'settle', 'resize'] as const) {
+      c.focus(subject, opts(cards, subject, { cause }))
+      expect(c.step(1 / 120)).toBe(false)
+      expect([c.x, c.y, c.s]).toEqual(at)
+    }
+    c.focus(subject, opts(cards, subject, { cause: 'person' }))
+    expect(c.userHold).toBe(false)
+    settle(c)
+    expect(inside(c, subject)).toBe(true)
+  })
+
+  it('a manual pan, then the person\'s line lands in view: the hold stays, no move', () => {
+    const subject = cards[3]
+    const c = cam(subject.x + 110, 0, 1)
+    c.userPan(-20, 0)
+    c.focus(subject, opts(cards, subject, { cause: 'person' }))
+    expect(c.userHold).toBe(true)
+    expect(c.step(1 / 120)).toBe(false)
+  })
+
+  it('resize: the same subject re-framed in one glide (when not held)', () => {
+    const subject = cards[3]
+    const c = cam(380, 0, 1)
+    c.focus(subject, opts(cards, subject))
+    settle(c)
+    c.resize(1000, 800, false) // the stage re-frames when the new layout is back
+    expect(c.step(1 / 120)).toBe(false)
+    const ko = { ...KO, right: 310 }
+    c.focus(subject, { ...opts(cards, subject, { cause: 'resize' }), keepOut: ko })
+    settle(c)
+    const r = onScreen(c, subject)
+    expect(r.x + r.w).toBeLessThanOrEqual(1000 - ko.right)
+  })
+
+  it('home (an empty board): world 0, 0 at the centre of the visible area at scale 1', () => {
+    const c = cam(2000, 900, 0.8)
+    c.userPan(5, 5)
+    c.home(KO)
+    settle(c)
+    const p = c.worldToScreen(0, 0)
+    expect(p.x).toBeCloseTo(AREA_C[0], 3)
+    expect(p.y).toBeCloseTo(AREA_C[1], 3)
+    expect(c.s).toBeCloseTo(1, 6)
+  })
+
+  it('overview on and off: the whole board, then back to the exact previous view', () => {
+    const big: Box[] = []
+    for (let y = 0; y < 2000; y += 160) big.push(...row(11, 0, y))
+    const c = cam(500, 300, 1)
+    c.focus(big[3], opts(big, big[3]))
+    settle(c)
+    const before = [c.x, c.y, c.s]
+    c.overview(true)
+    settle(c)
+    expect(inside(c, union(big))).toBe(true)
+    c.overview(false)
+    settle(c)
+    expect(c.x).toBeCloseTo(before[0], 3)
+    expect(c.y).toBeCloseTo(before[1], 3)
+    expect(c.s).toBeCloseTo(before[2], 6)
+  })
+})

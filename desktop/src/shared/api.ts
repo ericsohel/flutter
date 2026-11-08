@@ -31,6 +31,17 @@ export interface FlutterApi {
   onFlushRequest(fn: () => Promise<boolean>): void
 }
 
+export interface CameraState {
+  x: number
+  y: number
+  s: number
+  target: { x: number; y: number; s: number }
+  hold: boolean
+  overview: boolean
+  subject: string | null
+  area: { x: number; y: number; w: number; h: number }
+}
+
 /** e2e hooks, present only in test mode */
 export interface FlutterTestApi {
   /** create a new board, open it, and apply `ops` to it as one step (stored first, as always) */
@@ -47,8 +58,16 @@ export interface FlutterTestApi {
   retargets(): Record<string, number>
   /** where each placed card is heading (its layout target) */
   targets(): Record<string, [number, number]>
-  /** play `ops` as the replay demo does (a fresh unsaved board, typed through the Pen) at `speed`; resolves at the end */
-  play(ops: import('./types').Op[], speed: number): Promise<void>
+  /** play `ops` as the replay demo does (a fresh unsaved board, typed through the Pen) at `speed`; resolves at the end.
+   *  The top bar names it `title` (default: its problem) */
+  play(ops: import('./types').Op[], speed: number, title?: string): Promise<void>
+  /** apply `ops` to the open board as one step of the person's (as the Pen's writes are) */
+  apply(ops: import('./types').Op[]): void
+  /** the camera: where it is and is heading, whether the person holds it, overview, the card it frames (the
+   *  subject) and the visible area (screen px: the window less the chrome) */
+  camera(): CameraState
+  /** overview on (the whole board) or off (back to the view before) */
+  overview(on: boolean): void
   /** the frame meter: start (clears and enables it), read, stop */
   perf: {
     start(): void

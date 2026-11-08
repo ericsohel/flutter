@@ -9,7 +9,7 @@
  * BoardStage: ties a session to the screen — cards (BoardView), links (canvas), layout (worker) and motion (springs,
  * camera, frame loop) — plus the minimal stage input (pan, pinch zoom, recentre).
  */
-import type { FlutterStoreApi } from '../../shared/api'
+import type { CameraState, FlutterStoreApi } from '../../shared/api'
 import type { BoardNode, BoardState, HistoryChange, Op, StoredOp } from '../../shared/types'
 import { derive, deriveFrom } from '../../shared/derive'
 import { cutUnits } from '../../shared/text'
@@ -17,7 +17,7 @@ import { History } from './history'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
-import { Camera, type Box, type KeepOut } from '../motion/camera'
+import { Camera, type Box, type FocusCause, type KeepOut } from '../motion/camera'
 import { startLoop } from '../motion/loop'
 import { frameMeter } from '../motion/meter'
 import { BoardView } from '../render/cards'
@@ -43,6 +43,43 @@ export const titleOf = (st: BoardState): string | null => {
   return t == null ? null : cutUnits(t.replace(/\s+/g, ' ').trim(), 500)
 }
 
+/**
+ * What a change was about: the card the camera frames after it (`id`; null: an empty board), who made the change
+ * (`cause`) and a counter that moves on every change with a subject (`v`).
+ */
+export type SubjectCause = 'write' | 'undo' | 'redo' | 'open' | 'agent'
+export interface Subject { id: string | null; cause: SubjectCause; v: number }
+
+/** ops an agent writes (Flutter, the board): never the person's own change */
+const AGENT_OPS = new Set(['think', 'suggest', 'redpen', 'sig', 'livefig', 'phase'])
+export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op === 'shape' && !op.mine)
+
+/**
+ * The card an op is about, and how much it says about its step: 2 a new card (or the problem) or a fold (a claim
+ * closes a question: the folded question), 1 a change to a card (text, move, kind, a figure, a run). Ops that only
+ * go with another (a link, a strike, a `from`) and the agents' ops have none.
+ */
+export function opSubject(op: Op): { id: string; rank: number; adds: boolean } | null {
+  switch (op.op) {
+    case 'problem': return { id: 'P', rank: 2, adds: true }
+    case 'question':
+    case 'idea': return { id: op.id, rank: 2, adds: true }
+    case 'close': return { id: op.id, rank: 2, adds: false }
+    case 'restate': return { id: 'P', rank: 1, adds: false }
+    case 'text':
+    case 'move':
+    case 'kind':
+    case 'fig':
+    case 'run':
+    case 'out': return { id: op.id, rank: 1, adds: false }
+    case 'shape': return op.mine ? { id: op.q, rank: 1, adds: false } : null
+    default: return null
+  }
+}
+
+/** a step's subject: its highest-ranked op's card (the latest of equal rank), and whether the step added a card */
+interface StepSubject { id: string; rank: number; adds: boolean }
+
 /** a fresh deep copy (a snapshot is folded into; it must never change) */
 const cloneState = (st: BoardState): BoardState => structuredClone(st)
 
@@ -62,6 +99,9 @@ export class BoardSession {
     if (this.playToken === token) this.playToken = null
   }
   private history = new History()
+  /** each step's subject (`subjectOf`), kept for undone steps too (redo frames them again) */
+  private steps = new Map<number, StepSubject>()
+  private subj: Subject = { id: null, cause: 'open', v: 0 }
   /** a new board not yet in the store: the first write creates it */
   private unborn = false
   /** the title the store holds for the open board */
@@ -109,6 +149,10 @@ export class BoardSession {
   }
   /** the seq of the snapshot the open board's state is folded from, if any (a test hook) */
   get restoredFrom(): number | null { return this.base?.seq ?? null }
+  /** what the latest change was about: the camera frames it */
+  get subject(): Subject { return this.subj }
+  /** the subject step `step` had when it was applied (undefined: a step with none, or no such step) */
+  subjectOf(step: number): string | undefined { return this.steps.get(step)?.id }
   get canUndo(): boolean { return this.history.canUndo }
   get canRedo(): boolean { return this.history.canRedo }
 
@@ -166,6 +210,34 @@ export class BoardSession {
     this.title = null
     this.base = null
     if (id && !ephemeral) this.unsub = h.onChange((e) => this.persist(e))
+    this.steps.clear()
+    for (const o of h.all()) this.note(o.step, o.op)
+    this.setSubject(this.liveSubject(), 'open')
+  }
+
+  /** record op's subject on its step; true when it is the step's subject now */
+  private note(step: number, op: Op): boolean {
+    const o = opSubject(op)
+    if (!o) return false
+    const was = this.steps.get(step)
+    if (was && was.rank > o.rank) {
+      if (o.adds) was.adds = true
+      return false
+    }
+    this.steps.set(step, { id: o.id, rank: o.rank, adds: o.adds || !!was?.adds })
+    return true
+  }
+
+  /** the subject of the newest live step that has one; else the problem (null on an empty board) */
+  private liveSubject(): string | null {
+    let best = -1
+    for (const o of this.history.all()) if (!o.undone && o.step > best && this.steps.has(o.step)) best = o.step
+    if (best >= 0) return this.steps.get(best)!.id
+    return this.history.live().some((o) => o.op === 'problem') ? 'P' : null
+  }
+
+  private setSubject(id: string | null, cause: SubjectCause): void {
+    this.subj = { id, cause, v: this.subj.v + 1 }
   }
 
   /** a new user step: the ops applied after it undo together */
@@ -176,15 +248,26 @@ export class BoardSession {
 
   apply(op: Op): void {
     this.need()
-    this.history.append(op) // → persist(): the store write is issued here, before the state changes
+    const { step } = this.history.append(op) // → persist(): the store write is issued here, before the state changes
+    if (this.note(step, op)) this.setSubject(this.steps.get(step)!.id, isAgentOp(op) ? 'agent' : 'write')
     this.changed()
   }
 
+  /** undo frames what the board is about once the step is gone: for a step that added a card, the subject of the
+   *  newest live step before it (else the problem); for a fold, move or text change, the card it changed back */
   undo(): void {
-    if (this.history.undo()) this.changed()
+    const st = this.history.lastLive
+    if (!this.history.undo()) return
+    const was = st === null ? undefined : this.steps.get(st)
+    this.setSubject(was && !was.adds ? was.id : this.liveSubject(), 'undo')
+    this.changed()
   }
+  /** redo frames the subject the step had when first done */
   redo(): void {
-    if (this.history.redo()) this.changed()
+    const st = this.history.nextRedo
+    if (!this.history.redo()) return
+    this.setSubject((st !== null && this.steps.get(st)?.id) || this.liveSubject(), 'redo')
+    this.changed()
   }
 
   /** listeners hear about changes once per burst (a microtask later), with the current state */
@@ -393,6 +476,31 @@ export function focusGroup(st: BoardState, at: string, vis: readonly string[]): 
   return vis.filter((id) => id === qid || id === parent || st.nodes.get(id)?.parent === qid)
 }
 
+/**
+ * The shown card that stands for subject `id`: the card itself when shown, else its nearest shown ancestor (an idea
+ * folded into a closed question: that question), else the latest shown card.
+ */
+export function subjectCard(st: BoardState, id: string | null, vis: readonly string[]): string {
+  const shown = new Set(vis)
+  for (let at = id ?? undefined, hops = 0; at && hops < 64; hops++) {
+    if (shown.has(at)) return at
+    at = st.nodes.get(at)?.parent ?? (at !== 'P' && st.nodes.has(at) ? 'P' : undefined)
+  }
+  return vis[vis.length - 1]
+}
+
+/** what is worth seeing around the subject, in order: the problem, the subject's question, the cards it links to */
+export function surroundings(st: BoardState, at: string, vis: readonly string[]): string[] {
+  const shown = new Set(vis)
+  const n = st.nodes.get(at)
+  const out = ['P', n?.type === 'i' ? n.parent ?? 'P' : n?.parent ?? 'P']
+  for (const l of st.links) {
+    if (l.a === at) out.push(l.b)
+    else if (l.b === at) out.push(l.a)
+  }
+  return [...new Set(out)].filter((id) => id !== at && shown.has(id))
+}
+
 function readColors(): LinkColors {
   const cs = getComputedStyle(document.documentElement)
   const v = (k: string, d: string) => cs.getPropertyValue(k).trim() || d
@@ -419,7 +527,14 @@ export class BoardStage {
   private cam = { x: NaN, y: NaN, s: NaN }
   private rest = false
   private placed = new Set<string>()
-  private newestId: string | undefined
+  /** the session subject counter the camera last framed */
+  private subjectV = -1
+  /** the card the camera frames (the subject, or the nearest shown card standing for it) */
+  private subjectId: string | null = null
+  /** a change was framed and the board has not come to rest since: later results may correct it once */
+  private settling = false
+  /** the window changed size since the last result */
+  private resized = false
   private dpr = 1
   private boardId: string | null = null
 
@@ -490,12 +605,29 @@ export class BoardStage {
     this.inFlight = 0
     this.placed.clear()
     this.lastSide.clear()
-    this.newestId = undefined
+    this.subjectV = -1
+    this.subjectId = null
+    this.settling = false
   }
 
   /** a test hook: how often each card's layout target moved after its first place */
   retargetCounts(): ReadonlyMap<string, number> {
     return this.view.retargets
+  }
+
+  /** a test hook: the camera's state, the card it frames and the visible area */
+  cameraState(): CameraState {
+    const c = this.camera
+    const ko = keepOut(innerWidth)
+    return {
+      x: c.x, y: c.y, s: c.s, target: c.targetView, hold: c.userHold, overview: c.overviewOn, subject: this.subjectId,
+      area: { x: 0, y: ko.top, w: innerWidth - ko.right, h: innerHeight - ko.top - ko.bottom }
+    }
+  }
+
+  /** overview on: glide out to the whole board; off: back to the view from before */
+  overview(on: boolean): void {
+    this.camera.overview(on)
   }
 
   /** a test hook: each placed card's layout target */
@@ -539,6 +671,7 @@ export class BoardStage {
       this.el.dataset.rest = rest ? '1' : '0'
       if (rest) this.el.dataset.scale = String(s)
     }
+    if (rest) this.settling = false
   }
 
   private drawLinks(): void {
@@ -586,7 +719,10 @@ export class BoardStage {
       nodes.push(l)
     }
     this.needLayout = false
-    if (!nodes.length) return
+    if (!nodes.length) {
+      this.frameSubject(new Map())
+      return
+    }
     const input: LayoutInput = {
       nodes,
       viewport: { w: innerWidth, h: innerHeight, margin: innerWidth > 760 ? 310 : 0 },
@@ -603,33 +739,61 @@ export class BoardStage {
     this.lastSide.clear()
     for (const [id, p] of t) if (p.side) this.lastSide.set(id, p.side)
     const st = this.session.state
-    // the newest card: the latest shown node that had no place before (none on the first placement of a board)
-    const first = this.placed.size === 0
-    let fresh: string | undefined
-    for (const id of st.order) if (t.has(id) && !this.placed.has(id) && st.nodes.get(id)?.vis) fresh = id
     for (const id of t.keys()) this.placed.add(id)
     // a card that left the layout (undone) is forgotten: were it ever back, it would be placed as new
     for (const id of this.placed) if (!t.has(id)) this.placed.delete(id)
-    if (fresh && !first) this.newestId = fresh
-    // a board's first placement: the latest card is the one to keep in view
-    if (first) this.newestId = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id)).pop()
     this.view.setTargets(t)
     this.routeVersion++
     this.linksDirty = true
+    this.frameSubject(t)
+  }
 
+  /**
+   * The camera frames the session's subject (what the latest change was about), with its cause:
+   * - a new subject (the session's counter moved): the person's change ('person': it may break a hold when the
+   *   subject is off-screen) or an agent's ('auto');
+   * - a later result while the board settles after it ('settle': one correction glide at most);
+   * - after a window resize ('resize');
+   * - otherwise a reshape with no new subject ('layout': a move only if the subject left the view).
+   */
+  private frameSubject(t: ReadonlyMap<string, Target>): void {
+    const st = this.session.state
+    const sub = this.session.subject
     const vis = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id))
+    let fresh = sub.v !== this.subjectV
+    // a result solved before the change reached the layout lacks the subject's card: wait for the one that has it
+    if (fresh && sub.id && st.nodes.get(sub.id)?.vis && !t.has(sub.id)) fresh = false
     const boxOf = (id: string) => this.view.cardBox(id)
-    const board = union(vis.map(boxOf).filter((b): b is Box => !!b))
-    if (!board) return
-    const newest = this.newestId && st.nodes.get(this.newestId)?.vis ? boxOf(this.newestId) ?? undefined : undefined
-    // the focus: the newest card's question and its cards (else the latest card's)
-    const at = (newest && this.newestId) || vis[vis.length - 1]
-    const focus = union(focusGroup(st, at, vis).map(boxOf).filter((b): b is Box => !!b)) ?? board
+    const boxes = (ids: readonly string[]) => ids.map(boxOf).filter((b): b is Box => !!b)
+    const cards = boxes(vis)
+    const board = union(cards)
+    if (fresh) {
+      this.subjectV = sub.v
+      this.settling = true
+    }
+    const ko = keepOut(innerWidth)
+    if (!board) {
+      // an empty board: back to where its problem will appear, under the Pen
+      if (fresh) this.camera.home(ko)
+      return
+    }
+    const at = subjectCard(st, sub.id, vis)
+    this.subjectId = at
+    const cause: FocusCause = fresh
+      ? (sub.cause === 'agent' ? 'auto' : 'person')
+      : this.resized ? 'resize' : this.settling ? 'settle' : 'layout'
+    this.resized = false
+    const group = focusGroup(st, at, vis)
+    const focus = union(boxes(group)) ?? board
     this.camera.focus(focus, {
       minScale: st.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE,
-      keepOut: keepOut(innerWidth),
+      keepOut: ko,
       board,
-      ...(newest ? { newest, newestId: this.newestId } : {})
+      subject: boxOf(at) ?? focus,
+      group: boxes(group),
+      around: boxes(surroundings(st, at, vis)),
+      cards,
+      cause
     })
   }
 
@@ -670,7 +834,9 @@ export class BoardStage {
       }
     })
     on(window, 'resize', () => {
-      this.camera.resize(innerWidth, innerHeight)
+      // re-framed once the layout for the new size is back (rows re-wrap), in one glide
+      this.camera.resize(innerWidth, innerHeight, false)
+      this.resized = true
       this.sizeCanvas()
       this.needLayout = true // the viewport sets how wide rows may be
     })

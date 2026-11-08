@@ -12,6 +12,13 @@ import { frameMeter } from '../motion/meter'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
+const TWO_SUM_TITLE = 'Two Sum demo'
+
+/** the title of a played recording: the one given, else its problem (on one line) */
+const recordingTitle = (ops: readonly Op[], title?: string): string => {
+  const t = title ?? ops.find((o) => o.op === 'problem')?.text ?? 'Replay'
+  return t.replace(/\s+/g, ' ').trim() || 'Replay'
+}
 
 /** on launch the board list; a board (stored, new or the demo) opened in a session, shown on the stage */
 export function App() {
@@ -26,6 +33,7 @@ export function App() {
   const [target, setTarget] = useState('P')
   const stageRef = useRef<BoardStage | null>(null)
   const [demo, setDemo] = useState<DemoState>('off')
+  const [demoTitle, setDemoTitle] = useState(TWO_SUM_TITLE)
   const gate = useRef(new Gate())
   const run = useRef<AbortController | null>(null)
   const home = useRef<string | null>(null)
@@ -67,7 +75,13 @@ export function App() {
         typeInto,
         retargets: () => Object.fromEntries(stage.retargetCounts()),
         targets: () => stage.targetPositions(),
-        play: (ops, speed) => playRef.current!(ops, speed),
+        play: (ops, speed, title) => playRef.current!(ops, speed, recordingTitle(ops, title)),
+        apply(ops: Op[]) {
+          session.beginStep()
+          for (const op of ops) session.apply(op)
+        },
+        camera: () => stage.cameraState(),
+        overview: (on: boolean) => stage.overview(on),
         perf: {
           start() {
             stopPerf?.()
@@ -134,7 +148,11 @@ export function App() {
     session.close()
   }
   /** a recorded session (the bundled Two Sum one by default), typed into the Pen on a fresh board that is never stored */
-  const replay = (ops: Op[] = DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length), speed = window.__test?.demoSpeed ?? 1): Promise<void> => {
+  const replay = (
+    ops: Op[] = DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length),
+    speed = window.__test?.demoSpeed ?? 1,
+    title = TWO_SUM_TITLE
+  ): Promise<void> => {
     if (!session) return Promise.resolve()
     run.current?.abort()
     const ac = new AbortController()
@@ -143,6 +161,7 @@ export function App() {
     gate.current.paused = false
     session.openEphemeral()
     setTarget('P')
+    setDemoTitle(title)
     setDemo('playing')
     return playOps(session, ops, { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
       .then(() => { if (run.current === ac) setDemo('done') })
@@ -168,7 +187,7 @@ export function App() {
   return (
     <main className="app">
       {ready && (
-        <TopBar demo={demo} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList} />
+        <TopBar demo={demo} demoTitle={demoTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList} />
       )}
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />

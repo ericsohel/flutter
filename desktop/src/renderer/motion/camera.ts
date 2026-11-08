@@ -1,7 +1,9 @@
 /**
- * The smart camera. It keeps the work in view at a readable size, moves only when meaning changes,
- * glides once (critically damped, speed-limited, never a bounce), and never fights the person:
- * a pan or zoom by hand holds it until they ask it back (recentre) or a new card would appear off-screen.
+ * The smart camera. After every change it frames what the change was about (its subject) at a readable size, with
+ * one glide or none (critically damped, speed-limited, never a bounce). It moves only when what it frames is not
+ * already in view, and then centres it: the whole board when that fits, else the subject's group and as much around
+ * it as fits. It never fights the person: a pan or zoom by hand holds it until they ask it back (recentre), or until
+ * their own change (a line, undo, redo) has its subject off-screen.
  *
  * Transform: screen = world · s + (x, y). Internally the camera springs the world point at the centre of the
  * window and log(s), each on its own critically damped spring (ω = 7); x and y are derived from them.
@@ -20,17 +22,33 @@ export interface KeepOut {
   bottom: number
   right: number
 }
+/**
+ * Why the camera is asked to frame: it decides who may move it.
+ * - 'person': the person's own action (writing a line, undo or redo, opening a board). It may break a hold on the
+ *   camera, but only when the subject would be off-screen.
+ * - 'auto': any other change with a subject (an agent's): framed by the same rules, never breaks a hold.
+ * - 'settle': the layout re-solved after a change (rows re-wrap, clusters move): one correction glide is allowed,
+ *   after that it counts as 'layout'.
+ * - 'layout': a reshape with no new subject: moves only when the subject left the view.
+ * - 'resize': the window changed size: framed again by the full rules, never breaks a hold.
+ */
+export type FocusCause = 'person' | 'auto' | 'settle' | 'layout' | 'resize'
 export interface FocusOpts {
   /** the smallest readable scale (0.9 normally, 0.75 in the back phase) */
   minScale: number
   keepOut: KeepOut
-  /** the card about to appear (its layout target, before it is drawn): kept in view */
-  newest?: Box
-  /** the newest card's id: it can break the user's hold only once. Without an id, a newest box counts as
-   *  a different card only when it moved or resized by more than NEWEST_SAME_PX */
-  newestId?: string
-  /** the whole board: shown whole only if it fits at ≥ minScale (and used by overview) */
+  /** the whole board: framed whole only if it fits at ≥ minScale (and used by overview) */
   board?: Box
+  /** the subject's own card (its layout target); default: the focus box */
+  subject?: Box
+  /** the subject's question group, framed with the subject as far as it fits (nearest first) */
+  group?: Box[]
+  /** the subject's surroundings in order: the problem, its question, the cards it links to */
+  around?: Box[]
+  /** every shown card: on a board larger than the view they fill the rest of it, nearest the subject first */
+  cards?: Box[]
+  /** default 'auto' */
+  cause?: FocusCause
 }
 export interface View {
   x: number
@@ -46,12 +64,13 @@ export const MAX_PAN_SPEED = 2400
 export const MAX_ZOOM_RATE = 1.5
 /** moves the person asked for (overview, recentre) may zoom up to 5× per second */
 export const USER_ZOOM_RATE = 5
-/** a focus this far inside the visible area needs no move; also the framing margin */
+/** the framing margin: what the camera frames sits at least this far inside the visible area */
 export const MARGIN = 40
+/** what is framed and still this far inside the visible area needs no move (less than MARGIN, so a card that
+ *  settles a few px after a glide does not ask for another) */
+export const COMFORT = 30
 export const USER_ZOOM_MIN = 0.25
 export const USER_ZOOM_MAX = 1.6
-/** without a newestId, a newest box within this many world px of the last one is the same card */
-export const NEWEST_SAME_PX = 40
 /** a lowered zoom-rate limit eases down with this time constant, so the zoom never brakes in one frame */
 export const ZOOM_LIMIT_EASE = 0.25
 const SNAP_PX = SNAP_DIST
@@ -60,11 +79,20 @@ const SNAP_LOG = 2e-4
 const SNAP_LOG_SPEED = 2e-3
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
-const sameBox = (a: Box, b: Box): boolean =>
-  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) <= NEWEST_SAME_PX
+const unionBox = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+}
+const centreDist = (a: Box, b: Box): number => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2)
+
+/** what a move frames: the set to centre (`set`), the part of it that must stay in view for no move (`core`) and
+ *  the scale */
+export interface Framing { set: Box; core: Box; s: number }
 
 export class Camera {
-  /** true after the person pans or zooms: focus() is ignored until recentre() or an off-screen newest */
+  /** true after the person pans or zooms: focus() is ignored until recentre(), or the person's own change whose
+   *  subject would be off-screen */
   userHold = false
   private vw: number
   private vh: number
@@ -76,7 +104,8 @@ export class Camera {
   private lv = [0]
   private lt = [0]
   private last: { box: Box; opts: FocusOpts } | null = null
-  private lastNewest: { id?: string; box: Box } | null = null
+  /** correction glides used since the last change ('settle' allows one) */
+  private corrections = 0
   private inOverview = false
   private saved: { c: number[]; l: number } | null = null
   /** the zoom-rate limit in ln(s) per second: the active value, and the one it is easing toward */
@@ -120,28 +149,38 @@ export class Camera {
 
   /** the window changed size: the world point at its centre stays at its centre, and the latest focus is
    *  re-checked (re-framed only if the new size hides it) */
-  resize(viewW: number, viewH: number): void {
+  resize(viewW: number, viewH: number, reframe = true): void {
+    // the world point at the window centre stays there: keep it, and where the camera is heading, as world points
     this.vw = viewW
     this.vh = viewH
-    if (!this.userHold && !this.inOverview && this.last) this.frame(this.last.box, this.last.opts)
+    if (reframe && !this.userHold && !this.inOverview && this.last) this.frame(this.last.box, { ...this.last.opts, cause: 'resize' })
   }
 
+  /**
+   * After a change: frame its subject. `box` is the focus (the subject and its question group); `opts.cause` says
+   * who asked (see FocusCause). One glide or none: no move while what is framed is already in view at a readable
+   * scale; otherwise one glide that centres the framed set (the whole board when it fits, else the subject group
+   * and as much around it as fits).
+   */
   focus(box: Box, opts: FocusOpts): void {
     this.last = { box, opts }
     if (this.inOverview) return
-    if (opts.newest) {
-      const prev = this.lastNewest
-      const fresh =
-        !prev ||
-        (opts.newestId !== undefined || prev.id !== undefined
-          ? opts.newestId !== prev.id
-          : !sameBox(opts.newest, prev.box))
-      this.lastNewest = { id: opts.newestId, box: opts.newest }
-      // a new card about to appear off-screen wins over the hold, once
-      if (this.userHold && fresh && !this.visible(opts.newest, this.view(), opts.keepOut, 0)) this.userHold = false
+    const cause = opts.cause ?? 'auto'
+    if (cause === 'person' || cause === 'auto') this.corrections = 0
+    if (this.userHold) {
+      // the person's hand wins: only their own change, with its subject off-screen, takes the camera back
+      if (cause === 'person' && !this.visible(opts.subject ?? box, this.targetView, opts.keepOut, 0)) this.userHold = false
+      else return
     }
-    if (this.userHold) return
     this.frame(box, opts)
+  }
+
+  /** an empty board: back to where its problem will appear (world 0, 0 at the centre of the visible area, scale 1) */
+  home(keepOut: KeepOut): void {
+    this.last = null
+    this.userHold = false
+    if (this.inOverview) { this.inOverview = false; this.saved = null }
+    this.aim(0, 0, 1, keepOut, MAX_ZOOM_RATE)
   }
 
   /** a drag or two-finger scroll, in screen px: moves at once and stops any glide */
@@ -178,7 +217,7 @@ export class Camera {
   recentre(): void {
     this.userHold = false
     if (this.inOverview) this.overview(false)
-    else if (this.last) this.frame(this.last.box, this.last.opts, USER_ZOOM_RATE)
+    else if (this.last) this.frame(this.last.box, { ...this.last.opts, cause: 'auto' }, USER_ZOOM_RATE)
   }
 
   /** on: glide out to the whole board; off: glide back to the view from before */
@@ -201,7 +240,7 @@ export class Camera {
       }
       this.saved = null
       // a focus that arrived during overview (a new card) is kept in view on the way back
-      if (!this.userHold && this.last) this.frame(this.last.box, this.last.opts, USER_ZOOM_RATE)
+      if (!this.userHold && this.last) this.frame(this.last.box, { ...this.last.opts, cause: 'auto' }, USER_ZOOM_RATE)
     }
   }
 
@@ -252,32 +291,58 @@ export class Camera {
     const ko = opts.keepOut
     const area = this.area(ko)
     if (area.w < 2 * MARGIN || area.h < 2 * MARGIN) return // the chrome covers the window: nothing to frame into
+    let cause = opts.cause ?? 'auto'
+    if (cause === 'settle' && this.corrections >= 1) cause = 'layout' // one correction glide, never several
     const dest = this.targetView
-    const need = [box, ...(opts.newest ? [opts.newest] : [])]
-    // comfort: if where we are (or are heading) already shows it readably, stay still
-    if (dest.s >= opts.minScale - 1e-9 && need.every((b) => this.visible(b, dest, ko, MARGIN))) return
+    const subject = opts.subject ?? box
+    const readable = dest.s >= opts.minScale - 1e-9
+    // a reshape with no new subject: no move while the subject is still in view
+    if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0)) return
+    const f = this.framing(box, opts)
+    // comfort: where we are (or are heading) already shows what is framed, readably: stay still
+    if (readable && this.visible(f.core, dest, ko, COMFORT) && this.visible(subject, dest, ko, COMFORT)) return
+    if (cause === 'settle') this.corrections++
+    // centre the framed set; one larger than the view shows its top-left part (where the subject leads)
+    const hw = Math.max(0, (area.w / 2 - MARGIN) / f.s)
+    const hh = Math.max(0, (area.h / 2 - MARGIN) / f.s)
+    const set = f.set
+    let cx = set.w > 2 * hw ? subject.x + hw : set.x + set.w / 2
+    let cy = set.h > 2 * hh ? subject.y + hh : set.y + set.h / 2
+    // the subject itself always lands inside
+    cx = subject.w > 2 * hw ? subject.x + hw : clamp(cx, subject.x + subject.w - hw, subject.x + hw)
+    cy = subject.h > 2 * hh ? subject.y + hh : clamp(cy, subject.y + subject.h - hh, subject.y + hh)
+    this.aim(cx, cy, f.s, ko, zoomRate)
+  }
 
-    let frameBox = box
-    let s = clamp(this.fitScale(box, ko), opts.minScale, 1)
-    if (opts.board) {
-      const bs = this.fitScale(opts.board, ko)
-      if (bs >= opts.minScale) {
-        frameBox = opts.board
-        s = Math.min(1, bs)
+  /**
+   * What a move frames, and at what scale. The whole board when it fits at ≥ minScale (at ≤ 1). Otherwise, at the
+   * focus's own scale (≥ minScale, ≤ 1: never smaller to fit more), the subject, then its question group nearest
+   * first, then its surroundings, then every other card nearest first, each added while the whole still fits.
+   */
+  framing(box: Box, opts: FocusOpts): Framing {
+    const ko = opts.keepOut
+    const board = opts.board
+    if (board) {
+      const bs = this.fitScale(board, ko)
+      if (bs >= opts.minScale) return { set: board, core: board, s: Math.min(1, bs) }
+    }
+    const subject = opts.subject ?? box
+    const s = clamp(this.fitScale(box, ko), opts.minScale, 1)
+    const fits = (b: Box) => this.fitScale(b, ko) >= s - 1e-9
+    let u = subject
+    const add = (bs: Box[]) => {
+      for (const b of bs) {
+        const v = unionBox(u, b)
+        if (fits(v)) u = v
       }
     }
-    let cx = frameBox.x + frameBox.w / 2
-    let cy = frameBox.y + frameBox.h / 2
-    // anticipation: slide just enough that the card about to appear lands inside the view
-    const nw = opts.newest
-    if (nw) {
-      const a = this.area(ko)
-      const hw = Math.max(0, (a.w / 2 - MARGIN) / s)
-      const hh = Math.max(0, (a.h / 2 - MARGIN) / s)
-      cx = nw.w > 2 * hw ? nw.x + hw : clamp(cx, nw.x + nw.w - hw, nw.x + hw)
-      cy = nw.h > 2 * hh ? nw.y + hh : clamp(cy, nw.y + nw.h - hh, nw.y + hh)
-    }
-    this.aim(cx, cy, s, ko, zoomRate)
+    const nearest = (bs: Box[]) => [...bs].sort((a, b) => centreDist(a, subject) - centreDist(b, subject))
+    add([box])
+    add(nearest(opts.group ?? []))
+    const core = u
+    add(opts.around ?? [])
+    add(nearest(opts.cards ?? []))
+    return { set: u, core, s }
   }
 
   /** set the targets so world (cx, cy) sits at the centre of the visible area at scale s */
@@ -299,10 +364,6 @@ export class Camera {
   private fitScale(b: Box, ko: KeepOut): number {
     const a = this.area(ko)
     return Math.min(Math.max(1, a.w - 2 * MARGIN) / Math.max(1, b.w), Math.max(1, a.h - 2 * MARGIN) / Math.max(1, b.h))
-  }
-
-  private view(): View {
-    return { x: this.x, y: this.y, s: this.s }
   }
 
   private visible(b: Box, v: View, ko: KeepOut, margin: number): boolean {

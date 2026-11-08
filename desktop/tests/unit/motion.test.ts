@@ -229,10 +229,10 @@ describe('Camera', () => {
     expect([c.x, c.y, c.s]).toEqual(at)
   })
 
-  it('newest stays visible: a newest box outside the view moves the camera even while held', () => {
+  it('the person\'s own change with its subject off-screen breaks the hold and frames it', () => {
     const c = new Camera(W, H)
     c.userPan(-10, 0)
-    c.focus(near, { minScale: 0.9, keepOut: KEEP, newest: far })
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, cause: 'person' })
     expect(c.userHold).toBe(false)
     runCam(c, 1 / 120, 6)
     const tl = c.worldToScreen(far.x, far.y)
@@ -243,26 +243,25 @@ describe('Camera', () => {
     expect(br.y).toBeLessThanOrEqual(H - KEEP.bottom)
   })
 
-  it('a newest box that is already visible does not break the hold', () => {
+  it('the person\'s change with its subject in view keeps the hold (no move)', () => {
     const c = new Camera(W, H)
     c.userPan(-10, 0)
-    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: { x: 300, y: 300, w: 100, h: 50 } })
+    c.focus({ x: 300, y: 300, w: 100, h: 50 }, { minScale: 0.9, keepOut: KEEP, cause: 'person' })
     expect(c.userHold).toBe(true)
     expect(c.step(1 / 60)).toBe(false)
   })
 
-  it('the same newest box breaks the hold only once (panning away from it again is respected)', () => {
-    const c = new Camera(W, H)
-    c.userPan(-10, 0)
-    c.focus(near, { minScale: 0.9, keepOut: KEEP, newest: far })
-    runCam(c, 1 / 120, 6)
-    c.userPan(4000, 4000) // the person looks elsewhere
-    const at = [c.x, c.y, c.s]
-    c.focus(near, { minScale: 0.9, keepOut: KEEP, newest: far }) // a later layout result repeats it
-    runCam(c, 1 / 120, 1)
-    expect(c.userHold).toBe(true)
-    expect([c.x, c.y, c.s]).toEqual(at)
-  })
+  for (const cause of ['auto', 'settle', 'layout', 'resize'] as const) {
+    it(`a held camera never moves for an ${cause} change, even with the subject off-screen`, () => {
+      const c = new Camera(W, H)
+      c.userPan(-10, 0)
+      const at = [c.x, c.y, c.s]
+      c.focus(far, { minScale: 0.9, keepOut: KEEP, cause })
+      runCam(c, 1 / 120, 1)
+      expect(c.userHold).toBe(true)
+      expect([c.x, c.y, c.s]).toEqual(at)
+    })
+  }
 
   it('no needless moves: a focus already visible with 40 px margin does not move the camera', () => {
     const c = new Camera(W, H)
@@ -514,37 +513,6 @@ describe('Camera: review fixes', () => {
     })
   })
 
-  it('I2: without an id, a newest nudged by the layout (≤ 40 px) is the same card and does not pull the user back', () => {
-    const c = new Camera(W, H)
-    c.userPan(-10, 0)
-    c.focus({ x: 100, y: 100, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, newest: far })
-    runCam(c, 1 / 120, 6)
-    c.userPan(4000, 4000)
-    const at = [c.x, c.y, c.s]
-    for (const dy of [1, 7, 25, 40]) {
-      c.focus({ x: 100, y: 100, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, newest: { ...far, y: far.y + dy } })
-      runCam(c, 1 / 120, 0.5)
-      expect(c.userHold).toBe(true)
-      expect([c.x, c.y, c.s]).toEqual(at)
-    }
-    // a different card (moved > 40 px) does break it
-    c.focus({ x: 100, y: 100, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, newest: { ...far, y: far.y + 300 } })
-    expect(c.userHold).toBe(false)
-  })
-
-  it('I2: with newestId, the same card never breaks the hold twice however far it moves; a new id does', () => {
-    const c = new Camera(W, H)
-    c.userPan(-10, 0)
-    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: far, newestId: 'i7' })
-    expect(c.userHold).toBe(false)
-    runCam(c, 1 / 120, 6)
-    c.userPan(4000, 4000)
-    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: { ...far, x: far.x + 900 }, newestId: 'i7' })
-    expect(c.userHold).toBe(true)
-    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: { ...far, x: far.x + 900 }, newestId: 'i8' })
-    expect(c.userHold).toBe(false)
-  })
-
   it('I3: a pinch in overview continues from the current scale, with no snap to the user range', () => {
     const board: Box = { x: -2000, y: -1000, w: 8000, h: 5000 }
     const c = new Camera(W, H)
@@ -622,7 +590,7 @@ describe('Camera: review fixes', () => {
 
   it('M5: a keep-out that covers the window leaves the camera still (no NaN, no odd jump)', () => {
     const c = new Camera(W, H)
-    c.focus(far, { minScale: 0.9, keepOut: { top: 500, bottom: 400, right: 0 }, newest: far })
+    c.focus(far, { minScale: 0.9, keepOut: { top: 500, bottom: 400, right: 0 }, cause: 'person' })
     expect(c.step(1 / 120)).toBe(false)
     expect([c.x, c.y, c.s]).toEqual([0, 0, 1])
   })

@@ -41,6 +41,10 @@ export class History {
 
   get canUndo(): boolean { return this.liveSteps().length > 0 }
   get canRedo(): boolean { return this.redoStack.length > 0 }
+  /** the step undo would take back (the newest live step), or null */
+  get lastLive(): number | null { const l = this.liveSteps(); return l.length ? l[l.length - 1] : null }
+  /** the step redo would bring back, or null */
+  get nextRedo(): number | null { return this.redoStack.length ? this.redoStack[this.redoStack.length - 1] : null }
 
   beginStep(): number {
     this.step += 1
