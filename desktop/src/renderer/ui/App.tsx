@@ -9,7 +9,8 @@ import { PerfOverlay } from './PerfOverlay'
 import { BoardList } from './BoardList'
 import { lastTarget } from './boards'
 import { frameMeter } from '../motion/meter'
-import { Agents } from '../agents/agents'
+import { Agents, type AgentsStatus } from '../agents/agents'
+import { Margin } from './Margin'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -33,6 +34,10 @@ export function App() {
   // the Pen's target: the problem or an open question
   const [target, setTarget] = useState('P')
   const stageRef = useRef<BoardStage | null>(null)
+  // the stage and the agents, for the margin and the top bar (they live as long as the app)
+  const [stage, setStage] = useState<BoardStage | null>(null)
+  const [agents, setAgents] = useState<Agents | null>(null)
+  const [status, setStatus] = useState<AgentsStatus>({ online: true, thinking: false })
   const [demo, setDemo] = useState<DemoState>('off')
   const [demoTitle, setDemoTitle] = useState(TWO_SUM_TITLE)
   const gate = useRef(new Gate())
@@ -47,6 +52,9 @@ export function App() {
     // Flutter and the agents: they hear the person's steps and answer through the session (never in a replay or the demo)
     const agents = new Agents(session, window.flutter.brain, { onSelect: (id) => setTarget(id) })
     const offTidy = agents.onTidying((ids) => stage.tidying(ids))
+    const offStatus = agents.onStatus((s) => setStatus(s))
+    setStage(stage)
+    setAgents(agents)
     // typing or touching the board: Resting ends, the idle clock starts again
     const poke = () => agents.poke()
     addEventListener('keydown', poke, true)
@@ -112,7 +120,10 @@ export function App() {
       removeEventListener('keydown', poke, true)
       removeEventListener('pointerdown', poke, true)
       offTidy()
+      offStatus()
       agents.dispose()
+      setAgents(null)
+      setStage(null)
       offSave()
       offTarget()
       stage.dispose()
@@ -199,8 +210,12 @@ export function App() {
   return (
     <main className="app">
       {ready && (
-        <TopBar demo={demo} demoTitle={demoTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList} />
+        <TopBar
+          demo={demo} demoTitle={demoTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList}
+          online={status.online} onHint={agents ? () => agents.hint(target) : undefined}
+        />
       )}
+      {ready && session && <Margin session={session} agents={agents} stage={stage} />}
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />
       {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} />}

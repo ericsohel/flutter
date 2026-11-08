@@ -255,3 +255,45 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .board .bu { flex: none; font: 400 12px var(--sans); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board:hover .bt, .board:focus-visible .bt { text-decoration: underline 1px var(--ink3); text-underline-offset: 4px; }
 .board:focus-visible { outline: none; }
+
+/* ---------- Flutter's margin (the prototype's #notes, L54-77, L93, L111-116, L144) ----------
+   It floats over the board's right edge: 310 px (250 + padding 8/20/8/40), fading to the paper over 36 px. The camera
+   keeps the subject clear of it; the rest of a big board runs on under it. */
+.thought { font: italic 15px/1.4 var(--serif); color: var(--ink2); }
+.thought .tone { display: block; font: 500 10px var(--sans); font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 2px; }
+.thought.red, .thought.red .tone { color: var(--red); }
+.thought math { font-size: 1.05em; }
+.thought .katex { font: inherit; line-height: inherit; }
+.thought .dg { color: var(--ink2); }
+#notes { position: fixed; z-index: 5; right: 0; top: 92px; bottom: 140px; width: 250px; padding: 8px 20px 8px 40px; background: linear-gradient(to right, transparent, var(--paper) 36px); display: flex; flex-direction: column; gap: 16px; pointer-events: none; overflow: hidden; box-sizing: content-box; }
+#notes .thought { position: relative; pointer-events: auto; cursor: pointer; padding-left: 12px; border-left: 1px solid var(--rule); transition: opacity 0.8s; }
+#notes .thought.red { border-left-color: var(--red); }
+#notes .thought .s { animation: notein 0.8s ease both; }
+#notes .sec, #picture .ph { font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+#notes .sec i { font: italic 400 12px var(--serif); letter-spacing: 0; text-transform: none; }
+#fnow .empty { margin: 0; font: italic 13.5px/1.4 var(--serif); color: var(--ink3); padding-left: 13px; border-left: 1px solid var(--rule); }
+#fold { display: none; flex-direction: column; gap: 10px; }
+#notes.showold #fold { display: flex; }
+#fold .thought { opacity: 0.55; }
+.thought .meta { display: block; font: 400 10.5px var(--sans); font-style: normal; color: var(--ink3); margin-top: 4px; }
+#earlier { all: unset; pointer-events: auto; cursor: pointer; font: 400 11px var(--sans); color: var(--ink3); padding-left: 13px; text-decoration: underline 1px var(--rule); text-underline-offset: 3px; }
+#earlier:hover, #earlier:focus-visible { color: var(--ink); }
+#picture { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--rule); pointer-events: auto; }
+#picture .ph i { font: italic 400 12px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#picture .by { font: 400 10.5px var(--sans); color: var(--ink3); margin-top: 4px; }
+#picture .by.head { margin: -2px 0 6px; font: italic 13px/1.35 var(--serif); color: var(--ink2); }
+#fl { position: fixed; left: 0; top: 0; width: 34px; height: 26px; margin: -13px 0 0 -17px; z-index: 5; pointer-events: none; color: var(--ink); visibility: hidden; will-change: transform; }
+#fl .w { transform-origin: 17px 14px; animation: flap 0.34s ease-in-out infinite alternate; }
+#fl.busy .w { animation-duration: 0.18s; }
+@keyframes flap { from { transform: scaleX(1); } to { transform: scaleX(0.45); } }
+@keyframes notein { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 760px) {
+  #picture { display: none; }
+  #notes { left: 0; right: 0; width: auto; top: auto; bottom: 118px; max-height: 30vh; justify-content: flex-end; padding: 22px 16px 6px; background: linear-gradient(to bottom, transparent, var(--paper) 22px); }
+  #notes .thought.old, #notes #earlier, #notes #fold { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fl .w, #notes .thought .s { animation: none; }
+}
+/* the top bar: Flutter offline, and the hint */
+.topbar .offline { font: 400 12px var(--sans); color: var(--ink3); white-space: nowrap; }

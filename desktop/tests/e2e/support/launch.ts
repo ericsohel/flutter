@@ -8,12 +8,12 @@ import path from 'node:path'
  * to launch on an existing one (a relaunch), which `close` then leaves in place
  */
 export async function launchApp(
-  opts: { profile?: string; recordVideo?: { dir: string; size: { width: number; height: number } } } = {}
+  opts: { profile?: string; recordVideo?: { dir: string; size: { width: number; height: number } }; env?: Record<string, string> } = {}
 ): Promise<{ app: ElectronApplication; profile: string; close: () => Promise<void> }> {
   const profile = opts.profile ?? mkdtempSync(path.join(tmpdir(), 'flutter-test-'))
   const app = await electron.launch({
     args: [path.join(__dirname, '../../../out/main/index.js')],
-    env: { ...process.env, FLUTTER_TEST: '1', FLUTTER_TEST_PROFILE: profile },
+    env: { ...process.env, FLUTTER_TEST: '1', FLUTTER_TEST_PROFILE: profile, ...(opts.env ?? {}) },
     colorScheme: 'light',
     ...(opts.recordVideo ? { recordVideo: opts.recordVideo } : {})
   })

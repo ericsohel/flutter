@@ -4,8 +4,10 @@ import { ROLES, type AskFailure, type BrainStatus, type Role } from '../../share
 import { CliError } from './cli'
 import type { Runner } from './brain'
 
-/** a canned reply: its text, or an error to throw; `delayMs` is how long the whole reply takes */
-type Reply = string | { text?: string; delayMs?: number; error?: AskFailure }
+/** a canned reply: its text, or an error to throw; `delayMs` is how long the whole reply takes. `pieces`: the text
+ *  as the deltas it streams in (joined, it is the reply), one every `gapMs` (default delayMs / pieces), so a coach
+ *  note can arrive sentence by sentence */
+type Reply = string | { text?: string; pieces?: string[]; gapMs?: number; delayMs?: number; error?: AskFailure }
 /** `tests/fixtures/brain/<name>.json`: role → replies (used in turn, round and round), an optional default delay
  *  and an optional status (default available) */
 type Script = Partial<Record<Role, Reply[]>> & { delayMs?: number; status?: BrainStatus }
@@ -28,7 +30,7 @@ export function loadFake(dir: string, name: string): { run: Runner; check: () =>
       turn.set(role, i + 1)
       const r = list[i % list.length]
       const reply = typeof r === 'string' ? { text: r } : r
-      const delay = reply.delayMs ?? script.delayMs ?? 0
+      let delay = reply.delayMs ?? script.delayMs ?? 0
       const timers: ReturnType<typeof setTimeout>[] = []
       const onAbort = () => {
         timers.forEach(clearTimeout)
@@ -38,11 +40,19 @@ export function loadFake(dir: string, name: string): { run: Runner; check: () =>
       signal.addEventListener('abort', onAbort, { once: true })
       const done = (f: () => void) => timers.push(setTimeout(() => { signal.removeEventListener('abort', onAbort); f() }, delay))
       if (reply.error) return done(() => reject(new CliError(reply.error!, `scripted ${reply.error}`)))
-      const text = reply.text ?? ''
-      const size = Math.max(1, Math.ceil(text.length / PIECES))
-      for (let k = 0, at = 0; at < text.length; k++, at += size) {
-        const piece = text.slice(at, at + size)
-        timers.push(setTimeout(() => onDelta(piece), (delay * k) / PIECES))
+      let text = reply.text ?? ''
+      if (Array.isArray(reply.pieces)) {
+        const ps = reply.pieces.map(String)
+        text = ps.join('')
+        const gap = reply.gapMs ?? delay / Math.max(1, ps.length)
+        ps.forEach((piece, k) => timers.push(setTimeout(() => onDelta(piece), gap * k)))
+        delay = Math.max(delay, gap * ps.length)
+      } else {
+        const size = Math.max(1, Math.ceil(text.length / PIECES))
+        for (let k = 0, at = 0; at < text.length; k++, at += size) {
+          const piece = text.slice(at, at + size)
+          timers.push(setTimeout(() => onDelta(piece), (delay * k) / PIECES))
+        }
       }
       done(() => (text.trim() ? resolve(text) : reject(new CliError('failed', 'empty reply'))))
     })

@@ -35,6 +35,17 @@ describe('the FLUTTER_TEST runner', () => {
     ac.abort('timeout')
     await expect(p).rejects.toMatchObject({ code: 'timeout' })
   })
+  it('streams scripted pieces one every gapMs, then answers with them joined', async () => {
+    writeFileSync(join(dir, 'pieces.json'), JSON.stringify({ coach: [{ pieces: ['{"moves":[{"text":"One. ', 'Two."}]}'], gapMs: 30 }] }))
+    const f = loadFake(dir, 'pieces')
+    const t0 = Date.now()
+    const got: Array<[string, number]> = []
+    const text = await f.run('p', 'm', never, (d) => got.push([d, Date.now() - t0]), 'coach')
+    expect(text).toBe('{"moves":[{"text":"One. Two."}]}')
+    expect(got.map((g) => g[0])).toEqual(['{"moves":[{"text":"One. ', 'Two."}]}'])
+    expect(got[1][1]).toBeGreaterThanOrEqual(25)
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(55)
+  })
   it('the default fixture has a reply for every role', async () => {
     const f = loadFake(join(__dirname, '../fixtures/brain'), 'default')
     for (const r of ['scribe', 'shape', 'coach', 'visual', 'draw'] as const) {

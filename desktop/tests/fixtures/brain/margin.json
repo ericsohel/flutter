@@ -1,0 +1,57 @@
+{
+ "//": "Flutter's margin clip and e2e (Task 9): the coach's replies in turn, each note streamed sentence by sentence (one piece every gapMs); then a red pen on the code, then Claude unavailable (offline: the habits answer). Ids: P, u1 and u2 (ideas), u3 (the question), u4 (the code).",
+ "delayMs": 40,
+ "scribe": [
+  "{\"skip\":true}"
+ ],
+ "shape": [
+  "{\"skip\":true}"
+ ],
+ "visual": [
+  "{\"skip\":true}"
+ ],
+ "draw": [
+  "{\"skip\":true}"
+ ],
+ "coach": [
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#P\",\"tone\":\"plain\",\"text\":\"What is the unknown here? ",
+    "Try the smallest staircase you can. ",
+    "How many ways for one step?\"}]}"
+   ],
+   "gapMs": 1100
+  },
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u1\",\"tone\":\"warmer\",\"text\":\"Warmer. ",
+    "Now try three steps by hand. ",
+    "Do you see the earlier counts inside it?\"}]}"
+   ],
+   "gapMs": 1100
+  },
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u2\",\"tone\":\"warmer\",\"text\":\"Warmer still. ",
+    "What was the very last move in each of those ways?\"}]}"
+   ],
+   "gapMs": 1100
+  },
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u3\",\"tone\":\"plain\",\"text\":\"Good question. ",
+    "Split the ways by their last move. ",
+    "What is left before it?\"}]}"
+   ],
+   "gapMs": 1100
+  },
+  {
+   "text": "{\"phase\": null, \"moves\": [{\"do\": \"redpen\", \"about\": \"#u4\", \"line\": \"return ways(n - 1) + ways(n - 2) + 1\", \"text\": \"Try n = 3: you counted three ways. What does this line return?\"}]}",
+   "delayMs": 2600
+  },
+  {
+   "error": "unavailable",
+   "delayMs": 600
+  }
+ ]
+}
