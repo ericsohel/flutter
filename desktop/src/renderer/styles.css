@@ -203,3 +203,6 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
   .card, .q, svg.ink text { animation: none; }
   svg.ink [pathLength] { animation: none; stroke-dashoffset: 0; }
 }
+/* the top bar's "not saved" mark: small, persistent while writes fail */
+.savemark { position: fixed; z-index: 6; top: 18px; right: 18px; font: 400 12px var(--sans); color: var(--red); pointer-events: none; }
+.savemark::before { content: '●'; margin-right: 6px; font-size: 8px; vertical-align: 1px; }

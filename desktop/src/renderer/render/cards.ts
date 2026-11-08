@@ -11,6 +11,7 @@
  *   fades in (the prototype's `ink` animation). A node that is hidden (folded) or gone fades out and is removed.
  */
 import type { BoardNode, BoardState, Kind } from '../../shared/types'
+import { isKind, isShape } from '../../shared/derive'
 import { Spring2 } from '../motion/spring'
 import { localShape } from '../layout/shapes'
 import type { Box } from '../motion/camera'
@@ -74,7 +75,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
   if (n.type === 'P') {
     return {
       cls: 'problem',
-      html: '<span class="k"><span>The problem</span><span class="rs"></span></span><div class="tx">' + rich(n.text) + '</div>'
+      html: '<span class="k"><span>The problem</span><span class="rs"></span></span><div class="tx">' + rich(n.text ?? '') + '</div>'
     }
   }
   if (n.type === 'q') {
@@ -85,28 +86,30 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
     else if (back) sub = 'carried forward'
     let shp = ''
     if (open && ideas.length >= 2) {
+      // derive drops unknown shapes; a value that got here another way shows no tag rather than markup
       const shape = n.shape ?? localShape(n, ideas, st.links)
-      shp = '<span class="shp">' + SHAPE_GLYPH[shape] + ' ' + shape + (n.shapeMine ? ' · yours' : '') + '</span>'
+      if (isShape(shape)) shp = '<span class="shp">' + SHAPE_GLYPH[shape] + ' ' + esc(shape) + (n.shapeMine ? ' · yours' : '') + '</span>'
     }
     return {
       cls: 'q' + (open ? '' : ' closed'),
       html:
-        '<span class="ring"></span><span class="tx"><span class="qt">' + rich(open ? n.text : n.claim ?? n.text) +
+        '<span class="ring"></span><span class="tx"><span class="qt">' + rich((open ? n.text : n.claim ?? n.text) ?? '') +
         '</span><span class="sub">' + esc(sub) + '</span>' + shp + '</span>' + sigHTML(back ? '>' : n.sig)
     }
   }
-  const kind: Kind = n.kind ?? 'observation'
+  const kind: Kind = isKind(n.kind) ? n.kind : 'observation'
+  const text = n.text ?? ''
   const code = n.src != null
   const body = code
     ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (esc(l) || ' ') + '</span>').join('') + '</pre>' +
       (n.out != null ? '<div class="out' + (n.err ? ' err' : '') + '">' + esc(n.out) + '</div>' : '')
-    : kind === 'diagram' ? '' : '<div class="tx">' + rich(n.text) + '</div>'
+    : kind === 'diagram' ? '' : '<div class="tx">' + rich(text) + '</div>'
   const fig = n.fig
-    ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || n.text } : n.fig, kind === 'counter')
-    : kind === 'diagram' ? '<div class="dg"><div class="cap">' + rich(n.text) + '</div></div>' : ''
+    ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter')
+    : kind === 'diagram' ? '<div class="dg"><div class="cap">' + rich(text) + '</div></div>' : ''
   return {
     cls: 'card ' + kind + (code ? ' code' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : ''),
-    html: '<span class="k"><i class="g">' + (GLYPH[kind] ?? '–') + '</i>' + esc(kind) + '</span>' + body + fig + sigHTML(n.sig)
+    html: '<span class="k"><i class="g">' + GLYPH[kind] + '</i>' + esc(kind) + '</span>' + body + fig + sigHTML(n.sig)
   }
 }
 

@@ -1,12 +1,21 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { join } from 'node:path'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registerStoreIpc } from './ipc'
+import { appMenuTemplate } from './menu'
 
 /** FLUTTER_TEST=1 (the e2e suite): a throwaway profile, so tests never touch the person's boards, and the test hooks */
 const TEST = process.env['FLUTTER_TEST'] === '1'
-if (TEST) app.setPath('userData', mkdtempSync(join(tmpdir(), 'flutter-test-')))
+if (TEST) {
+  // the e2e suite passes a profile it creates and removes after the app has exited (Chromium still writes to the
+  // profile while shutting down, so the app cannot remove it itself); without one, a temp profile is made and the
+  // database is removed on quit (best effort)
+  const given = process.env['FLUTTER_TEST_PROFILE']
+  const profile = given || mkdtempSync(join(tmpdir(), 'flutter-test-'))
+  app.setPath('userData', profile)
+  if (!given) app.on('quit', () => rmSync(profile, { recursive: true, force: true }))
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -33,6 +42,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate()))
   registerStoreIpc()
   createWindow()
   app.on('activate', () => {

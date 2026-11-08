@@ -1,11 +1,8 @@
-import { test, expect, _electron as electron } from '@playwright/test'
-import path from 'node:path'
+import { test, expect } from '@playwright/test'
+import { launchApp } from './support/launch'
 
 test('app launches with title, paper background and no console errors', async () => {
-  const app = await electron.launch({
-    args: [path.join(__dirname, '../../out/main/index.js')],
-    colorScheme: 'light'
-  })
+  const { app, close } = await launchApp()
   const page = await app.firstWindow()
   const errors: string[] = []
   page.on('console', (m) => {
@@ -19,6 +16,16 @@ test('app launches with title, paper background and no console errors', async ()
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   expect(bg).toBe('rgb(245, 241, 232)')
   expect(await page.evaluate(() => typeof (window as any).flutter)).toBe('object')
+  // the app menu has no zoom roles, so ⌘0, ⌘+ and ⌘− reach the board
+  const roles = await app.evaluate(({ Menu }) => {
+    const out: string[] = []
+    const walk = (m: Electron.Menu | null) => m?.items.forEach((i) => { if (i.role) out.push(i.role.toLowerCase()); walk(i.submenu ?? null) })
+    walk(Menu.getApplicationMenu())
+    return out
+  })
+  expect(roles).toContain('undo')
+  expect(roles).toContain('quit')
+  expect(roles.filter((r) => /zoom/.test(r))).toEqual([])
   expect(errors).toEqual([])
-  await app.close()
+  await close()
 })

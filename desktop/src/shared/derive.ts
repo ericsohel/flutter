@@ -1,4 +1,12 @@
-import type { BoardNode, BoardState, Link, Op } from './types'
+import type { BoardNode, BoardState, Kind, Link, LinkType, Op, Shape } from './types'
+
+// enum-like fields come from the coach model and from disk: only known values reach the state
+const KINDS: readonly string[] = ['answer', 'example', 'observation', 'conjecture', 'attempt', 'check', 'counter', 'reframing', 'diagram']
+const SHAPES: readonly string[] = ['fan', 'chain', 'stack', 'split']
+const LINK_TYPES: readonly string[] = ['serves', 'sub', 'uses', 'refutes', 'corrects', 'opens']
+export const isKind = (k: unknown): k is Kind => typeof k === 'string' && KINDS.includes(k)
+export const isShape = (k: unknown): k is Shape => typeof k === 'string' && SHAPES.includes(k)
+export const isLinkType = (k: unknown): k is LinkType => typeof k === 'string' && LINK_TYPES.includes(k)
 
 const CODE_START =
   /^(def |class \w+\s*[:(]|for |while |print\(|return |import |from [\w.]+ import |@\w|let |const |function )/
@@ -57,7 +65,8 @@ function apply(s: BoardState, o: Op): void {
       const q = get(o.on) ?? get('P')
       if (!q || get(o.id)) return
       const code = o.kind === 'attempt' && isCode(o.text)
-      const n: BoardNode = { id: o.id, type: 'i', parent: q.id, kind: o.kind, text: o.text, vis: true }
+      const n: BoardNode = { id: o.id, type: 'i', parent: q.id, text: o.text, vis: true }
+      if (isKind(o.kind)) n.kind = o.kind // an unknown kind is dropped
       if (code) n.src = o.text
       if (o.fig) n.fig = o.fig
       add(s, n)
@@ -67,6 +76,7 @@ function apply(s: BoardState, o: Op): void {
     case 'rel': {
       const a = get(o.a)
       const b = get(o.b)
+      if (!isLinkType(o.t2)) return
       if (!a || !b || s.links.some((l) => l.a === o.a && l.b === o.b && l.t === o.t2)) return
       addLink(s, { a: o.a, b: o.b, t: o.t2 })
       if (o.t2 === 'refutes' && b.type === 'i') b.refuted = true
@@ -147,12 +157,12 @@ function apply(s: BoardState, o: Op): void {
     }
     case 'kind': {
       const n = get(o.id)
-      if (n && n.type === 'i') n.kind = o.kind
+      if (n && n.type === 'i' && isKind(o.kind)) n.kind = o.kind
       return
     }
     case 'shape': {
       const n = get(o.q)
-      if (!n) return
+      if (!n || !isShape(o.shape)) return
       n.shape = o.shape
       n.order = o.order && o.order.length ? [...o.order] : undefined
       n.against = o.against && o.against.length ? [...o.against] : undefined

@@ -7,8 +7,9 @@
 import katex from 'katex'
 import type { Fig, FigEl } from '../../shared/types'
 
-const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-export const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, (c) => ESC[c])
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+/** HTML-escape (text and attribute values); a missing value is empty */
+export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c])
 
 export function tex(t: string, display: boolean): string {
   try {
@@ -26,7 +27,7 @@ const NUMS = /^\$-?\d[\d.]*(?:,\s?-?\d[\d.]*)*\$$/
 const DIGITS = /^\$[\d.,\s]+\$$/
 
 export function rich(s: string): string {
-  return String(s)
+  return String(s ?? '')
     .split(/(\$\$[^$]+\$\$|\$[^$\n]+\$)/g)
     .map((p) => {
       if (p.startsWith('$$') && p.length > 4) return tex(p.slice(2, -2), true)

@@ -52,7 +52,8 @@ describe('BoardSession', () => {
     s.beginStep() // branches away: the undone step is dead
     await s.flush()
     expect(log).toEqual([
-      'append 1', 'append 2', 'append 3',
+      // append 1 goes out at once; 2 and 3 queue behind it and travel together
+      'append 1', 'append 2,3',
       'flags 2,3 u=true d=false', 'flags 2,3 u=false d=false', 'flags 2,3 u=true d=false', 'flags 2,3 u=true d=true'
     ])
   })
@@ -65,5 +66,35 @@ describe('BoardSession', () => {
     const b = s.open('b')
     await Promise.all([a, b])
     expect(s.boardId).toBe('b')
+  })
+})
+
+describe('BoardSession saving', () => {
+  it('keeps ops in memory when a write fails, shows "retrying", retries in order, then "saved"', async () => {
+    const log: string[] = []
+    let fails = 2
+    const store = {
+      loadBoard: async () => [],
+      appendOps: async (_id: string, ops: StoredOp[]) => {
+        if (fails-- > 0) throw new Error('disk full')
+        log.push('append ' + ops.map((o) => o.seq).join(','))
+      },
+      setFlags: async (_id: string, seqs: number[]) => { log.push('flags ' + seqs.join(',')) }
+    } as unknown as FlutterStoreApi
+    const s = new BoardSession(store, { retryMs: 1 })
+    const states: string[] = []
+    s.onSaveState((st) => states.push(st))
+    await s.open('b')
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'p' })
+    s.apply({ t: 1, op: 'question', id: 'q', parent: 'P', text: 'q' })
+    expect(s.state.nodes.has('q')).toBe(true) // applied, kept in memory
+    s.undo()
+    await s.flush()
+    expect(states).toContain('retrying')
+    expect(states[states.length - 1]).toBe('saved')
+    expect(s.saveState).toBe('saved')
+    // nothing lost, nothing reordered: both appends (batched) before the flag flip
+    expect(log.join(' | ')).toMatch(/^append 1(,2)?( \| append 2)? \| flags 1,2$/)
   })
 })

@@ -1,14 +1,16 @@
 /**
  * BoardSession: one open board — its op log (History), its storage and its derived state.
- * Every op is handed to the store before it is applied: `apply` appends to History, whose change event issues the
- * store write (the IPC message is sent at once, in order), and only then is the state re-derived. Undo/redo/branching
+ * Every op is handed to the store before it is applied: `apply` appends to History, whose change event queues the
+ * store write (sent at once when the queue is idle), and only then is the state re-derived. Writes are awaited one
+ * at a time, in order; a failed write keeps the op in memory, sets `saveState` to 'retrying' (the UI shows it) and
+ * is retried with backoff until it is stored, so nothing is applied and then silently lost. Undo/redo/branching
  * persist their flag flips from `HistoryChange.flipped`, with each op's current flags looked up via `all()`.
  *
  * BoardStage: ties a session to the screen — cards (BoardView), links (canvas), layout (worker) and motion (springs,
  * camera, frame loop) — plus the minimal stage input (pan, pinch zoom, recentre).
  */
 import type { FlutterStoreApi } from '../../shared/api'
-import type { BoardNode, BoardState, HistoryChange, Op } from '../../shared/types'
+import type { BoardNode, BoardState, HistoryChange, Op, StoredOp } from '../../shared/types'
 import { derive } from '../../shared/derive'
 import { History } from './history'
 import { LayoutClient } from '../layout/client'
@@ -19,6 +21,12 @@ import { startLoop } from '../motion/loop'
 import { BoardView } from '../render/cards'
 import { drawLinks, type LinkColors } from '../render/links'
 
+export type SaveState = 'saved' | 'saving' | 'retrying'
+type Write =
+  | { kind: 'append'; id: string; ops: StoredOp[] }
+  | { kind: 'flags'; id: string; seqs: number[]; flags: { undone: boolean; dead: boolean } }
+const MAX_RETRY_MS = 30000
+
 export class BoardSession {
   boardId: string | null = null
   private history = new History()
@@ -27,10 +35,17 @@ export class BoardSession {
   private stale = false
   private fns = new Set<(s: BoardState) => void>()
   private notifyQueued = false
-  private writes: Promise<void> = Promise.resolve()
   private opening = 0
+  saveState: SaveState = 'saved'
+  private queue: Write[] = []
+  private draining = false
+  private waiters: Array<() => void> = []
+  private saveFns = new Set<(s: SaveState) => void>()
+  private retryMs: number
 
-  constructor(private store: FlutterStoreApi = window.flutter.store) {}
+  constructor(private store: FlutterStoreApi = window.flutter.store, opts: { retryMs?: number } = {}) {
+    this.retryMs = opts.retryMs ?? 500
+  }
 
   /** the derived live state (derived lazily: a burst of ops derives once) */
   get state(): BoardState {
@@ -79,9 +94,16 @@ export class BoardSession {
     return () => { this.fns.delete(fn) }
   }
 
-  /** resolves when every store write issued so far has settled */
+  /** resolves when every write queued so far is stored (it waits through retries) */
   flush(): Promise<void> {
-    return this.writes
+    if (!this.draining && !this.queue.length) return Promise.resolve()
+    return new Promise((r) => this.waiters.push(r))
+  }
+
+  /** 'saved', 'saving', or 'retrying' (a write failed: the work is kept in memory and retried with backoff) */
+  onSaveState(fn: (s: SaveState) => void): () => void {
+    this.saveFns.add(fn)
+    return () => { this.saveFns.delete(fn) }
   }
 
   private need(): void {
@@ -91,7 +113,7 @@ export class BoardSession {
   private persist(e: HistoryChange): void {
     const id = this.boardId
     if (!id) return
-    if (e.added) this.track(this.store.appendOps(id, [e.added]))
+    if (e.added) this.enqueue({ kind: 'append', id, ops: [e.added] })
     if (e.flipped?.length) {
       const all = new Map(this.history.all().map((o) => [o.seq, o]))
       const groups = new Map<string, { undone: boolean; dead: boolean; seqs: number[] }>()
@@ -103,13 +125,52 @@ export class BoardSession {
         if (!g) groups.set(k, (g = { undone: o.undone, dead: o.dead, seqs: [] }))
         g.seqs.push(seq)
       }
-      for (const g of groups.values()) this.track(this.store.setFlags(id, g.seqs, { undone: g.undone, dead: g.dead }))
+      for (const g of groups.values()) this.enqueue({ kind: 'flags', id, seqs: g.seqs, flags: { undone: g.undone, dead: g.dead } })
     }
   }
 
-  private track(p: Promise<void>): void {
-    const done = p.catch((err) => console.error('Flutter could not save the board:', err))
-    this.writes = Promise.all([this.writes, done]).then(() => undefined)
+  /** queue a write; writes go out one at a time, in order. Consecutive appends waiting behind the one in flight
+   *  travel together. The first write of an idle queue is sent at once (synchronously, before the op is applied). */
+  private enqueue(w: Write): void {
+    const last = this.queue[this.queue.length - 1]
+    const inFlight = this.draining && this.queue.length === 1
+    if (w.kind === 'append' && last?.kind === 'append' && last.id === w.id && !inFlight) last.ops.push(...w.ops)
+    else this.queue.push(w)
+    void this.drain()
+  }
+
+  private async drain(): Promise<void> {
+    if (this.draining) return
+    this.draining = true
+    this.setSave('saving')
+    let delay = this.retryMs
+    while (this.queue.length) {
+      const w = this.queue[0]
+      try {
+        if (w.kind === 'append') await this.store.appendOps(w.id, w.ops)
+        else await this.store.setFlags(w.id, w.seqs, w.flags)
+        this.queue.shift()
+        delay = this.retryMs
+        if (this.saveState === 'retrying') this.setSave('saving')
+      } catch (err) {
+        // the op stays applied and queued: retry with backoff until it is stored; never drop it
+        if (this.saveState !== 'retrying') console.warn('Flutter could not save the board; retrying:', err)
+        this.setSave('retrying')
+        await new Promise((r) => setTimeout(r, delay))
+        delay = Math.min(delay * 2, MAX_RETRY_MS)
+      }
+    }
+    this.draining = false
+    this.setSave('saved')
+    for (const f of this.waiters.splice(0)) f()
+  }
+
+  private setSave(s: SaveState): void {
+    if (s === this.saveState) return
+    this.saveState = s
+    for (const fn of [...this.saveFns]) {
+      try { fn(s) } catch (err) { console.error(err) }
+    }
   }
 
   private changed(): void {
@@ -143,6 +204,21 @@ function union(boxes: Box[]): Box | null {
     x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h)
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/**
+ * What the camera frames around card `at` (ids from `vis`, the shown and placed ones):
+ * - a card (or question) on a question: that question, its cards and sub-questions, and the question's parent;
+ * - a card on the problem: the problem, its own cards (its shape) and `at` — never the top-level questions, which
+ *   also hang from P and would make the focus most of the board.
+ */
+export function focusGroup(st: BoardState, at: string, vis: readonly string[]): string[] {
+  const an = st.nodes.get(at)
+  if (!an) return []
+  const qid = an.type === 'i' ? an.parent ?? 'P' : an.id
+  if (qid === 'P') return vis.filter((id) => id === 'P' || id === at || (st.nodes.get(id)?.parent === 'P' && st.nodes.get(id)?.type === 'i'))
+  const parent = st.nodes.get(qid)?.parent
+  return vis.filter((id) => id === qid || id === parent || st.nodes.get(id)?.parent === qid)
 }
 
 function readColors(): LinkColors {
@@ -324,6 +400,8 @@ export class BoardStage {
     for (const id of st.order) if (t.has(id) && !this.placed.has(id) && st.nodes.get(id)?.vis) fresh = id
     for (const id of t.keys()) this.placed.add(id)
     if (fresh && !first) this.newestId = fresh
+    // a board's first placement: the latest card is the one to keep in view
+    if (first) this.newestId = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id)).pop()
     this.view.setTargets(t)
     this.linksDirty = true
 
@@ -332,13 +410,9 @@ export class BoardStage {
     const board = union(vis.map(boxOf).filter((b): b is Box => !!b))
     if (!board) return
     const newest = this.newestId && st.nodes.get(this.newestId)?.vis ? boxOf(this.newestId) ?? undefined : undefined
-    // the focus: the newest card's question, with its cards, sub-questions and parent (else the latest card's)
+    // the focus: the newest card's question and its cards (else the latest card's)
     const at = (newest && this.newestId) || vis[vis.length - 1]
-    const an = st.nodes.get(at)!
-    const qid = an.type === 'i' ? an.parent ?? 'P' : an.id
-    const q = st.nodes.get(qid)
-    const group = vis.filter((id) => id === qid || st.nodes.get(id)?.parent === qid || id === q?.parent)
-    const focus = union(group.map(boxOf).filter((b): b is Box => !!b)) ?? board
+    const focus = union(focusGroup(st, at, vis).map(boxOf).filter((b): b is Box => !!b)) ?? board
     this.camera.focus(focus, {
       minScale: st.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE,
       keepOut: keepOut(innerWidth),
