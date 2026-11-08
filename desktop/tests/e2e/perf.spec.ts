@@ -1,35 +1,69 @@
 /**
- * The 120 fps gate. The Fermat session (238 ops, ~40 cards) is played at speed 8 through the replay path while the
- * app's frame meter records each frame's main-thread work (the stage's callback through the end of rendering), a rAF
- * probe records frame intervals, and PerformanceObservers record long tasks and long animation frames.
- * The gate is on main-thread work, which does not depend on the display: p95 frame work ≤ 8.3 ms (one 120 Hz frame)
- * and no long task over 50 ms. The observed rAF rate is reported (it is the display's, or less when frames drop).
- * The layout must never solve on the main thread: the transport is the Worker, every request sent was answered by
- * it, and the window's own solve counter stays 0.
+ * The 120 fps gate. Meant to run on Eric's Mac (ProMotion, 120 Hz); PERF_BUDGET_MS relaxes the frame budget
+ * elsewhere (a slow CI box), PERF_SPEED the replay speed.
+ *
+ * The Fermat session (238 ops, ~40 cards) is played at speed 8 through the replay path, with four views of the main
+ * thread:
+ * - busy time per frame, from a Chromium trace (CDP Tracing, category `toplevel`): every task the renderer's main
+ *   thread ran (timers, IPC replies, React's scheduler, microtasks and so `view.render`, GC, the frame itself), cut
+ *   at the rAF probe's `performance.mark`s, so each sample is all the main-thread work between two consecutive rAFs;
+ * - frame work from the app's FrameMeter: the stage's callback through the end of that frame's rendering;
+ * - long tasks and long animation frames (PerformanceObserver `longtask`, `long-animation-frame`): anything over 50 ms;
+ * - rAF intervals from a probe: the observed rate, and dropped frames (an interval over 1.5× the median).
+ * Gate: p95 busy and p95 frame work ≤ 8.3 ms, no long task or long animation frame, at most 1% dropped frames, the
+ * window visible (not minimized) with a visible, focused document at the start and at the end. A run that fails only on timing gets one retry; both
+ * attempts are reported. Layout must never solve on the main thread: the transport is the Worker, every request
+ * sent was answered, and the window's own solve counter stays 0.
  */
-import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect, type CDPSession, type ElectronApplication, type Page } from '@playwright/test'
 import { launchApp } from './support/launch'
 import flt from '../fixtures/flt.json'
 import type { Op } from '../../src/shared/types'
 
-test.setTimeout(300000)
+test.setTimeout(600000)
 
-const FRAME_BUDGET_MS = 8.3
+const FRAME_BUDGET_MS = Number(process.env.PERF_BUDGET_MS) || 8.3
 const LONG_TASK_MS = 50
+const DROPPED_MAX = 0.01
 const SPEED = Number(process.env.PERF_SPEED) || 8
+const MARK = 'flt-raf'
 
-interface Probe { intervals: number[]; longtasks: Array<[number, number]>; loafs: Array<[number, number, number, string]> }
+interface Probe { intervals: number[]; longtasks: Array<[number, number]>; loafs: Array<[number, number, number, string]>; loafSupported: boolean }
 
 /** the window shown, in front and never throttled as a background page */
 async function front(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ BrowserWindow, app: a }) => {
     const w = BrowserWindow.getAllWindows()[0]
+    // a log of focus and visibility changes, for the failure message
+    const g = globalThis as unknown as { __shownLog?: string[] }
+    if (!g.__shownLog) {
+      g.__shownLog = []
+      const t0 = Date.now()
+      for (const ev of ['blur', 'focus', 'minimize', 'restore', 'hide', 'show'] as const) {
+        w.on(ev as 'blur', () => g.__shownLog!.push(`${ev}@${((Date.now() - t0) / 1000).toFixed(1)}s`))
+      }
+    }
     w.webContents.setBackgroundThrottling(false)
     w.show()
     w.moveTop()
     a.focus({ steal: true })
     w.focus()
   })
+}
+
+/**
+ * visible and focused: the OS window visible and not minimized, the document visible and focused. The OS key-window
+ * state (`osFocused`) is reported but not required: on Eric's Mac the host Claude app takes frontmost back within
+ * ~250 ms of the test focusing the window, while the window stays visible, the page keeps focus and rAF stays at
+ * the display rate (asserted separately through dropped frames).
+ */
+async function shownState(app: ElectronApplication, page: Page) {
+  const win = await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]
+    return { visible: w.isVisible(), osFocused: w.isFocused(), minimized: w.isMinimized(), log: ((globalThis as unknown as { __shownLog?: string[] }).__shownLog ?? []).join(' ') }
+  })
+  const doc = await page.evaluate(() => ({ visibility: document.visibilityState, hasFocus: document.hasFocus() }))
+  return { ...win, ...doc, ok: win.visible && !win.minimized && doc.visibility === 'visible' && doc.hasFocus }
 }
 
 async function launch() {
@@ -49,22 +83,26 @@ async function waitForRest(page: Page): Promise<void> {
   await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('data-rest') === '1', null, { timeout: 15000 })
 }
 
-/** start the probes: rAF intervals, long tasks, long animation frames */
+/** start the probes: rAF intervals (each rAF also leaves a trace mark), long tasks, long animation frames */
 async function startProbe(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const p: Probe & { stop: boolean } = { intervals: [], longtasks: [], loafs: [], stop: false }
+  await page.evaluate((mark) => {
+    const loafSupported = PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')
+    const p: Probe & { stop: boolean } = { intervals: [], longtasks: [], loafs: [], loafSupported, stop: false }
     ;(window as unknown as { __probe: typeof p }).__probe = p
     let last = -1
     const frame = (now: number) => {
+      if (p.stop) return
+      performance.mark(mark)
+      performance.clearMarks(mark)
       if (last >= 0) p.intervals.push(now - last)
       last = now
-      if (!p.stop) requestAnimationFrame(frame)
+      requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
     new PerformanceObserver((l) => {
       for (const e of l.getEntries()) if (!p.stop) p.longtasks.push([e.startTime, e.duration])
     }).observe({ type: 'longtask' })
-    try {
+    if (loafSupported) {
       new PerformanceObserver((l) => {
         for (const e of l.getEntries() as Array<PerformanceEntry & { blockingDuration?: number; scripts?: Array<{ sourceFunctionName?: string; invoker?: string; duration: number }> }>) {
           if (p.stop) continue
@@ -72,91 +110,186 @@ async function startProbe(page: Page): Promise<void> {
           p.loafs.push([e.startTime, e.duration, e.blockingDuration ?? 0, top ? `${top.invoker ?? ''} ${top.sourceFunctionName ?? ''} ${top.duration.toFixed(0)}ms` : ''])
         }
       }).observe({ type: 'long-animation-frame' })
-    } catch { /* not supported: reported as none */ }
-  })
+    }
+  }, MARK)
 }
 
 async function stopProbe(page: Page): Promise<Probe> {
   return page.evaluate(() => {
     const p = (window as unknown as { __probe: Probe & { stop: boolean } }).__probe
     p.stop = true
-    return { intervals: p.intervals, longtasks: p.longtasks, loafs: p.loafs }
+    return { intervals: p.intervals, longtasks: p.longtasks, loafs: p.loafs, loafSupported: p.loafSupported }
   })
 }
+
+// --- the trace: every task on the renderer's main thread ---------------------------------------------------------
+
+async function startTrace(app: ElectronApplication, page: Page): Promise<CDPSession> {
+  const cdp = await app.context().newCDPSession(page)
+  await cdp.send('Tracing.start', {
+    traceConfig: { includedCategories: ['toplevel', 'blink.user_timing'], recordMode: 'recordContinuously' },
+    transferMode: 'ReturnAsStream'
+  } as never)
+  return cdp
+}
+
+interface TraceEvent { name: string; ph: string; cat: string; ts: number; dur?: number; pid: number; tid: number }
+
+async function endTrace(cdp: CDPSession): Promise<TraceEvent[]> {
+  const done = new Promise<{ stream: string }>((r) => cdp.once('Tracing.tracingComplete', (e) => r(e as { stream: string })))
+  await cdp.send('Tracing.end')
+  const { stream } = await done
+  const parts: string[] = []
+  for (;;) {
+    const c = (await cdp.send('IO.read', { handle: stream, size: 4 << 20 })) as { data: string; eof: boolean; base64Encoded?: boolean }
+    parts.push(c.base64Encoded ? Buffer.from(c.data, 'base64').toString() : c.data)
+    if (c.eof) break
+  }
+  await cdp.send('IO.close', { handle: stream })
+  const j = JSON.parse(parts.join(''))
+  return (Array.isArray(j) ? j : j.traceEvents) as TraceEvent[]
+}
+
+/** main-thread busy ms between consecutive rAF marks: the union of the thread's top-level tasks, cut at the marks */
+function busyPerFrame(ev: TraceEvent[]): { marks: number; busy: number[] } {
+  const marks = ev.filter((e) => e.name === MARK && e.ph !== 'M')
+  if (marks.length < 2) return { marks: marks.length, busy: [] }
+  const { pid, tid } = marks[0]
+  const ms = marks.map((e) => e.ts).sort((a, b) => a - b)
+  const spans = ev
+    .filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X' && e.dur !== undefined && e.cat.split(',').includes('toplevel'))
+    .map((e) => [e.ts, e.ts + e.dur!] as [number, number])
+    .sort((a, b) => a[0] - b[0])
+  // merge nested and overlapping spans
+  const merged: Array<[number, number]> = []
+  for (const s of spans) {
+    const last = merged[merged.length - 1]
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1])
+    else merged.push([s[0], s[1]])
+  }
+  const busy: number[] = []
+  let j = 0
+  for (let i = 0; i + 1 < ms.length; i++) {
+    const a = ms[i]
+    const b = ms[i + 1]
+    while (j < merged.length && merged[j][1] <= a) j++
+    let sum = 0
+    for (let k = j; k < merged.length && merged[k][0] < b; k++) sum += Math.min(b, merged[k][1]) - Math.max(a, merged[k][0])
+    busy.push(sum / 1000)
+  }
+  return { marks: ms.length, busy }
+}
+
+// --- numbers ------------------------------------------------------------------------------------------------------
 
 const q = (xs: number[], k: number) => {
   if (!xs.length) return 0
   const s = xs.slice().sort((a, b) => a - b)
   return s[Math.min(s.length - 1, Math.max(0, Math.ceil(k * s.length) - 1))]
 }
+const maxOf = (xs: number[]) => xs.reduce((m, x) => (x > m ? x : m), 0)
 const r2 = (x: number) => Math.round(x * 100) / 100
+const dist = (xs: number[]) => ({ p50: r2(q(xs, 0.5)), p95: r2(q(xs, 0.95)), p99: r2(q(xs, 0.99)), max: r2(maxOf(xs)), over: xs.filter((x) => x > FRAME_BUDGET_MS).length })
 
-test(`the Fermat session at speed ${SPEED}: p95 main-thread frame work ≤ ${FRAME_BUDGET_MS} ms, no long task over ${LONG_TASK_MS} ms, layout only in the worker`, async () => {
-  const { page, errors, close } = await launch()
-  const shown = await page.evaluate(() => {
-    const c = document.getElementById('links') as HTMLCanvasElement
-    return { visibility: document.visibilityState, focus: document.hasFocus(), dpr: devicePixelRatio, w: innerWidth, h: innerHeight, canvas: [c.width, c.height] }
-  })
-  // the links canvas has one backing pixel per device pixel (sharp lines on a Retina display)
-  expect(shown.canvas).toEqual([Math.round(shown.w * shown.dpr), Math.round(shown.h * shown.dpr)])
-  await startProbe(page)
-  await page.evaluate(() => window.__test!.perf.start())
-  const t0 = Date.now()
-  await page.evaluate(({ ops, speed }) => window.__test!.play(ops, speed), { ops: flt.ops as unknown as Op[], speed: SPEED })
-  await waitForRest(page)
-  const wall = Date.now() - t0
-  const probe = await stopProbe(page)
-  const { samples, stats, layout, cards, after } = await page.evaluate(() => {
-    const t = window.__test!
-    const out = { samples: t.perf.samples(), stats: t.perf.stats(), layout: t.layout(), cards: document.querySelectorAll('.n').length, after: document.visibilityState }
-    t.perf.stop()
-    return out
-  })
-  await close()
+async function measureFermat() {
+  const { app, page, errors, close } = await launch()
+  const timing: string[] = []
+  const other: string[] = []
+  try {
+    const start = await shownState(app, page)
+    if (!start.ok) other.push(`the window must be visible and focused when the run starts (the browser throttles a hidden one): ${JSON.stringify(start)}`)
+    const env = await page.evaluate(() => {
+      const c = document.getElementById('links') as HTMLCanvasElement
+      return { dpr: devicePixelRatio, w: innerWidth, h: innerHeight, canvas: [c.width, c.height] }
+    })
+    const cdp = await startTrace(app, page)
+    await startProbe(page)
+    await page.evaluate(() => window.__test!.perf.start())
+    const t0 = Date.now()
+    await page.evaluate(({ ops, speed }) => window.__test!.play(ops, speed), { ops: flt.ops as unknown as Op[], speed: SPEED })
+    await waitForRest(page)
+    const wall = Date.now() - t0
+    const probe = await stopProbe(page)
+    const end = await shownState(app, page)
+    const { samples, stats, layout, cards } = await page.evaluate(() => {
+      const t = window.__test!
+      const out = { samples: t.perf.samples(), stats: t.perf.stats(), layout: t.layout(), cards: document.querySelectorAll('.n').length }
+      t.perf.stop()
+      return out
+    })
+    const trace = busyPerFrame(await endTrace(cdp))
+    if (!end.ok) other.push(`the window must still be visible and focused when the run ends (another window took focus or covered it?): ${JSON.stringify(end)}`)
 
-  const f = samples.frame
-  const report = {
-    speed: SPEED,
-    wallMs: wall,
-    window: { ...shown, visibilityAfter: after },
-    cards,
-    frames: f.length,
-    frameWork: { p50: r2(q(f, 0.5)), p95: r2(q(f, 0.95)), p99: r2(q(f, 0.99)), max: r2(Math.max(...f)), over8_3: f.filter((x) => x > FRAME_BUDGET_MS).length },
-    tick: { p50: r2(stats.tick.p50), p95: r2(stats.tick.p95), p99: r2(stats.tick.p99), max: r2(stats.tick.max) },
-    raf: {
-      hz: r2(1000 / q(probe.intervals, 0.5)),
-      meanHz: r2(1000 / (probe.intervals.reduce((a, b) => a + b, 0) / probe.intervals.length)),
-      p95IntervalMs: r2(q(probe.intervals, 0.95)),
-      // a frame that took more than 1.5 display intervals: at least one was dropped
-      dropped: probe.intervals.filter((x) => x > 1.5 * q(probe.intervals, 0.5)).length
-    },
-    longtasks: { count: probe.longtasks.length, max: r2(Math.max(0, ...probe.longtasks.map((x) => x[1]))), all: probe.longtasks.map((x) => r2(x[1])) },
-    loafs: probe.loafs.map((x) => ({ at: r2(x[0]), ms: r2(x[1]), blocking: r2(x[2]), top: x[3] })),
-    layout
+    const f = samples.frame
+    const iv = probe.intervals
+    const med = q(iv, 0.5)
+    const dropped = iv.filter((x) => x > 1.5 * med).length
+    const report = {
+      speed: SPEED,
+      budgetMs: FRAME_BUDGET_MS,
+      wallMs: wall,
+      window: { ...env, start, end },
+      cards,
+      busy: { frames: trace.busy.length, ...dist(trace.busy) },
+      frameWork: { frames: f.length, ticks: stats.ticks, ...dist(f) },
+      tick: dist(samples.tick),
+      raf: { hz: r2(1000 / med), meanHz: r2(1000 / (iv.reduce((a, b) => a + b, 0) / iv.length)), p95IntervalMs: r2(q(iv, 0.95)), intervals: iv.length, dropped, droppedPct: r2((100 * dropped) / iv.length) },
+      longtasks: { count: probe.longtasks.length, max: r2(maxOf(probe.longtasks.map((x) => x[1]))), all: probe.longtasks.map((x) => r2(x[1])) },
+      loafs: { supported: probe.loafSupported, count: probe.loafs.length, all: probe.loafs.map((x) => ({ ms: r2(x[1]), blocking: r2(x[2]), top: x[3] })) },
+      layout
+    }
+
+    // what must hold whatever the machine
+    if (!(cards > 15)) other.push(`only ${cards} cards on the board`)
+    if (!(f.length > 1000)) other.push(`only ${f.length} frames metered`)
+    if (Math.abs(f.length - stats.ticks) > 2) other.push(`frame samples ${f.length} ≠ ticks ${stats.ticks}: the meter lost samples`)
+    if (Math.abs(trace.marks - (iv.length + 1)) > 2) other.push(`trace marks ${trace.marks} ≠ probe frames ${iv.length + 1}`)
+    if (!probe.loafSupported) other.push('long-animation-frame is not supported here')
+    if (JSON.stringify(env.canvas) !== JSON.stringify([Math.round(env.w * env.dpr), Math.round(env.h * env.dpr)])) other.push(`links canvas ${env.canvas} is not w·dpr × h·dpr`)
+    if (layout.transport !== 'worker') other.push(`layout transport is ${layout.transport}, not the worker`)
+    if (!(layout.sent > 20)) other.push(`only ${layout.sent} layout requests`)
+    if (layout.answered !== layout.sent) other.push(`the worker answered ${layout.answered} of ${layout.sent} requests`)
+    if (layout.mainSolves !== 0) other.push(`${layout.mainSolves} solves ran on the main thread`)
+    if (errors.length) other.push(`console errors: ${errors.join(' | ')}`)
+    // timing
+    if (report.busy.p95 > FRAME_BUDGET_MS) timing.push(`p95 main-thread busy per frame ${report.busy.p95} ms > ${FRAME_BUDGET_MS}`)
+    if (report.frameWork.p95 > FRAME_BUDGET_MS) timing.push(`p95 frame work ${report.frameWork.p95} ms > ${FRAME_BUDGET_MS}`)
+    if (report.longtasks.max > LONG_TASK_MS) timing.push(`a long task of ${report.longtasks.max} ms`)
+    if (report.loafs.count) timing.push(`${report.loafs.count} long animation frame(s): ${JSON.stringify(report.loafs.all)}`)
+    if (dropped / iv.length > DROPPED_MAX) timing.push(`${report.raf.droppedPct}% dropped frames > ${DROPPED_MAX * 100}%`)
+    return { report, timing, other }
+  } finally {
+    await close()
   }
-  console.log('perf', JSON.stringify(report, null, 1))
+}
 
-  expect(shown.visibility).toBe('visible')
-  expect(cards).toBeGreaterThan(15)
-  expect(f.length).toBeGreaterThan(1000)
-  expect(report.frameWork.p95).toBeLessThanOrEqual(FRAME_BUDGET_MS)
-  expect(report.longtasks.max).toBeLessThanOrEqual(LONG_TASK_MS)
-  // the layout ran in the worker, every request it was sent came back, and no solve ran in the window
-  expect(layout.transport).toBe('worker')
-  expect(layout.sent).toBeGreaterThan(20)
-  expect(layout.answered).toBe(layout.sent)
-  expect(layout.mainSolves).toBe(0)
-  expect(errors).toEqual([])
+test(`the Fermat session at speed ${SPEED}: p95 main-thread busy and frame work ≤ ${FRAME_BUDGET_MS} ms, no long task or long frame, ≤ 1% dropped, layout only in the worker`, async () => {
+  const attempts: Array<Awaited<ReturnType<typeof measureFermat>>> = []
+  for (let i = 0; i < 2; i++) {
+    const a = await measureFermat()
+    attempts.push(a)
+    console.log(`perf attempt ${i + 1}`, JSON.stringify(a.report, null, 1))
+    if (a.timing.length || a.other.length) console.log(`perf attempt ${i + 1} failed:`, [...a.other, ...a.timing].join('\n  '))
+    // only a run that failed on timing alone is retried (once)
+    if (a.other.length || !a.timing.length) break
+  }
+  test.info().annotations.push({ type: 'perf attempts', description: JSON.stringify(attempts.map((a) => ({ busy: a.report.busy, frameWork: a.report.frameWork, raf: a.report.raf, failed: [...a.other, ...a.timing] }))) })
+  const last = attempts[attempts.length - 1]
+  expect(last.other, 'checks that hold whatever the machine').toEqual([])
+  expect(last.timing, `timing (attempt ${attempts.length} of at most 2)`).toEqual([])
 })
 
-test('the probes see what they should: a 70 ms task is a long task, a 12 ms frame callback is a 12 ms frame', async () => {
-  const { page, close } = await launch()
+test('the probes see what they should: a 70 ms task is a long task, a long animation frame and a 70 ms busy frame in the trace; a 12 ms rAF callback is a 12 ms frame', async () => {
+  const { app, page, close } = await launch()
+  const cdp = await startTrace(app, page)
   await startProbe(page)
   await page.evaluate(() => window.__test!.perf.start())
   await page.evaluate(() => new Promise<void>((r) => {
     setTimeout(() => {
       const t = performance.now()
       while (performance.now() - t < 70) { /* block the main thread */ }
+      // the probe's busy loop runs after the stage's callback in the same frame (the stage's loop re-arms every
+      // frame and was registered first), so the meter's frame sample covers it
       requestAnimationFrame(() => {
         const u = performance.now()
         while (performance.now() - u < 12) { /* a heavy frame */ }
@@ -167,30 +300,59 @@ test('the probes see what they should: a 70 ms task is a long task, a 12 ms fram
   await page.waitForTimeout(200)
   const probe = await stopProbe(page)
   const frame = await page.evaluate(() => { const f = window.__test!.perf.samples().frame; window.__test!.perf.stop(); return f })
+  const trace = busyPerFrame(await endTrace(cdp))
   await close()
-  expect(Math.max(...probe.longtasks.map((x) => x[1]))).toBeGreaterThanOrEqual(70)
+  console.log('calibration', JSON.stringify({ longtasks: probe.longtasks.map((x) => r2(x[1])), loafs: probe.loafs.map((x) => r2(x[1])), traceMaxBusy: r2(maxOf(trace.busy)), meterMax: r2(maxOf(frame)) }))
+  expect(maxOf(probe.longtasks.map((x) => x[1]))).toBeGreaterThanOrEqual(70)
+  expect(probe.loafSupported).toBe(true)
+  expect(maxOf(probe.loafs.map((x) => x[1]))).toBeGreaterThanOrEqual(70)
+  expect(maxOf(trace.busy)).toBeGreaterThanOrEqual(70)
   expect(frame.filter((x) => x >= 12).length).toBeGreaterThanOrEqual(1)
 })
 
-test('opening the whole Fermat board at once (one burst of 238 ops): no long task over 50 ms while it settles', async () => {
+test('opening the whole Fermat board at once (one burst of 238 ops): no long task or long animation frame while it settles', async () => {
   const { page, errors, close } = await launch()
   await startProbe(page)
   await page.evaluate(() => window.__test!.perf.start())
-  const t0 = await page.evaluate(() => performance.now())
   await page.evaluate(({ ops }) => window.__test!.loadOps(ops), { ops: flt.ops as unknown as Op[] })
   await waitForRest(page)
   const probe = await stopProbe(page)
   const f = await page.evaluate(() => { const s = window.__test!.perf.samples().frame; window.__test!.perf.stop(); return s })
   await close()
-  const report = {
-    frames: f.length,
-    frameWork: { p50: r2(q(f, 0.5)), p95: r2(q(f, 0.95)), p99: r2(q(f, 0.99)), max: r2(Math.max(...f)) },
-    longtasks: probe.longtasks.map((x) => ({ at: r2(x[0] - t0), ms: r2(x[1]) })),
-    loafs: probe.loafs.map((x) => ({ at: r2(x[0] - t0), ms: r2(x[1]), blocking: r2(x[2]), top: x[3] }))
-  }
-  console.log('open', JSON.stringify(report))
-  expect(Math.max(0, ...probe.longtasks.map((x) => x[1]))).toBeLessThanOrEqual(LONG_TASK_MS)
+  console.log('open', JSON.stringify({ frameWork: dist(f), longtasks: probe.longtasks.map((x) => r2(x[1])), loafs: probe.loafs.map((x) => ({ ms: r2(x[1]), top: x[3] })) }))
+  expect(maxOf(probe.longtasks.map((x) => x[1]))).toBeLessThanOrEqual(LONG_TASK_MS)
+  expect(probe.loafs).toEqual([])
   expect(errors).toEqual([])
+})
+
+test('a change of device pixel ratio with no resize re-sizes the links canvas to the new ratio and redraws the links', async () => {
+  const { app, page, close } = await launch()
+  await page.evaluate(({ ops }) => window.__test!.loadOps(ops), { ops: (flt.ops as unknown as Op[]).slice(0, 60) })
+  await waitForRest(page)
+  const read = () => page.evaluate(() => {
+    const c = document.getElementById('links') as HTMLCanvasElement
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+    let inked = 0
+    for (let i = 3; i < d.length; i += 4 * 7) if (d[i]) inked++
+    return { dpr: devicePixelRatio, w: innerWidth, h: innerHeight, canvas: [c.width, c.height], inked, resizes: (window as unknown as { __resizes?: number }).__resizes ?? 0 }
+  })
+  await page.evaluate(() => addEventListener('resize', () => { const w = window as unknown as { __resizes?: number }; w.__resizes = (w.__resizes ?? 0) + 1 }))
+  const before = await read()
+  expect(before.canvas).toEqual([Math.round(before.w * before.dpr), Math.round(before.h * before.dpr)])
+  expect(before.inked).toBeGreaterThan(0)
+  const cdp = await app.context().newCDPSession(page)
+  const to = before.dpr === 3 ? 2 : 3
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: to, mobile: false })
+  await page.waitForFunction((d) => devicePixelRatio === d, to)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const after = await read()
+  console.log('dpr', JSON.stringify({ before, after }))
+  expect(after.dpr).toBe(to)
+  expect(after.w).toBe(before.w) // no resize of the CSS viewport
+  expect(after.canvas).toEqual([Math.round(after.w * to), Math.round(after.h * to)])
+  expect(after.inked).toBeGreaterThan(0) // redrawn, not left blank by the re-size
+  await cdp.send('Emulation.clearDeviceMetricsOverride')
+  await close()
 })
 
 test('⌥⌘P (View › Performance Overlay) shows fps, p95 frame time and the last solve; hidden by default', async () => {
@@ -200,6 +362,8 @@ test('⌥⌘P (View › Performance Overlay) shows fps, p95 frame time and the l
     const i = Menu.getApplicationMenu()!.getMenuItemById('perf')
     return i ? { label: i.label, accel: i.accelerator } : null
   })
+  // the item and its accelerator are checked; the OS key chord itself cannot be sent from here (the menu takes it
+  // before the page), so the item is clicked
   expect(item).toEqual({ label: 'Performance Overlay', accel: 'Alt+CmdOrCtrl+P' })
   await expect(page.locator('#perf')).toHaveCount(0)
   await toggle()

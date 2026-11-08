@@ -404,3 +404,12 @@ describe('localShape', () => {
     expect(localShape(q, [k('a', 'check'), k('b', 'example')], [])).toBe('fan')
   })
 })
+
+describe('solve counter', () => {
+  it('every solve counts itself on its realm (the e2e reads the window\'s: 0)', () => {
+    const g = globalThis as { __flutterSolves?: number }
+    const before = g.__flutterSolves ?? 0
+    solve({ nodes: [{ id: 'P', type: 'P', vis: true, w: 300, h: 120 }], viewport: { w: 1440, h: 900, margin: 310 } }, new Map())
+    expect(g.__flutterSolves).toBe(before + 1)
+  })
+})

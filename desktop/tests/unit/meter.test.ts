@@ -46,4 +46,30 @@ describe('frame meter', () => {
     expect(m.samples().frame[0]).toBeGreaterThanOrEqual(5)
     release()
   })
+
+  it('frames whose messages are still in flight when the next frame begins are each measured from their own start', async () => {
+    const m = new FrameMeter()
+    const release = m.hold()
+    const busy = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms) { /* work */ } }
+    m.begin(0); busy(8); m.end() // a slow frame
+    m.begin(8.3); m.end() // the next frame, before the first one's message was delivered
+    m.begin(16.6); m.end()
+    await new Promise((r) => setTimeout(r, 20))
+    const f = m.samples().frame
+    expect(f).toHaveLength(3) // nothing lost
+    expect(f[0]).toBeGreaterThanOrEqual(8) // the slow one kept its own start
+    expect(f[0]).toBeGreaterThan(f[2])
+    expect(m.stats().ticks).toBe(3)
+    release()
+  })
+
+  it('a message posted before a reset is not counted after it', async () => {
+    const m = new FrameMeter()
+    const release = m.hold()
+    m.begin(0); m.end()
+    m.reset()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(m.samples().frame).toEqual([])
+    release()
+  })
 })
