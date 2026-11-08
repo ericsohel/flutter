@@ -333,6 +333,8 @@ The ledger deferred this to the start of Plan 2. `src/renderer/model/session.ts`
   - replies are applied with that step;
   - on undo, redo, new problem or board switch, call `brain.cancel({board, step})` and ignore replies for steps that are no longer live.
 - When the Brain is unavailable, use local fallbacks only.
+  - Keep asking for status: call `brain.status()` every 60 s while it's offline, since main only re-checks on an ask. Claude must come back on his own once the user logs in.
+  - Test: `offline → online after a status flip: the next line goes to the Brain`.
 - A card waiting on the Scribe shows `tidying…` until its reply applies or fails.
 
 - [ ] **Step 1: Failing tests:**
