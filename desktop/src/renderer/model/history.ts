@@ -85,6 +85,13 @@ export class History {
     return true
   }
 
+  /** true when step `step` has ops and none of them is undone */
+  isLive(step: number): boolean {
+    let any = false
+    for (const o of this.ops) if (o.step === step) { if (o.undone) return false; any = true }
+    return any
+  }
+
   live(): Op[] { return this.ops.filter((o) => !o.undone).map((o) => o.op) }
   all(): StoredOp[] { return this.ops.map((o) => ({ ...o })) }
 

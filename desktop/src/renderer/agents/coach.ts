@@ -379,8 +379,9 @@ export class CoachStream {
 
 // ---------- offline ----------
 
-/** L733-760: Pólya's habits without Claude, each at the right moment and only once (`once` holds the keys already used, per board) */
-export function habits(ev: CoachEvent, st: BoardState, once: Set<string>, t: number = Date.now()): Op[] {
+/** L733-760: Pólya's habits without Claude, each at the right moment and only once (`once` holds the keys already used, per board).
+ *  `fx.select` is set to a question the Pen should move to (the prototype's `select`, not an op): the coordinator does it. */
+export function habits(ev: CoachEvent, st: BoardState, once: Set<string>, t: number = Date.now(), fx?: { select?: string }): Op[] {
   const out: Op[] = []
   const first = (k: string): boolean => (once.has(k) ? false : (once.add(k), true))
   const say = (at: string, text: string, tone: string | null = null): Op[] => (out.push(think(t, at, text, tone)), out)
@@ -431,9 +432,11 @@ export function habits(ev: CoachEvent, st: BoardState, once: Set<string>, t: num
     const tries = on.filter((k) => k.kind === 'attempt' || k.kind === 'conjecture').length
     const checks = on.filter((k) => k.kind === 'check').length
     if (tries >= 3 && !checks && first('cold' + q.id)) return say(q.id, 'Several tries and no checks yet. What is each attempt really asking?', 'colder')
-    // the prototype also selected the question here (a Pen action, not an op): Task 8 may do that
-    if (n.kind === 'check' && /✓|works|passes|yes/i.test(n.text) && tries && first('close' + q.id))
+    // the prototype also selected the question here: a Pen action, not an op, so it is handed back in `fx`
+    if (n.kind === 'check' && /✓|works|passes|yes/i.test(n.text) && tries && first('close' + q.id)) {
+      if (fx) fx.select = q.id
       return say(q.id, 'That check holds. Can you close this question? Write “claim: …” in your own words.', 'warmer')
+    }
     if (on.length === 3 && !on.some((k) => k.kind === 'example') && first('ex' + q.id)) return say(q.id, 'Try one small example on this question.')
   }
   return out

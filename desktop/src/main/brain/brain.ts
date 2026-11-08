@@ -94,8 +94,11 @@ export class Brain {
     this.deps.settings.set(`model.${checkRole(role)}`, checkModel(model))
   }
 
+  /** while Claude is unavailable, a status asked 60 s or more after the last check checks again (the renderer polls
+   *  it, so Claude comes back once the person logs in, without waiting for an ask) */
   async status(): Promise<BrainStatus> {
     if (this.checking) await this.checking
+    if (this.current && !this.current.available && this.now() - this.lastCheck >= RECHECK_MS) await this.recheck()
     return this.current ?? { available: false, reason: 'not checked yet' }
   }
 

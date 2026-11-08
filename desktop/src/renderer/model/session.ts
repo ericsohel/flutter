@@ -30,6 +30,10 @@ export const titleOf = (st: BoardState): string | null => {
 /** a step's subject: its highest-ranked op's card (the latest of equal rank), and whether the step added a card */
 interface StepSubject { id: string; rank: number; adds: boolean }
 
+/** the board's history moved under the agents: a step was undone or redone (`step`), or another board (or none)
+ *  replaced `board` (`step` null). Calls and timers for that step and later ones, or for that board, are void. */
+export interface Rewind { kind: 'undo' | 'redo' | 'board'; board: string | null; step: number | null }
+
 /** a fresh deep copy (a snapshot is folded into; it must never change) */
 const cloneState = (st: BoardState): BoardState => structuredClone(st)
 
@@ -66,6 +70,7 @@ export class BoardSession {
   private opening = 0
   private writes: WriteQueue
   private appliedFns = new Set<(ops: Op[], step: number) => void>()
+  private rewindFns = new Set<(e: Rewind) => void>()
 
   constructor(private store: FlutterStoreApi = window.flutter.store, opts: { retryMs?: number } = {}) {
     this.writes = new WriteQueue(store, opts.retryMs ?? 500)
@@ -153,6 +158,7 @@ export class BoardSession {
   }
 
   private reset(id: string | null, h: History, ephemeral: boolean): void {
+    const was = this.boardId
     this.unsub?.()
     this.unsub = null
     this.ephemeral = ephemeral
@@ -166,6 +172,7 @@ export class BoardSession {
     this.steps.clear()
     for (const o of h.all()) this.note(o.step, o.op)
     this.setSubject(this.liveSubject(), 'open')
+    if (was !== null) this.rewound({ kind: 'board', board: was, step: null })
   }
 
   /** record op's subject on its step; true when it is the step's subject now */
@@ -199,9 +206,11 @@ export class BoardSession {
     this.history.beginStep()
   }
 
-  apply(op: Op): void {
+  /** `step`: the step the op belongs to (default: the current one); an agent's reply names the step it was asked
+   *  for, so undoing that step takes the reply back with it */
+  apply(op: Op, at?: number): void {
     this.need()
-    const { step } = this.history.append(op) // → persist(): the store write is issued here, before the state changes
+    const { step } = this.history.append(op, at) // → persist(): the store write is issued here, before the state changes
     if (this.note(step, op)) this.setSubject(this.steps.get(step)!.id, isAgentOp(op) ? 'agent' : 'write')
     this.changed()
     // not while a replay or the demo plays (their ops are not the person's or an agent's doing)
@@ -217,6 +226,23 @@ export class BoardSession {
     return () => { this.appliedFns.delete(fn) }
   }
 
+  /** `fn` hears of every undo, redo and board switch, synchronously, before any listener of `onChange` */
+  onRewind(fn: (e: Rewind) => void): () => void {
+    this.rewindFns.add(fn)
+    return () => { this.rewindFns.delete(fn) }
+  }
+
+  private rewound(e: Rewind): void {
+    for (const fn of [...this.rewindFns]) {
+      try { fn(e) } catch (err) { console.error(err) }
+    }
+  }
+
+  /** true when step `step` is on the board (it has ops, none undone) */
+  isLive(step: number): boolean {
+    return this.history.isLive(step)
+  }
+
   /** the step of the newest live (not undone) step: the one the next action belongs to; agents tag requests with it
    *  (0 on a board with no live step) */
   currentStep(): number {
@@ -230,6 +256,7 @@ export class BoardSession {
     if (!this.history.undo()) return
     const was = st === null ? undefined : this.steps.get(st)
     this.setSubject(was && !was.adds ? was.id : this.liveSubject(), 'undo')
+    if (st !== null && this.boardId) this.rewound({ kind: 'undo', board: this.boardId, step: st })
     this.changed()
   }
   /** redo frames the subject the step had when first done */
@@ -237,6 +264,7 @@ export class BoardSession {
     const st = this.history.nextRedo
     if (!this.history.redo()) return
     this.setSubject((st !== null && this.steps.get(st)?.id) || this.liveSubject(), 'redo')
+    if (st !== null && this.boardId) this.rewound({ kind: 'redo', board: this.boardId, step: st })
     this.changed()
   }
 

@@ -335,7 +335,12 @@ describe('habits (offline)', () => {
     )
     expect(habits({ type: 'placed', id: 'u4' }, st, new Set())).toMatchObject([{ at: 'u1', tone: 'colder', text: 'Several tries and no checks yet. What is each attempt really asking?' }])
     const ck = board({ op: 'question', id: 'u1', parent: 'P', text: 'q' }, { op: 'idea', id: 'u2', on: 'u1', kind: 'conjecture', text: 'a' }, { op: 'idea', id: 'u3', on: 'u1', kind: 'check', text: 'works on abc ✓' })
-    expect(thinks(habits({ type: 'placed', id: 'u3' }, ck, new Set()))).toEqual(['That check holds. Can you close this question? Write “claim: …” in your own words.'])
+    const fxs: { select?: string } = {}
+    expect(thinks(habits({ type: 'placed', id: 'u3' }, ck, new Set(), 0, fxs))).toEqual(['That check holds. Can you close this question? Write “claim: …” in your own words.'])
+    expect(fxs.select).toBe('u1') // the prototype also selected the question (a Pen action: the coordinator does it)
+    const none: { select?: string } = {}
+    habits({ type: 'placed', id: 'u4' }, st, new Set(), 0, none)
+    expect(none.select).toBeUndefined()
   })
 })
 

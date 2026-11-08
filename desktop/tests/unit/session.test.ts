@@ -383,4 +383,31 @@ describe('BoardSession boards: new, titled, restored', () => {
     expect(r.currentStep()).toBe(1)
     await s.flush()
   })
+  it('an agent op lands on the step it names; isLive and onRewind follow undo, redo and board switches', async () => {
+    const { store } = fakeStore()
+    const s = new BoardSession(store)
+    await s.open('b')
+    const rw: string[] = []
+    s.onRewind((e) => rw.push(e.kind + ':' + e.board + ':' + e.step))
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'p' })
+    s.beginStep()
+    s.apply({ t: 1, op: 'question', id: 'u1', parent: 'P', text: 'q?' })
+    // the coach's note for step 1 arrives after step 2 began: it joins step 1
+    s.apply({ t: 2, op: 'think', at: 'P', text: 'hi', tone: null }, 1)
+    expect(s.isLive(1)).toBe(true)
+    expect(s.isLive(2)).toBe(true)
+    expect(s.isLive(9)).toBe(false)
+    s.undo()
+    expect(s.isLive(2)).toBe(false)
+    expect(s.state.notes.map((n) => n.text)).toEqual(['hi']) // step 1's note stays
+    s.redo()
+    s.undo()
+    s.undo()
+    expect(s.state.notes).toEqual([]) // undoing step 1 takes its note too
+    expect(s.isLive(1)).toBe(false)
+    s.openNew()
+    expect(rw).toEqual(['undo:b:2', 'redo:b:2', 'undo:b:2', 'undo:b:1', 'board:b:null'])
+    await s.flush()
+  })
 })

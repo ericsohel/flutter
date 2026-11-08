@@ -267,6 +267,24 @@ describe('Brain', () => {
     expect(checks).toBe(2)
   })
 
+  it('status() while unavailable re-checks once 60 s have passed (the renderer polls it), never sooner', async () => {
+    let t = 0
+    let state: BrainStatus = { available: false, reason: 'logged out' }
+    let checks = 0
+    const brain = new Brain({ run: manualRunner().run, check: async () => { checks++; return state }, settings: memSettings(), logFile: null, now: () => t })
+    expect(await brain.status()).toEqual({ available: false, reason: 'logged out' })
+    t = 59_999
+    await brain.status()
+    expect(checks).toBe(1)
+    state = { available: true }
+    t = 60_000
+    expect(await brain.status()).toEqual({ available: true })
+    expect(checks).toBe(2)
+    t = 500_000
+    await brain.status() // available: no check
+    expect(checks).toBe(2)
+  })
+
   it('a call waiting on a re-check is cancelled by a cancel that comes meanwhile', async () => {
     let t = 0
     let release!: (s: BrainStatus) => void
