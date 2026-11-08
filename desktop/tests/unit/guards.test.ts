@@ -92,10 +92,10 @@ describe('noteGuard', () => {
     const bad = others.filter((n) => !noteGuard(n.text, n.st))
     // eslint-disable-next-line no-console
     if (process.env.SHOW_REJECTED) console.log(bad.map((n) => n.i + ' ' + n.text).join('\n'))
-    // Rate is 93.1% (17 of 247 rejected), under the 95% the brief asked for: 15 of the 17 are numbers the coach introduced as a
-    // smaller or bigger case ("n=4", "$n=100$"), 2 are method names the board never said (two pointers). See the task report.
-    expect(bad.map((n) => n.i)).toEqual([70, 72, 199, 369, 371, 374, 390, 392, 393, 394, 416, 430, 435, 561, 621, 641, 650])
-    expect(1 - bad.length / others.length).toBeGreaterThanOrEqual(0.93)
+    // Rate is 95.5% (11 of 247 rejected): 8 are numbers that are not small case parameters ("n=100", "n=40", "0.01", counts),
+    // 1 is "n = 1, 2, 3" (only the first is a parameter), 2 are method names the board never said (two pointers).
+    expect(bad.map((n) => n.i)).toEqual([72, 199, 369, 390, 392, 393, 394, 430, 561, 621, 650])
+    expect(1 - bad.length / others.length).toBeGreaterThanOrEqual(0.955)
     expect(rejected.length).toBe(leaks.length + bad.length)
   })
 
@@ -131,6 +131,17 @@ describe('noteGuard', () => {
     expect(noteGuard('It printed 42, as you wrote.', ran)).toBe(true)
     const claim = board({ op: 'question', id: 'u1', parent: 'P', text: 'why?' }, { op: 'close', id: 'u1', claim: 'it is 17' })
     expect(noteGuard('So 17 it is.', claim)).toBe(true)
+  })
+  it('lets a small case parameter through, and nothing else off the board', () => {
+    const st = board()
+    expect(noteGuard('Try n = 4.', st)).toBe(true)
+    expect(noteGuard('Try $n=4$ by hand.', st)).toBe(true)
+    expect(noteGuard('What if k is 5?', st)).toBe(true)
+    expect(noteGuard('The answer is 8.', st)).toBe(false)
+    expect(noteGuard('Try n = 40.', st)).toBe(false)
+    expect(noteGuard('Try n = 4 and get 9.', st)).toBe(false)
+    expect(noteGuard('What do 1, 2 and 3 give?', st)).toBe(false)
+    expect(noteGuard('Try n = 13.', st)).toBe(false)
   })
   it('passes an ordinary sentence', () => {
     expect(noteGuard('Good. What is the smallest case you can check by hand?', board())).toBe(true)

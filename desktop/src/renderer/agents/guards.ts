@@ -96,9 +96,13 @@ export const METHOD_WORDS: readonly string[] = [
 const methodRe = (w: string): RegExp => new RegExp('(?<![A-Za-z0-9])' + w.replace(/ /g, '[\\s-]+') + '(?![A-Za-z0-9])', 'i')
 const METHOD_RES = METHOD_WORDS.map((w) => [w, methodRe(w)] as const)
 
+/** "try n = 4": a single-letter variable, `=` or ` is `, and a whole number 0 to 12 is a small case to try, not a result: not counted as off-board */
+const CASE_PARAM = /(?<![A-Za-z0-9])[A-Za-z]\s*(?:=|\s+is\s+)\s*(\d{1,2})(?!\d|\.\d)/g
+const withoutCaseParams = (s: string): string => s.replace(CASE_PARAM, (m, d: string) => (+d <= 12 ? ' ' : m))
+
 /**
  * True when a sentence of Flutter's may be shown. It fails (false) on:
- * an internal id (`#u6`, `#P`, or a standalone `u6`), a number that is not on the board, or a method name the board has not said.
+ * an internal id (`#u6`, `#P`, or a standalone `u6`), a number that is not on the board (except a small case parameter such as `n=4`), or a method name the board has not said.
  * Numbers the board has include the learner's own, so a sentence that only repeats them passes.
  */
 export function noteGuard(sentence: string, st: BoardState): boolean {
@@ -106,7 +110,7 @@ export function noteGuard(sentence: string, st: BoardState): boolean {
   for (const id of st.nodes.keys()) if (new RegExp('(?<![A-Za-z0-9])#' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9])').test(s)) return false
   if (/(?<![A-Za-z0-9#])u\d+(?![A-Za-z0-9])/.test(s)) return false
   const have = boardNumbers(st)
-  for (const d of s.match(/\d+/g) || []) if (!have.has(d)) return false
+  for (const d of withoutCaseParams(s).match(/\d+/g) || []) if (!have.has(d)) return false
   const board = boardWords(st)
   for (const [, re] of METHOD_RES) if (re.test(s) && !re.test(board)) return false
   return true
