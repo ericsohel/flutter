@@ -38,8 +38,10 @@ export interface View {
 export const CAMERA_OMEGA = 7
 /** screen px/s */
 export const MAX_PAN_SPEED = 2400
-/** the zoom changes by at most 1.5× per second */
+/** automatic moves (focus) change the zoom by at most 1.5× per second */
 export const MAX_ZOOM_RATE = 1.5
+/** moves the person asked for (overview, recentre) may zoom up to 5× per second */
+export const USER_ZOOM_RATE = 5
 /** a focus this far inside the visible area needs no move; also the framing margin */
 export const MARGIN = 40
 export const USER_ZOOM_MIN = 0.25
@@ -69,6 +71,8 @@ export class Camera {
   private newestKey: string | null = null
   private inOverview = false
   private saved: { c: number[]; l: number } | null = null
+  /** the zoom-rate limit of the move in progress: set by whoever aimed it */
+  private zoomRate = MAX_ZOOM_RATE
 
   constructor(viewW: number, viewH: number, init: View = { x: 0, y: 0, s: 1 }) {
     this.vw = viewW
@@ -155,7 +159,7 @@ export class Camera {
   recentre(): void {
     this.userHold = false
     if (this.inOverview) this.overview(false)
-    else if (this.last) this.frame(this.last.box, this.last.opts)
+    else if (this.last) this.frame(this.last.box, this.last.opts, USER_ZOOM_RATE)
   }
 
   /** on: glide out to the whole board; off: glide back to the view from before */
@@ -168,12 +172,13 @@ export class Camera {
       this.saved = { c: [...this.ct], l: this.lt[0] }
       const ko = this.last!.opts.keepOut
       const s = Math.min(1, this.fitScale(board, ko))
-      this.aim(board.x + board.w / 2, board.y + board.h / 2, s, ko)
+      this.aim(board.x + board.w / 2, board.y + board.h / 2, s, ko, USER_ZOOM_RATE)
     } else {
       this.inOverview = false
       if (this.saved) {
         this.ct = [...this.saved.c]
         this.lt[0] = this.saved.l
+        this.zoomRate = USER_ZOOM_RATE
       }
       this.saved = null
     }
@@ -189,7 +194,7 @@ export class Camera {
     for (let k = 0; k < SUBSTEPS; k++) {
       // the pan limit is in screen px, so in world units it depends on the current scale
       springSubstep(this.c, this.cv, this.ct, CAMERA_OMEGA, h, MAX_PAN_SPEED / this.s)
-      springSubstep(this.l, this.lv, this.lt, CAMERA_OMEGA, h, Math.log(MAX_ZOOM_RATE))
+      springSubstep(this.l, this.lv, this.lt, CAMERA_OMEGA, h, Math.log(this.zoomRate))
     }
     const s = this.s
     if (Math.hypot(this.ct[0] - this.c[0], this.ct[1] - this.c[1]) * s < SNAP_PX && Math.hypot(this.cv[0], this.cv[1]) * s < SNAP_PX_SPEED) {
@@ -205,7 +210,7 @@ export class Camera {
 
   // ---- framing ----
 
-  private frame(box: Box, opts: FocusOpts): void {
+  private frame(box: Box, opts: FocusOpts, zoomRate = MAX_ZOOM_RATE): void {
     const ko = opts.keepOut
     const dest = this.targetView
     const need = [box, ...(opts.newest ? [opts.newest] : [])]
@@ -232,11 +237,12 @@ export class Camera {
       cx = nw.w > 2 * hw ? nw.x + hw : clamp(cx, nw.x + nw.w - hw, nw.x + hw)
       cy = nw.h > 2 * hh ? nw.y + hh : clamp(cy, nw.y + nw.h - hh, nw.y + hh)
     }
-    this.aim(cx, cy, s, ko)
+    this.aim(cx, cy, s, ko, zoomRate)
   }
 
   /** set the targets so world (cx, cy) sits at the centre of the visible area at scale s */
-  private aim(cx: number, cy: number, s: number, ko: KeepOut): void {
+  private aim(cx: number, cy: number, s: number, ko: KeepOut, zoomRate: number): void {
+    this.zoomRate = zoomRate
     const a = this.area(ko)
     const ax = a.x + a.w / 2
     const ay = a.y + a.h / 2

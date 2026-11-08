@@ -334,6 +334,53 @@ describe('Camera', () => {
     expect(c.s).toBeCloseTo(1, 6)
   })
 
+  it('overview(true) is the person asking: it zooms out to a 0.3 scale within 1.5 s (≤ 5×/s)', () => {
+    // a board that fits the visible area (1200 × 616 less 40 px margins) at exactly s = 0.3, centred where the camera looks
+    const board: Box = { x: 600 - 3733.33 / 2, y: 372 - 500, w: 3733.33, h: 1000 }
+    const c = new Camera(W, H)
+    c.focus({ x: 500, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, board }) // visible: no move
+    expect(c.step(1 / 120)).toBe(false)
+    c.overview(true)
+    const dt = 1 / 120
+    let prev = c.s
+    let fastest = 1
+    runCam(c, dt, 1.5, (k) => {
+      fastest = Math.max(fastest, Math.pow(prev / k.s, 1 / dt))
+      prev = k.s
+    })
+    // arrived (within 0.5 %: ≤ 3 px at the window edge), the last sub-pixel tail settles just after
+    expect(Math.abs(c.s / 0.3 - 1)).toBeLessThan(0.005)
+    expect(fastest).toBeLessThanOrEqual(5 + 1e-6)
+    expect(fastest).toBeGreaterThan(1.5) // it really used the faster user rate
+  })
+
+  it('recentre() also zooms at the user rate, and a later automatic focus goes back to ≤ 1.5×/s', () => {
+    const dt = 1 / 120
+    const c = new Camera(W, H)
+    c.userZoom(0.3, W / 2, H / 2)
+    c.focus({ x: 500, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP }) // held: remembered only
+    c.recentre()
+    let prev = c.s
+    let fastest = 1
+    runCam(c, dt, 1.5, (k) => {
+      fastest = Math.max(fastest, Math.pow(k.s / prev, 1 / dt))
+      prev = k.s
+    })
+    expect(fastest).toBeGreaterThan(1.5)
+    expect(fastest).toBeLessThanOrEqual(5 + 1e-6)
+    expect(Math.abs(c.s - 1)).toBeLessThan(0.005)
+    runCam(c, dt, 1) // let the tail settle
+    expect(c.step(dt)).toBe(false)
+    // an automatic focus that needs a zoom change keeps the calm 1.5×/s
+    c.focus({ x: 0, y: 0, w: 6000, h: 4000 }, { minScale: 0.3, keepOut: KEEP })
+    prev = c.s
+    runCam(c, dt, 6, (k) => {
+      expect(Math.pow(prev / k.s, 1 / dt)).toBeLessThanOrEqual(1.5 + 1e-6)
+      prev = k.s
+    })
+    expect(c.s).toBeCloseTo(0.3, 6)
+  })
+
   it('60 Hz and 120 Hz camera moves end in the same place', () => {
     const a = new Camera(W, H)
     const b = new Camera(W, H)
