@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registerStoreIpc } from './ipc'
-import { appMenuTemplate, type OnEdit } from './menu'
+import { appMenuTemplate, type OnEdit, type OnView } from './menu'
 import { QuitGuard } from './quit'
 
 /** how long a close waits for the renderer to store its queued writes before asking */
@@ -93,15 +93,22 @@ function createWindow(): void {
 }
 
 /** Edit › Undo / Redo (and ⌘Z / ⇧⌘Z): the renderer decides between the Pen's text and the board's steps */
-const sendEdit: OnEdit = (cmd, win) => {
+/** the clicked (focused) window; a script's click has none, so then the only window */
+function menuWindow(win: unknown): BrowserWindow | null {
   const all = BrowserWindow.getAllWindows()
-  // the clicked (focused) window; a script's click has none, so then the only window
   const w = (win instanceof BrowserWindow ? win : null) ?? BrowserWindow.getFocusedWindow() ?? (all.length === 1 ? all[0] : null)
-  if (w && !w.webContents.isDestroyed()) w.webContents.send(cmd === 'undo' ? 'edit:undo' : 'edit:redo')
+  return w && !w.webContents.isDestroyed() ? w : null
+}
+const sendEdit: OnEdit = (cmd, win) => {
+  menuWindow(win)?.webContents.send(cmd === 'undo' ? 'edit:undo' : 'edit:redo')
+}
+/** View › Performance Overlay (⌥⌘P) */
+const sendView: OnView = (_cmd, win) => {
+  menuWindow(win)?.webContents.send('view:perf')
 }
 
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit)))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView)))
   registerStoreIpc()
   createWindow()
   app.on('activate', () => {

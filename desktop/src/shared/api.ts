@@ -23,6 +23,8 @@ export interface FlutterApi {
   test: boolean
   /** Edit › Undo / Redo (⌘Z / ⇧⌘Z) from the app menu; returns an unsubscribe */
   onEdit(fn: (cmd: 'undo' | 'redo') => void): () => void
+  /** View › Performance Overlay (⌥⌘P); returns an unsubscribe */
+  onTogglePerf(fn: () => void): () => void
   /** main asks before closing: `fn` resolves true when every write is stored */
   onFlushRequest(fn: () => Promise<boolean>): void
 }
@@ -43,6 +45,17 @@ export interface FlutterTestApi {
   retargets(): Record<string, number>
   /** where each placed card is heading (its layout target) */
   targets(): Record<string, [number, number]>
+  /** play `ops` as the replay demo does (a fresh unsaved board, typed through the Pen) at `speed`; resolves at the end */
+  play(ops: import('./types').Op[], speed: number): Promise<void>
+  /** the frame meter: start (clears and enables it), read, stop */
+  perf: {
+    start(): void
+    stop(): void
+    stats(): import('../renderer/motion/meter').MeterStats
+    samples(): { frame: number[]; tick: number[]; interval: number[] }
+  }
+  /** the layout's transport and counts; `mainSolves`: solves run on the main thread (must be 0) */
+  layout(): { transport: string; requests: number; sent: number; answered: number; lastMs: number; mainSolves: number }
 }
 
 declare global {

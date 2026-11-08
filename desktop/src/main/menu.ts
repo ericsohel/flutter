@@ -4,12 +4,21 @@
  * menu keeps text editing (Edit) and Quit, and has no zoom roles, so those keys reach the board.
  * Undo and Redo are not roles: their click (the key or the mouse) calls `onEdit`, which main sends to the window as
  * `edit:undo` / `edit:redo`; the renderer undoes the Pen's text when the Pen has focus and text, else a board step.
+ * View › Performance overlay (⌥⌘P) calls `onView('perf')`, which main sends as `view:perf`; the renderer toggles its
+ * frame-time overlay (hidden by default).
  * Plain data (no electron import), so it is unit-tested.
  */
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron'
 
 export type EditCommand = 'undo' | 'redo'
 export type OnEdit = (cmd: EditCommand, win: BaseWindow | undefined) => void
+export type ViewCommand = 'perf'
+export type OnView = (cmd: ViewCommand, win: BaseWindow | undefined) => void
+
+const view = (onView: OnView): MenuItemConstructorOptions => ({
+  label: 'View',
+  submenu: [{ id: 'perf', label: 'Performance Overlay', accelerator: 'Alt+CmdOrCtrl+P', click: (_i, win) => onView('perf', win) }]
+})
 
 const edit = (onEdit: OnEdit): MenuItemConstructorOptions => ({
   label: 'Edit',
@@ -24,7 +33,9 @@ const edit = (onEdit: OnEdit): MenuItemConstructorOptions => ({
   ]
 })
 
-export function appMenuTemplate(platform: NodeJS.Platform = process.platform, onEdit: OnEdit = () => {}): MenuItemConstructorOptions[] {
+export function appMenuTemplate(
+  platform: NodeJS.Platform = process.platform, onEdit: OnEdit = () => {}, onView: OnView = () => {}
+): MenuItemConstructorOptions[] {
   if (platform === 'darwin') {
     return [
       {
@@ -32,8 +43,9 @@ export function appMenuTemplate(platform: NodeJS.Platform = process.platform, on
         submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }]
       },
       edit(onEdit),
+      view(onView),
       { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] }
     ]
   }
-  return [{ label: 'File', submenu: [{ role: 'quit' }] }, edit(onEdit)]
+  return [{ label: 'File', submenu: [{ role: 'quit' }] }, edit(onEdit), view(onView)]
 }

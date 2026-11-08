@@ -15,10 +15,14 @@ export interface WorkerResponse {
   targets: [string, Target][]
   /** set when solve threw; targets is then empty */
   error?: string
+  /** how long the solve took (ms, measured where it ran) */
+  ms?: number
 }
 
 export function handle(req: WorkerRequest): WorkerResponse {
-  return { seq: req.seq, targets: [...solve(req.input, new Map(req.prev))] }
+  const t0 = performance.now()
+  const targets = [...solve(req.input, new Map(req.prev))]
+  return { seq: req.seq, targets, ms: performance.now() - t0 }
 }
 
 /** `handle`, but a throwing solve comes back as an error response instead of silence */

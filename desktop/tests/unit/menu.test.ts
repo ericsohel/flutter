@@ -26,5 +26,14 @@ describe('app menu', () => {
       redo.click!({}, 'win')
       expect(calls).toEqual([['undo', 'win'], ['redo', 'win']])
     })
+
+    it(`${platform}: View › Performance Overlay is ⌥⌘P and calls onView('perf')`, () => {
+      const calls: unknown[] = []
+      const items = flat(appMenuTemplate(platform, () => {}, (cmd, win) => calls.push([cmd, win])) as Item[])
+      const perf = items.find((i) => i.id === 'perf')!
+      expect(perf.accelerator).toBe('Alt+CmdOrCtrl+P')
+      perf.click!({}, 'win')
+      expect(calls).toEqual([['perf', 'win']])
+    })
   }
 })

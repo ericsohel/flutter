@@ -639,6 +639,9 @@ export type Target = { x: number; y: number; side?: 1 | -1; key: string; off?: X
  * from its `prev` place keeps it, so a re-solve never nudges a still board.
  */
 export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, Target> {
+  // counted per realm: the window's count is the e2e's proof that no solve ever runs on the main thread
+  const g = globalThis as { __flutterSolves?: number }
+  g.__flutterSolves = (g.__flutterSolves ?? 0) + 1
   const out = new Map<string, Target>()
   const visIn = input.nodes.filter((n) => n.vis)
   if (!visIn.length) return out

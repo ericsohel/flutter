@@ -28,6 +28,12 @@ const api: FlutterApi = {
       ipcRenderer.removeListener('edit:redo', redo)
     }
   },
+  onTogglePerf: (fn) => {
+    // one fixed channel, no payload
+    const f = () => fn()
+    ipcRenderer.on('view:perf', f)
+    return () => { ipcRenderer.removeListener('view:perf', f) }
+  },
   onFlushRequest: (fn) => {
     ipcRenderer.removeAllListeners('app:flush')
     ipcRenderer.on('app:flush', (_e, token: number) => {

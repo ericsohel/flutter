@@ -200,4 +200,14 @@ describe('LayoutClient', () => {
     expect(w.handled[0].input.nodes[0]).toMatchObject({ x: 700, y: 120 })
     expect(last.get('P')).toMatchObject({ x: 700, y: 120 })
   })
+
+  it('counts requests, solves sent and answered, and keeps the last solve time the worker reports', () => {
+    const w = fakeWorker()
+    const c = new LayoutClient(w.transport)
+    expect(c.transport).toBe('custom')
+    for (let i = 0; i < 3; i++) c.request(board(1440, 3 + i))
+    while (w.flush());
+    expect(c.stats).toMatchObject({ requests: 3, sent: 2, answered: 2 })
+    expect(c.stats.lastMs).toBeGreaterThan(0)
+  })
 })

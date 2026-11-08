@@ -18,6 +18,7 @@ import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
 import { Camera, type Box, type KeepOut } from '../motion/camera'
 import { startLoop } from '../motion/loop'
+import { frameMeter } from '../motion/meter'
 import { BoardView } from '../render/cards'
 import { drawLinks, type LinkColors } from '../render/links'
 
@@ -349,7 +350,16 @@ export class BoardStage {
     this.view.render(session.state)
     this.needLayout = true
     this.bindInput()
-    this.stop = startLoop((dt, now) => this.tick(dt, now))
+    this.stop = startLoop((dt, now) => {
+      frameMeter.begin(now)
+      this.tick(dt, now)
+      frameMeter.end()
+    })
+  }
+
+  /** the layout's transport ('worker') and what it has done; for the perf overlay and the e2e */
+  layoutStats(): { transport: string; requests: number; sent: number; answered: number; lastMs: number } {
+    return { transport: this.layout.transport, ...this.layout.stats }
   }
 
   private newLayout(): LayoutClient {
@@ -551,6 +561,19 @@ export class BoardStage {
       this.sizeCanvas()
       this.needLayout = true // the viewport sets how wide rows may be
     })
+    // a display with another pixel ratio (the window moved) need not fire resize: watch the ratio itself
+    let dprQuery: MediaQueryList | null = null
+    const onDpr = () => {
+      this.sizeCanvas()
+      watchDpr()
+    }
+    const watchDpr = () => {
+      dprQuery?.removeEventListener('change', onDpr)
+      dprQuery = matchMedia('(resolution: ' + (devicePixelRatio || 1) + 'dppx)')
+      dprQuery.addEventListener('change', onDpr)
+    }
+    watchDpr()
+    this.off.push(() => dprQuery?.removeEventListener('change', onDpr))
     const themed = () => { this.colors = readColors(); this.linksDirty = true }
     const mq = matchMedia('(prefers-color-scheme: dark)')
     on(mq, 'change', themed)

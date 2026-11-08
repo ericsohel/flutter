@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, type SaveIssue, type SaveState } from '../model/session'
 import { Pen, clearPen, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
+import { PerfOverlay } from './PerfOverlay'
+import { frameMeter } from '../motion/meter'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -50,6 +52,7 @@ export function App() {
       if (live) await session.open(id)
       if (live) setReady(true)
     })().catch((e) => console.error('Flutter could not open a board:', e))
+    let stopPerf: (() => void) | null = null
     if (window.flutter.test) {
       window.__test = {
         async loadOps(ops: Op[]) {
@@ -61,7 +64,22 @@ export function App() {
         },
         typeInto,
         retargets: () => Object.fromEntries(stage.retargetCounts()),
-        targets: () => stage.targetPositions()
+        targets: () => stage.targetPositions(),
+        play: (ops, speed) => playRef.current!(ops, speed),
+        perf: {
+          start() {
+            stopPerf?.()
+            frameMeter.reset()
+            stopPerf = frameMeter.hold()
+          },
+          stop() {
+            stopPerf?.()
+            stopPerf = null
+          },
+          stats: () => frameMeter.stats(),
+          samples: () => frameMeter.samples()
+        },
+        layout: () => ({ ...stage.layoutStats(), mainSolves: (globalThis as { __flutterSolves?: number }).__flutterSolves ?? 0 })
       }
     }
     return () => {
@@ -71,13 +89,14 @@ export function App() {
       offTarget()
       stage.dispose()
       stageRef.current = null
+      stopPerf?.()
       if (window.flutter.test) delete window.__test
     }
   }, [])
   useEffect(() => { stageRef.current?.select(target === 'P' ? null : target) }, [target, session])
-  /** the bundled Two Sum session, typed into the Pen on a fresh board that is never stored */
-  const replay = () => {
-    if (!session) return
+  /** a recorded session (the bundled Two Sum one by default), typed into the Pen on a fresh board that is never stored */
+  const replay = (ops: Op[] = DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length), speed = window.__test?.demoSpeed ?? 1): Promise<void> => {
+    if (!session) return Promise.resolve()
     run.current?.abort()
     const ac = new AbortController()
     run.current = ac
@@ -86,11 +105,14 @@ export function App() {
     session.openEphemeral()
     setTarget('P')
     setDemo('playing')
-    const speed = window.__test?.demoSpeed ?? 1
-    playOps(session, DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length), { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
+    return playOps(session, ops, { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
       .then(() => { if (run.current === ac) setDemo('done') })
       .catch((e) => { if (e?.name !== 'AbortError') console.error('The replay failed:', e) })
   }
+  // the e2e plays its own recordings through the same path
+  const playRef = useRef(replay)
+  playRef.current = replay
+  const solveMs = useCallback(() => stageRef.current?.layoutStats().lastMs ?? 0, [])
   const toggle = () => {
     gate.current.paused = !gate.current.paused
     setDemo(gate.current.paused ? 'paused' : 'playing')
@@ -107,10 +129,11 @@ export function App() {
   }
   return (
     <main className="app">
-      <TopBar demo={demo} onReplay={replay} onToggle={toggle} onBack={() => void back()} />
+      <TopBar demo={demo} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} />
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />
       {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} />}
+      <PerfOverlay solveMs={solveMs} />
       {/* a write failed: the work is kept and retried; say so until it is stored */}
       {(save === 'retrying' || issue) && (
         <div className="savemark" role="status">

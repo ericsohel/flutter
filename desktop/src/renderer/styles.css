@@ -227,3 +227,7 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .topbar .grow { flex: 1; pointer-events: none; }
 .topbar button { font: inherit; color: var(--ink2); background: none; border: 1px solid var(--rule); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .topbar button:hover { color: var(--ink); border-color: var(--ink3); }
+
+/* the performance overlay (View › Performance Overlay, ⌥⌘P) */
+.perf { position: fixed; z-index: 7; left: 18px; top: 52px; display: flex; gap: 12px; padding: 5px 9px; font: 400 11.5px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink2); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; pointer-events: none; }
+.perf b { font-weight: 600; color: var(--ink); }
