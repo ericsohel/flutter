@@ -309,7 +309,7 @@ test('the probes see what they should: a 70 ms task is a long task, a long anima
   expect(maxOf(probe.longtasks.map((x) => x[1]))).toBeGreaterThanOrEqual(70)
   expect(probe.loafSupported).toBe(true)
   expect(maxOf(probe.loafs.map((x) => x[1]))).toBeGreaterThanOrEqual(70)
-  expect(maxOf(trace.busy)).toBeGreaterThanOrEqual(70)
+  expect(maxOf(trace.busy)).toBeGreaterThanOrEqual(69.5) // the trace clock rounds: 69.98 ms seen for the 70 ms loop
   expect(frame.filter((x) => x >= 12).length).toBeGreaterThanOrEqual(1)
 })
 
