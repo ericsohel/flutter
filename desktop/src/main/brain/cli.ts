@@ -11,9 +11,13 @@ export class CliError extends Error {
   constructor(readonly code: AskFailure, message: string) { super(message); this.name = 'CliError' }
 }
 
-/** after `-p --model <model>`: the trial bridge's flags (S30-34) with text output swapped for streaming */
+/** after `-p --model <model>`: the trial bridge's flags (S30-34) with text output swapped for streaming, and each
+ *  call kept apart from the person's own Claude Code setup: no user/project settings or hooks, no skills or slash
+ *  commands, no session file (the OAuth login still works; `--bare` would drop it). `--disallowedTools` takes a
+ *  list, so it stays last. */
 export const CLAUDE_ARGS: readonly string[] = [
   '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--strict-mcp-config',
+  '--setting-sources', '', '--no-session-persistence', '--disable-slash-commands',
   '--disallowedTools', 'Bash,Edit,Write,Read,WebFetch,WebSearch,Glob,Grep,Task,NotebookEdit'
 ]
 

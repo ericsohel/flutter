@@ -52,9 +52,10 @@ describe('runClaude', () => {
     expect(spawned).toEqual([{ cmd: '/usr/local/bin/claude', args: ['-p', '--model', 'claude-haiku-5-5', ...CLAUDE_ARGS], cwd: tmpdir() }])
   })
 
-  it('runs with the plan\'s flags (the bridge\'s, plus streaming)', () => {
+  it('runs with the bridge\'s flags plus streaming, apart from the person\'s own Claude Code setup', () => {
     expect(CLAUDE_ARGS).toEqual([
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--strict-mcp-config',
+      '--setting-sources', '', '--no-session-persistence', '--disable-slash-commands',
       '--disallowedTools', 'Bash,Edit,Write,Read,WebFetch,WebSearch,Glob,Grep,Task,NotebookEdit'
     ])
   })
