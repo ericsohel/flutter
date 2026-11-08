@@ -4,6 +4,10 @@ import { Camera, type Box, type KeepOut } from '../../src/renderer/motion/camera
 import { startLoop } from '../../src/renderer/motion/loop'
 
 const KEEP: KeepOut = { top: 64, bottom: 120, right: 0 }
+/** the largest second difference of on-screen speed (px/s per step) past the launch, at 120 Hz. The capped pull
+ *  hands over to the plain spring with continuous acceleration; the jerk there is ≈ ω²·v = 49·2400 px/s³, i.e.
+ *  ≈ 8 px/s per 1/120 s step². A clamp kink would show as a one-step acceleration jump of hundreds. */
+const JERK_BOUND = 10
 const W = 1200
 const H = 800
 
@@ -319,6 +323,15 @@ describe('Camera', () => {
       for (let i = 2; i * dt <= 0.2; i++) expect(speeds[i] - speeds[i - 1]).toBeLessThanOrEqual(speeds[i - 1] - speeds[i - 2] + 1e-6)
       expect(humps).toBe(0)
       expect(speeds[lastMove] * dt).toBeLessThan(0.35) // one tail step + the < 0.3 px snap
+      // no jump onto the limit: the first frame is well under it, and no frame changes the speed by more than
+      // 15% of the limit per 1/120 s (a hard clamp alone would leap 0 → 2,400 px/s in one frame)
+      const perStep = 0.15 * 2400 * (dt * 120)
+      expect(speeds[0]).toBeLessThan(0.25 * 2400)
+      for (let i = 1; i < lastMove; i++) expect(Math.abs(speeds[i] - speeds[i - 1])).toBeLessThanOrEqual(perStep)
+      // and the acceleration has no kink where the capped pull hands over to the plain spring (past the launch)
+      let worstJerk = 0
+      for (let i = 2; i < lastMove; i++) if (i * dt > 0.2) worstJerk = Math.max(worstJerk, Math.abs(speeds[i] - 2 * speeds[i - 1] + speeds[i - 2]))
+      expect(worstJerk).toBeLessThan(JERK_BOUND * (dt * 120) ** 2)
     })
   }
 
@@ -409,12 +422,170 @@ describe('Camera', () => {
       expect(p.y).toBeGreaterThanOrEqual(KEEP.top - 1e-6)
       expect(p.y).toBeLessThanOrEqual(H - KEEP.bottom + 1e-6)
     }
-    c.focus(near, { minScale: 0.9, keepOut: KEEP, board }) // ignored while in overview
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, board }) // not applied while in overview
     c.overview(false)
     runCam(c, 1 / 120, 8)
     expect(c.x).toBeCloseTo(before[0], 3)
     expect(c.y).toBeCloseTo(before[1], 3)
     expect(c.s).toBeCloseTo(before[2], 6)
+  })
+})
+
+describe('Camera: review fixes', () => {
+  const far: Box = { x: 3000, y: 2000, w: 200, h: 100 }
+
+  it('I1: an automatic focus re-aiming during a recentre glide never brakes the zoom in one frame', () => {
+    const dt = 1 / 120
+    const c = new Camera(W, H)
+    c.userZoom(0.3, W / 2, H / 2)
+    c.focus({ x: 500, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP })
+    c.recentre() // zooms back toward 1 at the user rate
+    let prevL = Math.log(c.s)
+    let prevRate = 0
+    let worst = 0
+    let fastest = 0
+    for (let i = 0; i < 6 / dt; i++) {
+      if (i === Math.round(0.25 / dt)) c.focus(far, { minScale: 0.9, keepOut: KEEP }) // automatic re-aim, 1.5×/s
+      c.step(dt)
+      const l = Math.log(c.s)
+      const rate = (l - prevL) / dt
+      if (i >= Math.round(0.25 / dt) - 1) worst = Math.max(worst, Math.abs(rate - prevRate))
+      fastest = Math.max(fastest, rate)
+      prevL = l
+      prevRate = rate
+    }
+    expect(fastest).toBeGreaterThan(Math.log(1.5)) // the recentre was running faster than the automatic limit
+    expect(worst).toBeLessThan(0.06) // ln/s per 1/120 s step (the one-frame brake was ≈ 1.15)
+    expect(c.s).toBeCloseTo(1, 6)
+  })
+
+  it('I1: after a fast user move settles, the next automatic move is limited to 1.5×/s from its first frame', () => {
+    const dt = 1 / 120
+    const c = new Camera(W, H)
+    c.userZoom(0.3, W / 2, H / 2)
+    c.focus({ x: 500, y: 300, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP })
+    c.recentre()
+    runCam(c, dt, 3)
+    expect(c.step(dt)).toBe(false)
+    c.focus({ x: 0, y: 0, w: 6000, h: 4000 }, { minScale: 0.3, keepOut: KEEP })
+    let prev = c.s
+    runCam(c, dt, 6, (k) => {
+      expect(Math.pow(prev / k.s, 1 / dt)).toBeLessThanOrEqual(1.5 + 1e-6)
+      prev = k.s
+    })
+  })
+
+  it('I2: without an id, a newest nudged by the layout (≤ 40 px) is the same card and does not pull the user back', () => {
+    const c = new Camera(W, H)
+    c.userPan(-10, 0)
+    c.focus({ x: 100, y: 100, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, newest: far })
+    runCam(c, 1 / 120, 6)
+    c.userPan(4000, 4000)
+    const at = [c.x, c.y, c.s]
+    for (const dy of [1, 7, 25, 40]) {
+      c.focus({ x: 100, y: 100, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, newest: { ...far, y: far.y + dy } })
+      runCam(c, 1 / 120, 0.5)
+      expect(c.userHold).toBe(true)
+      expect([c.x, c.y, c.s]).toEqual(at)
+    }
+    // a different card (moved > 40 px) does break it
+    c.focus({ x: 100, y: 100, w: 200, h: 100 }, { minScale: 0.9, keepOut: KEEP, newest: { ...far, y: far.y + 300 } })
+    expect(c.userHold).toBe(false)
+  })
+
+  it('I2: with newestId, the same card never breaks the hold twice however far it moves; a new id does', () => {
+    const c = new Camera(W, H)
+    c.userPan(-10, 0)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: far, newestId: 'i7' })
+    expect(c.userHold).toBe(false)
+    runCam(c, 1 / 120, 6)
+    c.userPan(4000, 4000)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: { ...far, x: far.x + 900 }, newestId: 'i7' })
+    expect(c.userHold).toBe(true)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, newest: { ...far, x: far.x + 900 }, newestId: 'i8' })
+    expect(c.userHold).toBe(false)
+  })
+
+  it('I3: a pinch in overview continues from the current scale, with no snap to the user range', () => {
+    const board: Box = { x: -2000, y: -1000, w: 8000, h: 5000 }
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, board })
+    c.overview(true)
+    runCam(c, 1 / 120, 4)
+    expect(c.step(1 / 120)).toBe(false)
+    const s0 = c.s
+    expect(s0).toBeLessThan(0.25)
+    c.userZoom(1.01, 400, 300)
+    expect(c.s / s0).toBeCloseTo(1.01, 9)
+    const s1 = c.s
+    c.userZoom(0.5, 400, 300) // further out than the user range allows: held where it is, never jumps
+    expect(c.s).toBeCloseTo(s1, 9)
+    c.userZoom(100, 400, 300) // and the top end still clamps to the user maximum
+    expect(c.s).toBeCloseTo(1.6, 9)
+  })
+
+  it('M3: a non-finite or non-positive zoom factor is ignored', () => {
+    const c = new Camera(W, H)
+    for (const f of [NaN, Infinity, -Infinity, 0, -2]) c.userZoom(f, 300, 200)
+    c.userZoom(1.1, NaN, 200)
+    expect([c.x, c.y, c.s]).toEqual([0, 0, 1])
+    expect(c.userHold).toBe(false)
+  })
+
+  it('M1: panning and zooming together keep the window-centre pan speed ≤ 2,400 px/s and the zoom ≤ 1.5×/s', () => {
+    const dt = 1 / 120
+    const c = new Camera(W, H)
+    c.focus({ x: 9000, y: 6000, w: 9000, h: 6000 }, { minScale: 0.3, keepOut: KEEP })
+    let prev = c.screenToWorld(W / 2, H / 2)
+    let prevS = c.s
+    runCam(c, dt, 10, (k) => {
+      const now = k.screenToWorld(W / 2, H / 2)
+      // the world point at the window centre moves across the screen at (world speed) × s
+      expect((Math.hypot(now.x - prev.x, now.y - prev.y) * k.s) / dt).toBeLessThanOrEqual(2400 + 1e-6)
+      expect(Math.pow(prevS / k.s, 1 / dt)).toBeLessThanOrEqual(1.5 + 1e-6)
+      prev = now
+      prevS = k.s
+    })
+    expect(c.s).toBeCloseTo(0.3, 6)
+  })
+
+  it('M2: a focus that arrived during overview is framed on the way back', () => {
+    const board: Box = { x: -2000, y: -1000, w: 8000, h: 5000 }
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.9, keepOut: KEEP, board })
+    runCam(c, 1 / 120, 6)
+    c.overview(true)
+    runCam(c, 1 / 120, 4)
+    const fresh: Box = { x: -1500, y: 3500, w: 200, h: 100 }
+    c.focus(fresh, { minScale: 0.9, keepOut: KEEP, board })
+    c.overview(false)
+    runCam(c, 1 / 120, 8)
+    const tl = c.worldToScreen(fresh.x, fresh.y)
+    const br = c.worldToScreen(fresh.x + fresh.w, fresh.y + fresh.h)
+    expect(tl.x).toBeGreaterThanOrEqual(0)
+    expect(tl.y).toBeGreaterThanOrEqual(KEEP.top)
+    expect(br.x).toBeLessThanOrEqual(W)
+    expect(br.y).toBeLessThanOrEqual(H - KEEP.bottom)
+  })
+
+  it('M4: a resize that hides the focus re-frames it; one that keeps it visible does not move', () => {
+    const c = new Camera(W, H)
+    const box: Box = { x: 900, y: 300, w: 200, h: 100 }
+    c.focus(box, { minScale: 0.9, keepOut: KEEP })
+    expect(c.step(1 / 120)).toBe(false)
+    c.resize(1300, 800)
+    expect(c.step(1 / 120)).toBe(false)
+    c.resize(800, 800)
+    runCam(c, 1 / 120, 4)
+    const br = c.worldToScreen(box.x + box.w, box.y + box.h)
+    expect(br.x).toBeLessThanOrEqual(800)
+  })
+
+  it('M5: a keep-out that covers the window leaves the camera still (no NaN, no odd jump)', () => {
+    const c = new Camera(W, H)
+    c.focus(far, { minScale: 0.9, keepOut: { top: 500, bottom: 400, right: 0 }, newest: far })
+    expect(c.step(1 / 120)).toBe(false)
+    expect([c.x, c.y, c.s]).toEqual([0, 0, 1])
   })
 })
 

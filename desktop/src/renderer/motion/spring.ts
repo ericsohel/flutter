@@ -10,7 +10,8 @@ export const CARD_OMEGA = 9
 /** snap when the remaining distance and speed are both invisible */
 export const SNAP_DIST = 0.3
 export const SNAP_SPEED = 3
-const SUBSTEPS = 2
+/** semi-implicit Euler substeps per frame (shared by the card spring and the camera) */
+export const SUBSTEPS = 2
 
 /**
  * One substep of a critically damped spring along `d = target − p` (any number of axes).
@@ -49,6 +50,10 @@ export class Spring2 {
   tx: number
   ty: number
   readonly omega: number
+  // scratch arrays reused every step (no per-frame allocation with hundreds of cards at 120 Hz)
+  private readonly p = [0, 0]
+  private readonly v = [0, 0]
+  private readonly t = [0, 0]
 
   constructor(x: number, y: number, omega = CARD_OMEGA) {
     this.x = this.tx = x
@@ -72,13 +77,19 @@ export class Spring2 {
   /** advance by dt seconds; true while still moving */
   step(dtSec: number): boolean {
     if (this.vx === 0 && this.vy === 0 && this.x === this.tx && this.y === this.ty) return false
-    const p = [this.x, this.y]
-    const v = [this.vx, this.vy]
-    const t = [this.tx, this.ty]
+    const { p, v, t } = this
+    p[0] = this.x
+    p[1] = this.y
+    v[0] = this.vx
+    v[1] = this.vy
+    t[0] = this.tx
+    t[1] = this.ty
     const h = dtSec / SUBSTEPS
     for (let k = 0; k < SUBSTEPS; k++) springSubstep(p, v, t, this.omega, h)
-    ;[this.x, this.y] = p
-    ;[this.vx, this.vy] = v
+    this.x = p[0]
+    this.y = p[1]
+    this.vx = v[0]
+    this.vy = v[1]
     if (Math.hypot(this.tx - this.x, this.ty - this.y) < SNAP_DIST && Math.hypot(this.vx, this.vy) < SNAP_SPEED) {
       this.jump(this.tx, this.ty)
       return false

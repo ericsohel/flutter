@@ -6,7 +6,7 @@
  * Transform: screen = world · s + (x, y). Internally the camera springs the world point at the centre of the
  * window and log(s), each on its own critically damped spring (ω = 7); x and y are derived from them.
  */
-import { springSubstep } from './spring'
+import { springSubstep, SUBSTEPS, SNAP_DIST, SNAP_SPEED } from './spring'
 
 export interface Box {
   x: number
@@ -26,6 +26,9 @@ export interface FocusOpts {
   keepOut: KeepOut
   /** the card about to appear (its layout target, before it is drawn): kept in view */
   newest?: Box
+  /** the newest card's id: it can break the user's hold only once. Without an id, a newest box counts as
+   *  a different card only when it moved or resized by more than NEWEST_SAME_PX */
+  newestId?: string
   /** the whole board: shown whole only if it fits at ≥ minScale (and used by overview) */
   board?: Box
 }
@@ -36,7 +39,8 @@ export interface View {
 }
 
 export const CAMERA_OMEGA = 7
-/** screen px/s */
+/** screen px/s, measured at the window centre (with a zoom running, content toward the edges also moves
+ *  by the zoom itself: r·d(ln s)/dt for a point r px from the centre) */
 export const MAX_PAN_SPEED = 2400
 /** automatic moves (focus) change the zoom by at most 1.5× per second */
 export const MAX_ZOOM_RATE = 1.5
@@ -46,14 +50,18 @@ export const USER_ZOOM_RATE = 5
 export const MARGIN = 40
 export const USER_ZOOM_MIN = 0.25
 export const USER_ZOOM_MAX = 1.6
-const SUBSTEPS = 2
-const SNAP_PX = 0.3
-const SNAP_PX_SPEED = 3
+/** without a newestId, a newest box within this many world px of the last one is the same card */
+export const NEWEST_SAME_PX = 40
+/** a lowered zoom-rate limit eases down with this time constant, so the zoom never brakes in one frame */
+export const ZOOM_LIMIT_EASE = 0.25
+const SNAP_PX = SNAP_DIST
+const SNAP_PX_SPEED = SNAP_SPEED
 const SNAP_LOG = 2e-4
 const SNAP_LOG_SPEED = 2e-3
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
-const keyOf = (b: Box): string => [b.x, b.y, b.w, b.h].map((n) => Math.round(n)).join(',')
+const sameBox = (a: Box, b: Box): boolean =>
+  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) <= NEWEST_SAME_PX
 
 export class Camera {
   /** true after the person pans or zooms: focus() is ignored until recentre() or an off-screen newest */
@@ -68,11 +76,12 @@ export class Camera {
   private lv = [0]
   private lt = [0]
   private last: { box: Box; opts: FocusOpts } | null = null
-  private newestKey: string | null = null
+  private lastNewest: { id?: string; box: Box } | null = null
   private inOverview = false
   private saved: { c: number[]; l: number } | null = null
-  /** the zoom-rate limit of the move in progress: set by whoever aimed it */
-  private zoomRate = MAX_ZOOM_RATE
+  /** the zoom-rate limit in ln(s) per second: the active value, and the one it is easing toward */
+  private zoomLimit = Math.log(MAX_ZOOM_RATE)
+  private zoomLimitTo = Math.log(MAX_ZOOM_RATE)
 
   constructor(viewW: number, viewH: number, init: View = { x: 0, y: 0, s: 1 }) {
     this.vw = viewW
@@ -109,19 +118,25 @@ export class Camera {
     return { x: (sx - this.x) / s, y: (sy - this.y) / s }
   }
 
-  /** the window changed size: the world point at its centre stays at its centre */
+  /** the window changed size: the world point at its centre stays at its centre, and the latest focus is
+   *  re-checked (re-framed only if the new size hides it) */
   resize(viewW: number, viewH: number): void {
     this.vw = viewW
     this.vh = viewH
+    if (!this.userHold && !this.inOverview && this.last) this.frame(this.last.box, this.last.opts)
   }
 
   focus(box: Box, opts: FocusOpts): void {
     this.last = { box, opts }
     if (this.inOverview) return
     if (opts.newest) {
-      const k = keyOf(opts.newest)
-      const fresh = k !== this.newestKey
-      this.newestKey = k
+      const prev = this.lastNewest
+      const fresh =
+        !prev ||
+        (opts.newestId !== undefined || prev.id !== undefined
+          ? opts.newestId !== prev.id
+          : !sameBox(opts.newest, prev.box))
+      this.lastNewest = { id: opts.newestId, box: opts.newest }
       // a new card about to appear off-screen wins over the hold, once
       if (this.userHold && fresh && !this.visible(opts.newest, this.view(), opts.keepOut, 0)) this.userHold = false
     }
@@ -142,10 +157,14 @@ export class Camera {
 
   /** a pinch or ⌘-scroll: zooms around the cursor at (cx, cy) screen px */
   userZoom(factor: number, cx: number, cy: number): void {
+    if (!Number.isFinite(factor) || factor <= 0 || !Number.isFinite(cx) || !Number.isFinite(cy)) return
     this.userHold = true
     this.halt()
     const w = this.screenToWorld(cx, cy)
-    const s = clamp(this.s * factor, USER_ZOOM_MIN, USER_ZOOM_MAX)
+    // the person's range, widened to include where the view already is (overview may sit below USER_ZOOM_MIN):
+    // a pinch always continues from the current scale, never snaps to the range
+    const cur = this.s
+    const s = clamp(cur * factor, Math.min(USER_ZOOM_MIN, cur), Math.max(USER_ZOOM_MAX, cur))
     // keep w under the cursor: cx = vw/2 + (w − c)·s
     this.c[0] = w.x - (cx - this.vw / 2) / s
     this.c[1] = w.y - (cy - this.vh / 2) / s
@@ -178,23 +197,28 @@ export class Camera {
       if (this.saved) {
         this.ct = [...this.saved.c]
         this.lt[0] = this.saved.l
-        this.zoomRate = USER_ZOOM_RATE
+        this.setZoomLimit(USER_ZOOM_RATE)
       }
       this.saved = null
+      // a focus that arrived during overview (a new card) is kept in view on the way back
+      if (!this.userHold && this.last) this.frame(this.last.box, this.last.opts, USER_ZOOM_RATE)
     }
   }
 
   /** advance by dt seconds; true while moving */
   step(dtSec: number): boolean {
-    const atRest =
-      this.cv[0] === 0 && this.cv[1] === 0 && this.lv[0] === 0 &&
-      this.c[0] === this.ct[0] && this.c[1] === this.ct[1] && this.l[0] === this.lt[0]
-    if (atRest) return false
+    if (this.atRest()) {
+      this.zoomLimit = this.zoomLimitTo
+      return false
+    }
     const h = dtSec / SUBSTEPS
+    // a lowered limit eases down (a raised one applies at once): the zoom speed never drops in one frame
+    const ease = 1 - Math.exp(-h / ZOOM_LIMIT_EASE)
     for (let k = 0; k < SUBSTEPS; k++) {
+      this.zoomLimit += (this.zoomLimitTo - this.zoomLimit) * ease
       // the pan limit is in screen px, so in world units it depends on the current scale
       springSubstep(this.c, this.cv, this.ct, CAMERA_OMEGA, h, MAX_PAN_SPEED / this.s)
-      springSubstep(this.l, this.lv, this.lt, CAMERA_OMEGA, h, Math.log(this.zoomRate))
+      springSubstep(this.l, this.lv, this.lt, CAMERA_OMEGA, h, this.zoomLimit)
     }
     const s = this.s
     if (Math.hypot(this.ct[0] - this.c[0], this.ct[1] - this.c[1]) * s < SNAP_PX && Math.hypot(this.cv[0], this.cv[1]) * s < SNAP_PX_SPEED) {
@@ -205,13 +229,29 @@ export class Camera {
       this.l[0] = this.lt[0]
       this.lv[0] = 0
     }
-    return !(this.cv[0] === 0 && this.cv[1] === 0 && this.lv[0] === 0 && this.c[0] === this.ct[0] && this.c[1] === this.ct[1] && this.l[0] === this.lt[0])
+    if (this.lv[0] === 0 && this.l[0] === this.lt[0]) this.zoomLimit = this.zoomLimitTo
+    return !this.atRest()
+  }
+
+  private atRest(): boolean {
+    return (
+      this.cv[0] === 0 && this.cv[1] === 0 && this.lv[0] === 0 &&
+      this.c[0] === this.ct[0] && this.c[1] === this.ct[1] && this.l[0] === this.lt[0]
+    )
+  }
+
+  private setZoomLimit(rate: number): void {
+    this.zoomLimitTo = Math.log(rate)
+    // raising, or with the zoom still: apply at once; lowering mid-zoom: step() eases it down
+    if (this.zoomLimitTo > this.zoomLimit || this.lv[0] === 0) this.zoomLimit = this.zoomLimitTo
   }
 
   // ---- framing ----
 
   private frame(box: Box, opts: FocusOpts, zoomRate = MAX_ZOOM_RATE): void {
     const ko = opts.keepOut
+    const area = this.area(ko)
+    if (area.w < 2 * MARGIN || area.h < 2 * MARGIN) return // the chrome covers the window: nothing to frame into
     const dest = this.targetView
     const need = [box, ...(opts.newest ? [opts.newest] : [])]
     // comfort: if where we are (or are heading) already shows it readably, stay still
@@ -242,7 +282,7 @@ export class Camera {
 
   /** set the targets so world (cx, cy) sits at the centre of the visible area at scale s */
   private aim(cx: number, cy: number, s: number, ko: KeepOut, zoomRate: number): void {
-    this.zoomRate = zoomRate
+    this.setZoomLimit(zoomRate)
     const a = this.area(ko)
     const ax = a.x + a.w / 2
     const ay = a.y + a.h / 2
