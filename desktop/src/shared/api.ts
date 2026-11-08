@@ -15,8 +15,18 @@ export interface FlutterStoreApi {
   deleteBoard(id: string): Promise<void>
 }
 
-export interface FlutterApi { store: FlutterStoreApi }
+export interface FlutterApi {
+  store: FlutterStoreApi
+  /** true only when the app was started with FLUTTER_TEST=1 (the e2e suite): the renderer then installs `window.__test` */
+  test: boolean
+}
+
+/** e2e hooks, present only in test mode */
+export interface FlutterTestApi {
+  /** create a new board, open it, and apply `ops` to it as one step (stored first, as always) */
+  loadOps(ops: import('./types').Op[]): Promise<void>
+}
 
 declare global {
-  interface Window { flutter: FlutterApi }
+  interface Window { flutter: FlutterApi; __test?: FlutterTestApi }
 }

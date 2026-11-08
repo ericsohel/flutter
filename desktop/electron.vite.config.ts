@@ -18,5 +18,6 @@ const devCsp = (): Plugin => ({
 export default defineConfig({
   main: { plugins: [externalizeDepsPlugin()] },
   preload: { plugins: [externalizeDepsPlugin()] },
-  renderer: { plugins: [react(), devCsp()] }
+  // fonts (KaTeX's included) stay files: the CSP allows no data: fonts
+  renderer: { plugins: [react(), devCsp()], build: { assetsInlineLimit: 0 } }
 })

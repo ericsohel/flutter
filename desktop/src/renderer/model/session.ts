@@ -1,0 +1,392 @@
+/**
+ * BoardSession: one open board — its op log (History), its storage and its derived state.
+ * Every op is handed to the store before it is applied: `apply` appends to History, whose change event issues the
+ * store write (the IPC message is sent at once, in order), and only then is the state re-derived. Undo/redo/branching
+ * persist their flag flips from `HistoryChange.flipped`, with each op's current flags looked up via `all()`.
+ *
+ * BoardStage: ties a session to the screen — cards (BoardView), links (canvas), layout (worker) and motion (springs,
+ * camera, frame loop) — plus the minimal stage input (pan, pinch zoom, recentre).
+ */
+import type { FlutterStoreApi } from '../../shared/api'
+import type { BoardNode, BoardState, HistoryChange, Op } from '../../shared/types'
+import { derive } from '../../shared/derive'
+import { History } from './history'
+import { LayoutClient } from '../layout/client'
+import { localShape, sizeOf } from '../layout/shapes'
+import type { LNode, LayoutInput, Target } from '../layout/solve'
+import { Camera, type Box, type KeepOut } from '../motion/camera'
+import { startLoop } from '../motion/loop'
+import { BoardView } from '../render/cards'
+import { drawLinks, type LinkColors } from '../render/links'
+
+export class BoardSession {
+  boardId: string | null = null
+  private history = new History()
+  private unsub: (() => void) | null = null
+  private current: BoardState = derive([])
+  private stale = false
+  private fns = new Set<(s: BoardState) => void>()
+  private notifyQueued = false
+  private writes: Promise<void> = Promise.resolve()
+  private opening = 0
+
+  constructor(private store: FlutterStoreApi = window.flutter.store) {}
+
+  /** the derived live state (derived lazily: a burst of ops derives once) */
+  get state(): BoardState {
+    if (this.stale) {
+      this.current = derive(this.history.live())
+      this.stale = false
+    }
+    return this.current
+  }
+  get canUndo(): boolean { return this.history.canUndo }
+  get canRedo(): boolean { return this.history.canRedo }
+
+  async open(boardId: string): Promise<void> {
+    const token = ++this.opening
+    const stored = await this.store.loadBoard(boardId)
+    if (token !== this.opening) return // a later open() won
+    this.unsub?.()
+    this.boardId = boardId
+    this.history = new History(stored)
+    this.unsub = this.history.onChange((e) => this.persist(e))
+    this.changed()
+  }
+
+  /** a new user step: the ops applied after it undo together */
+  beginStep(): void {
+    this.need()
+    this.history.beginStep()
+  }
+
+  apply(op: Op): void {
+    this.need()
+    this.history.append(op) // → persist(): the store write is issued here, before the state changes
+    this.changed()
+  }
+
+  undo(): void {
+    if (this.history.undo()) this.changed()
+  }
+  redo(): void {
+    if (this.history.redo()) this.changed()
+  }
+
+  /** listeners hear about changes once per burst (a microtask later), with the current state */
+  onChange(fn: (s: BoardState) => void): () => void {
+    this.fns.add(fn)
+    return () => { this.fns.delete(fn) }
+  }
+
+  /** resolves when every store write issued so far has settled */
+  flush(): Promise<void> {
+    return this.writes
+  }
+
+  private need(): void {
+    if (!this.boardId) throw new Error('BoardSession: no board open')
+  }
+
+  private persist(e: HistoryChange): void {
+    const id = this.boardId
+    if (!id) return
+    if (e.added) this.track(this.store.appendOps(id, [e.added]))
+    if (e.flipped?.length) {
+      const all = new Map(this.history.all().map((o) => [o.seq, o]))
+      const groups = new Map<string, { undone: boolean; dead: boolean; seqs: number[] }>()
+      for (const seq of e.flipped) {
+        const o = all.get(seq)
+        if (!o) continue
+        const k = (o.undone ? 'u' : '-') + (o.dead ? 'd' : '-')
+        let g = groups.get(k)
+        if (!g) groups.set(k, (g = { undone: o.undone, dead: o.dead, seqs: [] }))
+        g.seqs.push(seq)
+      }
+      for (const g of groups.values()) this.track(this.store.setFlags(id, g.seqs, { undone: g.undone, dead: g.dead }))
+    }
+  }
+
+  private track(p: Promise<void>): void {
+    const done = p.catch((err) => console.error('Flutter could not save the board:', err))
+    this.writes = Promise.all([this.writes, done]).then(() => undefined)
+  }
+
+  private changed(): void {
+    this.stale = true
+    if (this.notifyQueued) return
+    this.notifyQueued = true
+    queueMicrotask(() => {
+      this.notifyQueued = false
+      const s = this.state
+      for (const fn of [...this.fns]) {
+        try { fn(s) } catch (err) { console.error(err) }
+      }
+    })
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window */
+export const keepOut = (w: number): KeepOut => ({ top: 64, bottom: 140, right: w > 760 ? 310 : 0 })
+/** a layout result still not back after this long is given up on (a new request is queued behind it) */
+const LAYOUT_STALL_MS = 1000
+const MIN_SCALE = 0.9
+const MIN_SCALE_BACK = 0.75
+
+function union(boxes: Box[]): Box | null {
+  if (!boxes.length) return null
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y)
+    x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h)
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+function readColors(): LinkColors {
+  const cs = getComputedStyle(document.documentElement)
+  const v = (k: string, d: string) => cs.getPropertyValue(k).trim() || d
+  return { ink: v('--ink', '#1b1916'), ink2: v('--ink2', '#5c5750'), ink3: v('--ink3', '#9a948a'), red: v('--red', '#b3362c'), rule: v('--rule', '#d9d2c4') }
+}
+
+export class BoardStage {
+  readonly el: HTMLElement
+  private world: HTMLElement
+  private canvas: HTMLCanvasElement
+  private ctx: CanvasRenderingContext2D | null
+  private view: BoardView
+  private layout: LayoutClient
+  private camera: Camera
+  private stop: () => void
+  private off: Array<() => void> = []
+  private colors: LinkColors
+  private needLayout = false
+  private inFlight = 0 // when the current request was sent (0: none)
+  private linksDirty = true
+  private cam = { x: NaN, y: NaN, s: NaN }
+  private rest = false
+  private placed = new Set<string>()
+  private newestId: string | undefined
+  private dpr = 1
+  private boardId: string | null = null
+
+  constructor(host: HTMLElement, private session: BoardSession) {
+    this.el = document.createElement('div')
+    this.el.id = 'stage'
+    this.canvas = document.createElement('canvas')
+    this.canvas.id = 'links'
+    this.world = document.createElement('div')
+    this.world.id = 'world'
+    this.el.append(this.canvas, this.world)
+    host.appendChild(this.el)
+    this.ctx = this.canvas.getContext('2d')
+    this.colors = readColors()
+    this.view = new BoardView(this.world)
+    this.view.onSize = () => { this.needLayout = true }
+    this.layout = this.newLayout()
+    const ko = keepOut(innerWidth)
+    // world (0, 0), where the problem sits, starts at the centre of the visible area
+    this.camera = new Camera(innerWidth, innerHeight, {
+      x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
+    })
+    this.sizeCanvas()
+    this.off.push(session.onChange((s) => {
+      if (session.boardId !== this.boardId) this.switchBoard(session.boardId)
+      this.view.render(s)
+      this.linksDirty = true
+      this.needLayout = true
+    }))
+    this.boardId = session.boardId
+    this.view.render(session.state)
+    this.needLayout = true
+    this.bindInput()
+    this.stop = startLoop((dt, now) => this.tick(dt, now))
+  }
+
+  private newLayout(): LayoutClient {
+    const l = new LayoutClient()
+    l.onResult((t) => this.placeAll(t))
+    l.onError((err) => {
+      this.inFlight = 0
+      console.error('layout failed:', err)
+    })
+    return l
+  }
+
+  /** another board: nothing carries over (cards, places, the layout's memory, the newest card) */
+  private switchBoard(id: string | null): void {
+    this.boardId = id
+    this.view.clear()
+    this.layout.dispose()
+    this.layout = this.newLayout()
+    this.inFlight = 0
+    this.placed.clear()
+    this.lastSide.clear()
+    this.newestId = undefined
+  }
+
+  dispose(): void {
+    this.stop()
+    for (const f of this.off) f()
+    this.layout.dispose()
+    this.view.dispose()
+    this.el.remove()
+  }
+
+  /** one frame: maybe ask for layout, step camera and springs, write transforms, redraw links. Never reads layout. */
+  private tick(dt: number, now: number): void {
+    if (this.needLayout && (!this.inFlight || now - this.inFlight > LAYOUT_STALL_MS)) this.requestLayout(now)
+    const camMoving = this.camera.step(dt)
+    const cardsMoving = this.view.tick(dt)
+    const { x, y, s } = this.camera
+    const camMoved = x !== this.cam.x || y !== this.cam.y || s !== this.cam.s
+    if (camMoved) {
+      this.world.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + s + ')'
+      this.cam.x = x
+      this.cam.y = y
+      this.cam.s = s
+    }
+    if (camMoved || this.view.drew || this.linksDirty) this.drawLinks()
+    const rest = !camMoving && !cardsMoving && !camMoved && !this.view.drew && !this.needLayout && !this.inFlight
+    if (rest !== this.rest) {
+      this.rest = rest
+      this.el.dataset.rest = rest ? '1' : '0'
+      if (rest) this.el.dataset.scale = String(s)
+    }
+  }
+
+  private drawLinks(): void {
+    this.linksDirty = false
+    const c = this.ctx
+    if (!c) return
+    const d = this.dpr
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    const { x, y, s } = this.cam
+    c.setTransform(d * s, 0, 0, d * s, d * x, d * y)
+    c.lineCap = 'round'
+    drawLinks(c, this.session.state, this.view.positions, this.colors)
+  }
+
+  private requestLayout(now: number): void {
+    const st = this.session.state
+    const nodes: LNode[] = []
+    const ideas = new Map<string, BoardNode[]>()
+    for (const id of st.order) {
+      const n = st.nodes.get(id)!
+      if (n.type === 'i' && n.vis && n.parent) {
+        const a = ideas.get(n.parent)
+        if (a) a.push(n)
+        else ideas.set(n.parent, [n])
+      }
+    }
+    for (const id of st.order) {
+      const n = st.nodes.get(id)!
+      let size = this.view.size(id)
+      // a shown card is laid out only once measured (the ResizeObserver asks again); a hidden one keeps an estimate
+      if (!size) {
+        if (n.vis) return
+        size = sizeOf(n)
+      }
+      const ks = ideas.get(id)
+      const l: LNode = {
+        id, type: n.type, parent: n.parent, from: n.from, kind: n.kind, struck: n.struck, refuted: n.refuted,
+        open: n.open, vis: n.vis, order: n.order, against: n.against, w: size.w, h: size.h,
+        shape: n.shape ?? (n.type !== 'i' && ks?.length ? localShape(n, ks, st.links) : undefined)
+      }
+      const side = this.lastSide.get(id)
+      if (side) l.side = side
+      nodes.push(l)
+    }
+    this.needLayout = false
+    if (!nodes.length) return
+    const input: LayoutInput = {
+      nodes,
+      viewport: { w: innerWidth, h: innerHeight, margin: innerWidth > 760 ? 310 : 0 },
+      links: st.links
+    }
+    this.inFlight = now || 1
+    this.layout.request(input)
+  }
+
+  private lastSide = new Map<string, 1 | -1>()
+
+  private placeAll(t: Map<string, Target>): void {
+    this.inFlight = 0
+    this.lastSide.clear()
+    for (const [id, p] of t) if (p.side) this.lastSide.set(id, p.side)
+    const st = this.session.state
+    // the newest card: the latest shown node that had no place before (none on the first placement of a board)
+    const first = this.placed.size === 0
+    let fresh: string | undefined
+    for (const id of st.order) if (t.has(id) && !this.placed.has(id) && st.nodes.get(id)?.vis) fresh = id
+    for (const id of t.keys()) this.placed.add(id)
+    if (fresh && !first) this.newestId = fresh
+    this.view.setTargets(t)
+    this.linksDirty = true
+
+    const vis = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id))
+    const boxOf = (id: string) => this.view.cardBox(id)
+    const board = union(vis.map(boxOf).filter((b): b is Box => !!b))
+    if (!board) return
+    const newest = this.newestId && st.nodes.get(this.newestId)?.vis ? boxOf(this.newestId) ?? undefined : undefined
+    // the focus: the newest card's question, with its cards, sub-questions and parent (else the latest card's)
+    const at = (newest && this.newestId) || vis[vis.length - 1]
+    const an = st.nodes.get(at)!
+    const qid = an.type === 'i' ? an.parent ?? 'P' : an.id
+    const q = st.nodes.get(qid)
+    const group = vis.filter((id) => id === qid || st.nodes.get(id)?.parent === qid || id === q?.parent)
+    const focus = union(group.map(boxOf).filter((b): b is Box => !!b)) ?? board
+    this.camera.focus(focus, {
+      minScale: st.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE,
+      keepOut: keepOut(innerWidth),
+      board,
+      ...(newest ? { newest, newestId: this.newestId } : {})
+    })
+  }
+
+  private sizeCanvas(): void {
+    this.dpr = devicePixelRatio || 1
+    this.canvas.width = Math.round(innerWidth * this.dpr)
+    this.canvas.height = Math.round(innerHeight * this.dpr)
+    this.canvas.style.width = innerWidth + 'px'
+    this.canvas.style.height = innerHeight + 'px'
+    this.linksDirty = true
+  }
+
+  private bindInput(): void {
+    const on = <K extends keyof WindowEventMap>(t: EventTarget, type: K | string, fn: (e: never) => void, o?: AddEventListenerOptions) => {
+      t.addEventListener(type, fn as EventListener, o)
+      this.off.push(() => t.removeEventListener(type, fn as EventListener, o))
+    }
+    on(this.el, 'wheel', (e: WheelEvent) => {
+      e.preventDefault()
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1
+      // a trackpad pinch arrives as a ctrl+wheel
+      if (e.ctrlKey) this.camera.userZoom(Math.exp(-e.deltaY * k * 0.01), e.clientX, e.clientY)
+      else this.camera.userPan(-e.deltaX * k, -e.deltaY * k)
+    }, { passive: false })
+    on(this.el, 'dblclick', (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.('.n')) this.camera.recentre()
+    })
+    on(window, 'keydown', (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === '0') {
+        e.preventDefault()
+        this.camera.recentre()
+      }
+    })
+    on(window, 'resize', () => {
+      this.camera.resize(innerWidth, innerHeight)
+      this.sizeCanvas()
+      this.needLayout = true // the viewport sets how wide rows may be
+    })
+    const themed = () => { this.colors = readColors(); this.linksDirty = true }
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    on(mq, 'change', themed)
+    const mo = new MutationObserver(themed)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    this.off.push(() => mo.disconnect())
+  }
+}

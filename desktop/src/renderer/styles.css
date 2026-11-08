@@ -117,3 +117,89 @@ body {
   font-family: var(--serif);
   padding: 24px;
 }
+
+/* ---------- the board (ported from app/lantern/lantern.html) ---------- */
+:root {
+  --codebg: rgba(27, 25, 22, 0.035);
+  --fog: 214, 207, 193;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --codebg: rgba(236, 230, 218, 0.045);
+    --fog: 46, 42, 35;
+  }
+}
+:root[data-theme='dark'] {
+  --codebg: rgba(236, 230, 218, 0.045);
+  --fog: 46, 42, 35;
+}
+:root[data-theme='light'] {
+  --codebg: rgba(27, 25, 22, 0.035);
+  --fog: 214, 207, 193;
+}
+html,
+body {
+  overflow: hidden;
+}
+#stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; font-family: var(--serif); }
+#links { position: absolute; left: 0; top: 0; pointer-events: none; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.n, .gone { position: absolute; left: 0; top: 0; width: max-content; will-change: transform; }
+.n { transition: opacity 0.9s; }
+.n.wait { visibility: hidden; animation: none; }
+.gone { opacity: 0; transition: opacity 0.9s; pointer-events: none; }
+.n.dim { opacity: 0.38; }
+.card { max-width: 262px; font: 400 16px/1.45 var(--serif); color: var(--ink); background: var(--paper); box-shadow: 0 0 0 8px var(--paper); border-radius: 2px; animation: ink 0.9s ease; cursor: default; overflow-wrap: anywhere; }
+.card .k { display: flex; gap: 7px; align-items: baseline; font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 3px; }
+.g { font: 400 16px/1 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); min-width: 11px; text-align: center; }
+.card.code { max-width: none; overflow-wrap: normal; }
+.card pre { margin: 0; font: 400 13px/1.6 var(--mono); background: var(--codebg); border-left: 2px solid var(--ink); padding: 5px 12px; border-radius: 2px; white-space: pre; }
+.card pre span { display: block; }
+.card pre span.redl { color: var(--red); text-decoration: underline wavy var(--red) 1px; text-underline-offset: 3px; }
+.card .out { font: 400 12.5px/1.5 var(--mono); color: var(--ink2); margin-top: 4px; white-space: pre-wrap; max-width: 320px; }
+.card .out.err { color: var(--red); }
+.card.answer .tx { font-weight: 500; }
+.card.answer { border-left: 2px solid var(--ink); padding-left: 10px; }
+.card.counter .g { color: var(--red); }
+.card.counter .k { color: var(--red); opacity: 0.8; }
+.card.refuted .tx { opacity: 0.6; text-decoration: line-through 1px var(--red); }
+.card.refuted .g { color: var(--red); }
+.card.refuted .k::after { content: ' · refuted'; color: var(--red); }
+.card.struck .tx, .card.struck pre, .card.struck .dg { opacity: 0.42; }
+.card math, .problem math { font-size: 1.05em; }
+/* KaTeX writes MathML here: keep the board's own type around it (its stylesheet would set 1.21em KaTeX_Main) */
+.n .katex { font: inherit; line-height: inherit; text-rendering: inherit; }
+.sig { position: absolute; left: -21px; top: -2px; font: 500 18px var(--serif); font-style: normal; color: var(--ink); }
+.problem { width: 300px; padding: 14px 18px 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--paper); font: 400 18px/1.45 var(--serif); cursor: pointer; }
+.problem .k { display: flex; justify-content: space-between; font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 6px; }
+.problem .tx { transition: opacity 0.5s; }
+.q { display: flex; align-items: flex-start; gap: 9px; max-width: 260px; cursor: pointer; animation: ink 0.9s ease; }
+.q .ring { flex: none; width: 15px; height: 15px; border: 1.3px solid var(--ink); border-radius: 50%; margin-top: 3px; box-sizing: border-box; transition: background 0.6s, transform 0.6s; }
+.q .tx { font: italic 400 16.5px/1.4 var(--serif); color: var(--ink); background: var(--paper); box-shadow: 0 0 0 6px var(--paper); }
+.q .sub { display: block; font: 400 12px var(--sans); color: var(--ink3); font-style: normal; margin-top: 3px; }
+.q .shp { display: inline-block; margin-top: 4px; font: 400 11px var(--sans); font-style: normal; letter-spacing: 0.06em; color: var(--ink3); border-bottom: 1px dotted var(--rule); text-transform: none; }
+.q.closed .ring { background: var(--ink); transform: scale(0.75); }
+.q.closed .tx { font-style: normal; font-weight: 500; }
+.q.sel .ring { box-shadow: 0 0 0 4px rgba(var(--fog), 1); }
+/* ink diagrams: drawn at their natural size, never stretched; anything larger scales down into 230 × 150 */
+.dg { margin-top: 8px; color: var(--ink); }
+.dg svg { display: block; overflow: visible; width: auto; height: auto; max-width: min(100%, 230px); max-height: 150px; }
+.dg .cap { font: italic 13.5px/1.4 var(--serif); color: var(--ink2); margin-top: 6px; max-width: 230px; }
+svg.ink [pathLength] { fill: none; stroke: currentColor; stroke-width: 1.05; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s ease forwards; }
+svg.ink .hl { stroke-width: 2.2; }
+svg.ink [stroke-dasharray] { stroke-dasharray: 3 4; stroke-dashoffset: 0; animation: none; }
+svg.ink .red { stroke: var(--red); }
+svg.ink .dimst { stroke: var(--ink3); }
+svg.ink text { fill: currentColor; stroke: none; font: 400 12.5px var(--serif); animation: ink 1.4s ease; }
+svg.ink text.mono { font: 400 12px var(--mono); }
+svg.ink text.dim { fill: var(--ink3); font: 400 10px var(--sans); }
+svg.ink text.it { font-style: italic; }
+svg.ink text.red { fill: var(--red); }
+svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes ink { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@media (max-width: 640px) { .card { max-width: 210px; } }
+@media (prefers-reduced-motion: reduce) {
+  .card, .q, svg.ink text { animation: none; }
+  svg.ink [pathLength] { animation: none; stroke-dashoffset: 0; }
+}

@@ -1,6 +1,12 @@
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { registerStoreIpc } from './ipc'
+
+/** FLUTTER_TEST=1 (the e2e suite): a throwaway profile, so tests never touch the person's boards, and the test hooks */
+const TEST = process.env['FLUTTER_TEST'] === '1'
+if (TEST) app.setPath('userData', mkdtempSync(join(tmpdir(), 'flutter-test-')))
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -14,7 +20,8 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      additionalArguments: TEST ? ['--flutter-test'] : []
     }
   })
   win.once('ready-to-show', () => win.show())

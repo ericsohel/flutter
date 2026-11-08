@@ -1,0 +1,254 @@
+/**
+ * The cards: one DOM element per visible node, with the prototype's markup (`problem`, `question`, `idea`).
+ *
+ * - Content (innerHTML) is rebuilt only when a node's content fields change; classes (struck, refuted, closed) are
+ *   cheap and set on their own.
+ * - Sizes come from a ResizeObserver (never read in the frame loop); a size change calls `onSize`, which asks for a
+ *   layout.
+ * - Motion: each card follows its layout target on a Spring2; `tick` writes `transform: translate3d()` only for cards
+ *   whose drawn place changed, so an idle board writes nothing.
+ * - A new card waits, hidden, until its first target, then appears there (spring initialised at the target) and
+ *   fades in (the prototype's `ink` animation). A node that is hidden (folded) or gone fades out and is removed.
+ */
+import type { BoardNode, BoardState, Kind } from '../../shared/types'
+import { Spring2 } from '../motion/spring'
+import { localShape } from '../layout/shapes'
+import type { Box } from '../motion/camera'
+import type { Placed } from './links'
+import { esc, figHTML, rich } from './rich'
+
+export const GLYPH: Record<Kind, string> = {
+  answer: '●', example: '◇', observation: '–', conjecture: '△', attempt: '→', check: '✓', counter: '×', reframing: '↻', diagram: '◫'
+}
+const SHAPE_GLYPH = { fan: '⌒', chain: '⋯', stack: '≡', split: '∣' } as const
+/** how long a hidden card takes to fade out before its element is removed (the prototype's .9 s) */
+const FADE_MS = 900
+
+interface Card {
+  id: string
+  el: HTMLElement
+  /** the content fields last rendered (markup is rebuilt only when they change), the html and the class list */
+  key: string
+  html: string
+  mcls: string
+  cls: string
+  /** measured border-box size (0 until the first ResizeObserver callback) */
+  w: number
+  h: number
+  measured: boolean
+  spring: Spring2 | null
+  /** last written transform position (top-left), to skip unchanged writes */
+  wx: number
+  wy: number
+  dirty: boolean
+}
+
+/** the visible ideas of each question, in board order */
+function ideasOf(st: BoardState): Map<string, BoardNode[]> {
+  const m = new Map<string, BoardNode[]>()
+  for (const id of st.order) {
+    const n = st.nodes.get(id)
+    if (!n || n.type !== 'i' || !n.vis || !n.parent) continue
+    const a = m.get(n.parent)
+    if (a) a.push(n)
+    else m.set(n.parent, [n])
+  }
+  return m
+}
+
+/** everything markup() reads from a node (and its question's ideas) */
+function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[]): string {
+  const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
+  return JSON.stringify([
+    n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.fig,
+    n.shapeMine, shape, n.type === 'q' && st.phase === 'back'
+  ])
+}
+
+function sigHTML(ch: string | undefined): string {
+  return ch ? '<i class="sig">' + esc(ch) + '</i>' : ''
+}
+
+/** the element's markup and classes (a port of the prototype's problem / question / idea) */
+export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls: string; html: string } {
+  if (n.type === 'P') {
+    return {
+      cls: 'problem',
+      html: '<span class="k"><span>The problem</span><span class="rs"></span></span><div class="tx">' + rich(n.text) + '</div>'
+    }
+  }
+  if (n.type === 'q') {
+    const open = n.open !== false
+    const back = open && st.phase === 'back'
+    let sub = ''
+    if (!open) sub = 'claim · ' + (n.folded?.length ?? 0) + ' ideas folded'
+    else if (back) sub = 'carried forward'
+    let shp = ''
+    if (open && ideas.length >= 2) {
+      const shape = n.shape ?? localShape(n, ideas, st.links)
+      shp = '<span class="shp">' + SHAPE_GLYPH[shape] + ' ' + shape + (n.shapeMine ? ' · yours' : '') + '</span>'
+    }
+    return {
+      cls: 'q' + (open ? '' : ' closed'),
+      html:
+        '<span class="ring"></span><span class="tx"><span class="qt">' + rich(open ? n.text : n.claim ?? n.text) +
+        '</span><span class="sub">' + esc(sub) + '</span>' + shp + '</span>' + sigHTML(back ? '>' : n.sig)
+    }
+  }
+  const kind: Kind = n.kind ?? 'observation'
+  const code = n.src != null
+  const body = code
+    ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (esc(l) || ' ') + '</span>').join('') + '</pre>' +
+      (n.out != null ? '<div class="out' + (n.err ? ' err' : '') + '">' + esc(n.out) + '</div>' : '')
+    : kind === 'diagram' ? '' : '<div class="tx">' + rich(n.text) + '</div>'
+  const fig = n.fig
+    ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || n.text } : n.fig, kind === 'counter')
+    : kind === 'diagram' ? '<div class="dg"><div class="cap">' + rich(n.text) + '</div></div>' : ''
+  return {
+    cls: 'card ' + kind + (code ? ' code' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : ''),
+    html: '<span class="k"><i class="g">' + (GLYPH[kind] ?? '–') + '</i>' + esc(kind) + '</span>' + body + fig + sigHTML(n.sig)
+  }
+}
+
+export class BoardView {
+  /** drawn places (spring positions, centres) and measured sizes of the placed cards, for the links */
+  readonly positions = new Map<string, Placed>()
+  /** a card's measured size changed (or a new card was measured): the layout must be asked again */
+  onSize: (() => void) | null = null
+  /** true when the last tick wrote anything (the links must be redrawn) */
+  drew = false
+  private cards = new Map<string, Card>()
+  private ro: ResizeObserver
+  private byEl = new WeakMap<Element, Card>()
+
+  constructor(private root: HTMLElement) {
+    this.ro = new ResizeObserver((entries) => {
+      let changed = false
+      for (const e of entries) {
+        const c = this.byEl.get(e.target)
+        if (!c) continue
+        const b = e.borderBoxSize?.[0]
+        const w = b ? b.inlineSize : e.contentRect.width
+        const h = b ? b.blockSize : e.contentRect.height
+        if (c.measured && Math.abs(w - c.w) < 0.5 && Math.abs(h - c.h) < 0.5) continue
+        c.w = w
+        c.h = h
+        c.measured = true
+        c.dirty = true
+        const p = this.positions.get(c.id)
+        if (p) { p.w = w; p.h = h }
+        changed = true
+      }
+      if (changed) this.onSize?.()
+    })
+  }
+
+  render(st: BoardState): void {
+    const ideas = ideasOf(st)
+    const seen = new Set<string>()
+    for (const id of st.order) {
+      const n = st.nodes.get(id)
+      if (!n || !n.vis) continue
+      seen.add(id)
+      let c = this.cards.get(id)
+      if (!c) {
+        const el = document.createElement('div')
+        el.dataset.id = id
+        c = { id, el, key: '', html: '', mcls: '', cls: '', w: 0, h: 0, measured: false, spring: null, wx: NaN, wy: NaN, dirty: true }
+        this.cards.set(id, c)
+        this.byEl.set(el, c)
+        this.root.appendChild(el)
+        this.ro.observe(el, { box: 'border-box' })
+      }
+      const ks = ideas.get(id) ?? []
+      const key = contentKey(n, st, ks)
+      if (key !== c.key) {
+        c.key = key
+        const m = markup(n, st, ks)
+        c.mcls = m.cls
+        if (m.html !== c.html) {
+          c.el.innerHTML = m.html
+          c.html = m.html
+        }
+      }
+      const cls = 'n ' + c.mcls + (c.spring ? '' : ' wait')
+      if (cls !== c.cls) {
+        c.el.className = cls
+        c.cls = cls
+      }
+    }
+    for (const [id, c] of this.cards) if (!seen.has(id)) this.retire(c)
+  }
+
+  /** layout targets (card centres, world px) */
+  setTargets(t: ReadonlyMap<string, { x: number; y: number }>): void {
+    for (const [id, p] of t) {
+      const c = this.cards.get(id)
+      if (!c || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue
+      if (!c.spring) {
+        c.spring = new Spring2(p.x, p.y)
+        c.dirty = true
+        c.cls = c.cls.replace(' wait', '')
+        c.el.className = c.cls
+        this.positions.set(id, { x: p.x, y: p.y, w: c.w, h: c.h })
+      } else c.spring.setTarget(p.x, p.y)
+    }
+  }
+
+  /** advance every card's spring; writes transforms only where the drawn place changed. True while any card moves */
+  tick(dt: number): boolean {
+    let moving = false
+    this.drew = false
+    for (const c of this.cards.values()) {
+      const s = c.spring
+      if (!s) continue
+      if (s.step(dt)) moving = true
+      const x = s.x - c.w / 2
+      const y = s.y - c.h / 2
+      if (!c.dirty && x === c.wx && y === c.wy) continue
+      c.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
+      c.wx = x
+      c.wy = y
+      c.dirty = false
+      this.drew = true
+      const p = this.positions.get(c.id)
+      if (p) { p.x = s.x; p.y = s.y; p.w = c.w; p.h = c.h }
+    }
+    return moving
+  }
+
+  /** where a card is heading (its target box, world px), or null if it has no place yet */
+  cardBox(id: string): Box | null {
+    const c = this.cards.get(id)
+    if (!c || !c.spring) return null
+    return { x: c.spring.tx - c.w / 2, y: c.spring.ty - c.h / 2, w: c.w, h: c.h }
+  }
+
+  /** the measured size of a shown card, or null before it is measured */
+  size(id: string): { w: number; h: number } | null {
+    const c = this.cards.get(id)
+    return c && c.measured ? { w: c.w, h: c.h } : null
+  }
+
+  /** retire every card (another board is shown) */
+  clear(): void {
+    for (const c of [...this.cards.values()]) this.retire(c)
+  }
+
+  dispose(): void {
+    this.ro.disconnect()
+    for (const c of this.cards.values()) c.el.remove()
+    this.cards.clear()
+    this.positions.clear()
+  }
+
+  private retire(c: Card): void {
+    this.cards.delete(c.id)
+    this.positions.delete(c.id)
+    this.ro.unobserve(c.el)
+    // no longer a card (`.n`): it fades where it is, then goes
+    c.el.className = c.cls.replace(/^n /, 'gone ')
+    c.el.removeAttribute('data-id')
+    setTimeout(() => c.el.remove(), FADE_MS)
+  }
+}

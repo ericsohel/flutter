@@ -13,7 +13,9 @@ const api: FlutterApi = {
     latestSnapshot: (id) => inv('store:latestSnapshot', id),
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
     deleteBoard: (id) => inv('store:deleteBoard', id)
-  }
+  },
+  // main passes this flag only when FLUTTER_TEST=1
+  test: process.argv.includes('--flutter-test')
 }
 
 contextBridge.exposeInMainWorld('flutter', api)
