@@ -193,6 +193,13 @@ function freeAngle(S: S, p: N, away: number | null): number {
  * (an idea one column past what it uses, in the same row when it can), threads and loose ideas are packed in shelves,
  * wide before tall. Returns false when no idea uses a sibling (then the plain rows stay). */
 const DEP = new Set(['uses', 'refutes', 'corrects'])
+/** every ordering of `xs`, the given order first */
+function orders<T>(xs: T[]): T[][] {
+  if (xs.length <= 1) return [xs]
+  const out: T[][] = []
+  xs.forEach((x, i) => { for (const rest of orders([...xs.slice(0, i), ...xs.slice(i + 1)])) out.push([x, ...rest]) })
+  return out
+}
 function flow(S: S, q: N, ord: N[], ux: number, E0: number, G: number, sg = 0): boolean {
   if (!ord.length) return false
   const ids = new Map(ord.map((k, i) => [k.id, i]))
@@ -225,14 +232,31 @@ function flow(S: S, q: N, ord: N[], ux: number, E0: number, G: number, sg = 0): 
     const col = new Map<number, number>(), row = new Map<number, number>()
     const taken = new Set<string>()
     let rows = 0
-    // in written order: an idea takes the row of the first thing it uses, or the nearest free row below it
-    const byLayer = items.slice().sort((a, b) => layer[a] - layer[b] || a - b)
-    for (const i of byLayer) {
-      const c = layer[i] - base
-      const want = deps[i].filter((j) => row.has(j)).map((j) => row.get(j)!)
+    // layer by layer: an idea takes the row of the first thing it uses, or the nearest free row below it. Within a
+    // layer the ideas take their rows in the order that keeps the links shortest (fewest rows between an idea and
+    // what it uses; written order breaks ties), so the idea that builds on the most sits level with it and the
+    // others stack beside it
+    const place = (i: number, c: number, take: Set<string>, rw: Map<number, number>): number => {
+      const want = deps[i].filter((j) => rw.has(j)).map((j) => rw.get(j)!)
       let r = want.length ? Math.min(...want) : rows
-      while (taken.has(c + ':' + r)) r++
-      taken.add(c + ':' + r); col.set(i, c); row.set(i, r); rows = Math.max(rows, r + 1)
+      while (take.has(c + ':' + r)) r++
+      take.add(c + ':' + r); rw.set(i, r)
+      return want.reduce((s, w) => s + Math.abs(w - r), 0)
+    }
+    const layers = [...new Set(items.map((i) => layer[i]))].sort((a, b) => a - b)
+    for (const L of layers) {
+      const here = items.filter((i) => layer[i] === L).sort((a, b) => a - b)
+      const c = L - base
+      let best = here, bestCost = Infinity
+      // a wide layer (rare) is not searched: the idea that builds on the most goes first
+      const tries = here.length <= 4 ? orders(here) : [here.slice().sort((a, b) => deps[b].length - deps[a].length || a - b)]
+      for (const p of tries) {
+        const take = new Set(taken), rw = new Map(row)
+        let cost = 0
+        for (const i of p) cost += place(i, c, take, rw)
+        if (cost < bestCost) { bestCost = cost; best = p }
+      }
+      for (const i of best) { place(i, c, taken, row); col.set(i, c); rows = Math.max(rows, row.get(i)! + 1) }
     }
     const cols = Math.max(...items.map((i) => col.get(i)!)) + 1
     blocks.push({ items, col: items.map((i) => col.get(i)!), row: items.map((i) => row.get(i)!), cols, rows })
@@ -262,10 +286,11 @@ function flow(S: S, q: N, ord: N[], ux: number, E0: number, G: number, sg = 0): 
       const rh = Array.from({ length: b.rows }, (_, r) => Math.max(0, ...b.items.filter((_, t) => b.row[t] === r).map((i) => 2 * RH(i))))
       const cx: number[] = [], ry: number[] = []
       let acc = d
-      cw.forEach((w, c) => { cx[c] = acc + w / 2; acc += w + G })
+      // a column's cards sit against its inner edge (nearest what they build on), like the plain rows
+      cw.forEach((w, c) => { cx[c] = acc; acc += w + G })
       let ay = y
       rh.forEach((h, r) => { ry[r] = ay + h / 2; ay += h + G })
-      b.items.forEach((i, t) => { ord[i].slot = { x: q.x + ux * cx[b.col[t]], y: q.y + ry[b.row[t]] } })
+      b.items.forEach((i, t) => { ord[i].slot = { x: q.x + ux * (cx[b.col[t]] + CW(i)), y: q.y + ry[b.row[t]] } })
       d = acc
     }
     y += shelfH[si] + G
@@ -502,11 +527,22 @@ function seed(S: S, n: N, prev: Map<string, XY>, guard = 0): void {
 /** What a node's place depends on. A node whose key is unchanged since the last solve has not changed. */
 function keyOf(S: S, n: N, l: LNode): string {
   const k = [n.type, n.parent ?? '', n.from ?? '', Math.round(n.w / 6), Math.round(n.h / 6), n.pinned ? `pin${l.x},${l.y}` : '']
-  if (n.type === 'i') k.push(n.kind ?? '', n.struck ? 's' : '', n.refuted ? 'r' : '', againstOf(n, S.links) ? 'a' : '')
+  if (n.type === 'i') k.push(n.kind ?? '', n.struck ? 's' : '', n.refuted ? 'r' : '', againstOf(n, S.links) ? 'a' : '', builds(S, n))
   else k.push(l.open === false ? 'c' : '', n.shape ?? '', n.order?.join(',') ?? '', n.againstSet ? [...n.againstSet].join(',') : '', S.perMax)
   return k.join(SEP)
 }
 const SEP = '\u001f'
+/** the shown sibling ideas an idea builds on (its uses, refutes and corrects links inside its question): `flow` lays its
+ *  question's rows by them, so a link drawn after the card re-flows the rows */
+function builds(S: S, n: N): string {
+  const out: string[] = []
+  for (const l of S.links) {
+    const b = l.a === n.id && DEP.has(l.t) ? S.all.get(l.b) : undefined
+    if (!b || b.type !== 'i' || b.parent !== n.parent) continue
+    out.push(l.t + '>' + l.b)
+  }
+  return out.sort().join(',')
+}
 /** the parent a node had when `key` was made */
 const parentIn = (key: string | undefined) => (key ? key.split(SEP)[1] || undefined : undefined)
 /** the type a node had when `key` was made */

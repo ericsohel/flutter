@@ -479,6 +479,23 @@ describe('layout: the approved shape (flow and polish)', () => {
     })
   }
 
+  it('run-5 — "Group by first step?" sits next to the cards it uses (link gap below 400)', () => {
+    // the moment Eric watched (the claim card just closed, before the code ideas): u5 uses the counter u3 and the
+    // first example u1. Its links arrive after the card, and the row must re-flow for them: written last, it sat at the
+    // far end of the row with two long arcs over the conjecture (a link gap of 916 px)
+    const ops = load('run-5')
+    const at = ops.findIndex((o) => o.op === 'close') + 1
+    const a = replay(ops.slice(0, at + 1), 999)
+    const box = (i: string, j: string) => {
+      const p = a.r.get(i)!, q = a.r.get(j)!, n = a.inp.nodes.find((k) => k.id === i)!, m = a.inp.nodes.find((k) => k.id === j)!
+      return Math.max(0, Math.abs(p.x - q.x) - (n.w + m.w) / 2) + Math.max(0, Math.abs(p.y - q.y) - (n.h + m.h) / 2)
+    }
+    expect(box('u5', 'u3') + box('u5', 'u1')).toBeLessThan(400)
+    // one column past the counter, not past the conjecture
+    expect(Math.abs(a.r.get('u5')!.x - a.r.get('u4')!.x)).toBeLessThan(1)
+    expect(overlaps(a.inp, a.r)).toEqual([])
+  })
+
   it('flow: ideas that use one another read outward in one row, the thread first and a loose idea after it', () => {
     const node = (id: string, type: 'P' | 'q' | 'i', parent?: string): LNode =>
       ({ id, type, parent, vis: true, kind: type === 'i' ? 'observation' : undefined, open: type === 'q' || undefined, ...sizeOf({ type, text: 'card ' + id }) })
