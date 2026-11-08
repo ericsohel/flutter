@@ -100,6 +100,15 @@ const METHOD_RES = METHOD_WORDS.map((w) => [w, methodRe(w)] as const)
 const CASE_PARAM = /(?<![A-Za-z0-9])[A-Za-z]\s*(?:=|\s+is\s+)\s*(\d{1,2})(?!\d|\.\d)/g
 const withoutCaseParams = (s: string): string => s.replace(CASE_PARAM, (m, d: string) => (+d <= 12 ? ' ' : m))
 
+/** True when the text holds an internal id (`#u6`, `#P`, a board card's `#id`, or a standalone `u6`). */
+export function hasInternalId(text: string, st: BoardState): boolean {
+  const s = String(text ?? '')
+  // an internal id is never shown, on the board or not (an undone or deleted card's id is still internal)
+  if (/(?<![A-Za-z0-9])#(?:P|[A-Za-z]+\d+)(?![A-Za-z0-9])/.test(s)) return true
+  for (const id of st.nodes.keys()) if (new RegExp('(?<![A-Za-z0-9])#' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9])').test(s)) return true
+  return /(?<![A-Za-z0-9#])u\d+(?![A-Za-z0-9])/.test(s)
+}
+
 /**
  * True when a sentence of Flutter's may be shown. It fails (false) on:
  * an internal id (`#u6`, `#P`, or a standalone `u6`), a number that is not on the board (except a small case parameter such as `n=4`), or a method name the board has not said.
@@ -107,10 +116,7 @@ const withoutCaseParams = (s: string): string => s.replace(CASE_PARAM, (m, d: st
  */
 export function noteGuard(sentence: string, st: BoardState): boolean {
   const s = String(sentence ?? '')
-  // an internal id is never shown, on the board or not (an undone or deleted card's id is still internal)
-  if (/(?<![A-Za-z0-9])#(?:P|[A-Za-z]+\d+)(?![A-Za-z0-9])/.test(s)) return false
-  for (const id of st.nodes.keys()) if (new RegExp('(?<![A-Za-z0-9])#' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z0-9])').test(s)) return false
-  if (/(?<![A-Za-z0-9#])u\d+(?![A-Za-z0-9])/.test(s)) return false
+  if (hasInternalId(s, st)) return false
   const have = boardNumbers(st)
   for (const d of withoutCaseParams(s).match(/\d+/g) || []) if (!have.has(d)) return false
   const board = boardWords(st)

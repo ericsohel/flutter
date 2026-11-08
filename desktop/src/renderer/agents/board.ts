@@ -8,8 +8,8 @@ import { trim } from '../pen/label'
 export interface CoachEvent {
   type: 'problem' | 'placed' | 'answered' | 'ran' | 'hint' | 'closed' | 'subclosed' | 'allclosed'
   id?: string
-  /** cards the learner wrote while this event waited in the coach queue (merged `placed` events; never the event's own id) */
-  also?: string[]
+  /** the events this one outranked in the coach queue, in the order they were outranked (never the event itself): eventText mentions each */
+  also?: Array<{ type: CoachEvent['type']; id?: string }>
 }
 
 /** L791: a card's text on one line, LaTeX turned into plain marks (the prompts show this, not the $…$ source) */
@@ -55,12 +55,48 @@ export function boardText(st: BoardState): string {
 
 /**
  * L698-706: what just happened, in the coach's words. A `ran` event reads the card's own output (and its error flag).
- * New in the desktop: the cards of `placed` events merged into a queued event are listed after it ("They also just wrote #u1, #u2.").
+ * New in the desktop: the events merged into a queued event are mentioned after it, one line each
+ * (the cards written in one line: "They also just wrote #u1, #u2.").
  */
 export function eventText(ev: CoachEvent, st: BoardState): string {
   const base = eventLine(ev, st)
-  const also = (ev.also ?? []).filter((x) => x !== ev.id)
-  return base && also.length ? base + ' They also just wrote ' + also.map((x) => '#' + x).join(', ') + '.' : base
+  if (!base) return base
+  const also = (ev.also ?? []).filter((e) => !(e.type === ev.type && e.id === ev.id))
+  const wrote = also.filter((e) => e.type === 'placed' && e.id).map((e) => '#' + e.id)
+  const lines: string[] = []
+  let wroteSaid = false
+  for (const e of also) {
+    if (e.type === 'placed') {
+      if (!wroteSaid && wrote.length) lines.push('They also just wrote ' + wrote.join(', ') + '.')
+      wroteSaid = true
+    } else lines.push(alsoLine(e, st))
+  }
+  return [base, ...lines.filter(Boolean)].join(' ')
+}
+
+/** an outranked event, in one line */
+function alsoLine(e: { type: CoachEvent['type']; id?: string }, st: BoardState): string {
+  const n = e.id ? st.nodes.get(e.id) : undefined
+  switch (e.type) {
+    case 'ran': {
+      const out = String(n?.out ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      return 'They also ran #' + e.id + ': ' + (n?.err ? 'Error: ' + out : out ? 'it printed ' + out : 'it printed nothing') + '.'
+    }
+    case 'hint':
+      return 'They also asked for a hint on #' + (e.id ?? 'P') + '.'
+    case 'closed':
+      return 'They also closed #' + e.id + ' with the claim "' + (n?.claim || '') + '".'
+    case 'subclosed':
+      return 'They also closed #' + e.id + '.'
+    case 'allclosed':
+      return 'They also closed every question.'
+    case 'answered':
+      return 'They also wrote #' + e.id + ' as their answer to the whole problem.'
+    case 'problem':
+      return 'They also just wrote the problem.'
+    default:
+      return ''
+  }
 }
 
 function eventLine(ev: CoachEvent, st: BoardState): string {

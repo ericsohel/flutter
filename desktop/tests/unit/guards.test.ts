@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseReply, keepsMeaning, boardNumbers, leakFree, noteGuard, normFig, figIssues, worthDrawing, leadIdea, METHOD_WORDS } from '../../src/renderer/agents/guards'
+import { parseReply, hasInternalId, keepsMeaning, boardNumbers, leakFree, noteGuard, normFig, figIssues, worthDrawing, leadIdea, METHOD_WORDS } from '../../src/renderer/agents/guards'
 import { derive } from '../../src/shared/derive'
 import type { BoardNode, BoardState, Fig, Op } from '../../src/shared/types'
 
@@ -247,5 +247,16 @@ describe('worthDrawing and leadIdea', () => {
     )
     expect(leadIdea(st, () => true)?.id).toBe('u1')
     expect(leadIdea(st, () => false)).toBeNull()
+  })
+})
+
+describe('hasInternalId', () => {
+  const st = board({ op: 'question', id: 'q1', parent: 'P', text: 'what?' })
+  it('finds #u6, #P, a board id, a bare u6, and nothing in plain text with numbers', () => {
+    for (const s of ['from #u6', 'your #P', 'see #q1', 'like u12 did']) expect(hasInternalId(s, st), s).toBe(true)
+    for (const s of ['it returns 0, not 4', 'the u-turn', 'P is the problem', 'call f(3)']) expect(hasInternalId(s, st), s).toBe(false)
+  })
+  it('is what noteGuard checks first', () => {
+    expect(noteGuard('Try 3 from #u6.', st)).toBe(false)
   })
 })

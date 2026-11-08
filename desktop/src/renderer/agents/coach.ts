@@ -6,7 +6,7 @@
  */
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
 import { boardText, eventText, plainText, type CoachEvent } from './board'
-import { leakFree, noteGuard, normFig, parseReply, worthDrawing } from './guards'
+import { hasInternalId, leakFree, noteGuard, normFig, parseReply, worthDrawing } from './guards'
 import { FIGFMT, OWN_WORDS } from './prompts'
 import { trim } from '../pen/label'
 
@@ -165,8 +165,10 @@ export function coachOps(reply: unknown, ev: CoachEvent, st: BoardState, t: numb
     } else if (m.do === 'redpen') {
       const n = st.nodes.get(about)
       const line = typeof m.line === 'string' ? m.line : ''
-      if (!n?.src || !line.trim() || !n.src.includes(line.trim())) continue
-      out.push({ t, op: 'redpen', id: n.id, line, text: String(m.text ?? '').slice(0, 180) })
+      const text = String(m.text ?? '').slice(0, 180)
+      // a red pen names new test values on purpose, so only the id part of noteGuard applies
+      if (!n?.src || !line.trim() || !n.src.includes(line.trim()) || !text.trim() || hasInternalId(text, st)) continue
+      out.push({ t, op: 'redpen', id: n.id, line, text })
     } else if (m.do === 'sketch') {
       if (!isFig(m.figure)) continue
       out.push(think(t, about, '', null, leakFree(normFig(m.figure), st)))
@@ -446,17 +448,23 @@ export const COACH_WEIGHT: Record<CoachEvent['type'], number> = {
 
 /**
  * The coach runs one event and queues one. A newer event merges into the queued one: the latest event of the highest
- * weight wins, and every `placed` card on either side is kept in `also` (eventText lists them), so no written card is
- * dropped. The winner's own id is never in `also`.
+ * weight wins, and every other event on either side is kept in `also`, in the order they were outranked (eventText
+ * mentions each one), so nothing is dropped silently. The winner itself is never in `also`; repeats of the same event are kept once.
  */
 export function mergeCoachEvent(queued: CoachEvent | null, next: CoachEvent): CoachEvent {
   if (!queued) return next
   const win = COACH_WEIGHT[next.type] >= COACH_WEIGHT[queued.type] ? next : queued
-  const ids: string[] = []
+  const all: Array<{ type: CoachEvent['type']; id?: string }> = []
   for (const e of [queued, next]) {
-    for (const x of e.also ?? []) ids.push(x)
-    if (e.type === 'placed' && e.id) ids.push(e.id)
+    for (const x of e.also ?? []) all.push(x)
+    all.push({ type: e.type, ...(e.id !== undefined ? { id: e.id } : {}) })
   }
-  const also = [...new Set(ids)].filter((x) => x !== win.id)
+  const seen = new Set<string>([win.type + ':' + (win.id ?? '')])
+  const also = all.filter((e) => {
+    const k = e.type + ':' + (e.id ?? '')
+    if (seen.has(k) || (e.type === 'placed' && e.id === win.id)) return false
+    seen.add(k)
+    return true
+  })
   return { type: win.type, ...(win.id !== undefined ? { id: win.id } : {}), also }
 }

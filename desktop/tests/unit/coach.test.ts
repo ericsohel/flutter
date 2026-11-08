@@ -169,6 +169,11 @@ describe('coachOps', () => {
     expect(rp('#u3', 'best = 1')).toEqual([])
     expect(rp('#u2', 'abc')).toEqual([])
   })
+  it('red pen: numbers are allowed, an internal id drops it', () => {
+    const rp = (text: string) => coachOps({ moves: [{ do: 'redpen', about: '#u3', line: 'best = 0', text }] }, ev, st)
+    expect(rp('Run f("abcd"): it returns 0, not 4.').length).toBe(1)
+    for (const bad of ['Compare with #u6: it returns 0.', 'Your #P says longest.', 'Like u2, it returns 0.', 'See #u2.', '  ']) expect(rp(bad), bad).toEqual([])
+  })
   it('sketch: a think with the figure, labels with off-board numbers removed and long labels in the caption', () => {
     const figure = { w: 200, h: 100, els: [{ t: 'text', x: 10, y: 20, s: 'len 3' }, { t: 'text', x: 10, y: 40, s: 'len 7' }, { t: 'text', x: 10, y: 60, s: 'a label that is much longer than thirty-two characters' }], caption: 'abc' }
     const [o] = coachOps({ moves: [{ do: 'sketch', about: '#u2', figure }] }, ev, st, 4) as Array<Extract<Op, { op: 'think' }>>
@@ -348,7 +353,7 @@ describe('the coach queue', () => {
     let q: CoachEvent | null = null
     q = mergeCoachEvent(q, { type: 'placed', id: 'u1' })
     q = mergeCoachEvent(q, { type: 'ran', id: 'u2' })
-    expect(q).toEqual({ type: 'ran', id: 'u2', also: ['u1'] })
+    expect(q).toEqual({ type: 'ran', id: 'u2', also: [{ type: 'placed', id: 'u1' }] })
     const t = eventText(q, st)
     expect(t).toContain('#u2')
     expect(t).toContain('#u1')
@@ -357,10 +362,46 @@ describe('the coach queue', () => {
   it('keeps the latest of the highest weight, lists every placed target, and never lists the winner itself', () => {
     let q: CoachEvent | null = null
     for (const e of [{ type: 'placed', id: 'u1' }, { type: 'placed', id: 'u2' }, { type: 'hint', id: 'u2' }, { type: 'placed', id: 'u3' }, { type: 'placed', id: 'u1' }] as CoachEvent[]) q = mergeCoachEvent(q, e)
-    expect(q).toEqual({ type: 'hint', id: 'u2', also: ['u1', 'u3'] })
-    expect(mergeCoachEvent({ type: 'answered', id: 'u9' }, { type: 'answered', id: 'u10' })).toEqual({ type: 'answered', id: 'u10', also: [] })
+    expect(q).toEqual({ type: 'hint', id: 'u2', also: [{ type: 'placed', id: 'u1' }, { type: 'placed', id: 'u3' }] })
     expect(mergeCoachEvent(null, { type: 'problem' })).toEqual({ type: 'problem' })
+    expect(mergeCoachEvent({ type: 'ran', id: 'u2' }, { type: 'ran', id: 'u2' })).toEqual({ type: 'ran', id: 'u2', also: [] })
     const st = board({ op: 'idea', id: 'u1', on: 'P', kind: 'example', text: 'abc' }, { op: 'idea', id: 'u2', on: 'P', kind: 'example', text: 'abd' })
     expect(eventText(mergeCoachEvent({ type: 'placed', id: 'u1' }, { type: 'placed', id: 'u2' }), st)).toBe('The learner just wrote #u2 (example). They also just wrote #u1.')
+  })
+  describe('nothing outranked is dropped silently', () => {
+    const st = board(
+      { op: 'question', id: 'u1', parent: 'P', text: 'what is a substring?' },
+      { op: 'idea', id: 'u2', on: 'u1', kind: 'attempt', text: 'print(len("abc"))' },
+      { op: 'out', id: 'u2', out: '3\n' },
+      { op: 'idea', id: 'u3', on: 'P', kind: 'answer', text: 'abc, 3' },
+      { op: 'idea', id: 'u4', on: 'u1', kind: 'attempt', text: 'print(x)' },
+      { op: 'out', id: 'u4', out: 'NameError: x', err: true },
+      { op: 'question', id: 'u5', parent: 'P', text: 'is it unique?' },
+      { op: 'close', id: 'u5', claim: 'no' }
+    )
+    const merged = (...es: CoachEvent[]) => es.reduce<CoachEvent | null>((q, e) => mergeCoachEvent(q, e), null)!
+    it('queued ran u2 + answered u3 → answered u3 whose text still mentions u2’s run', () => {
+      const q = merged({ type: 'ran', id: 'u2' }, { type: 'answered', id: 'u3' })
+      expect(q).toEqual({ type: 'answered', id: 'u3', also: [{ type: 'ran', id: 'u2' }] })
+      const t = eventText(q, st)
+      expect(t.startsWith('The learner wrote #u3 as their answer to the whole problem.')).toBe(true)
+      expect(t.endsWith(' They also ran #u2: it printed 3.')).toBe(true)
+    })
+    it('an error run, a hint, a closed and a subclosed each keep their line, in the order they were outranked', () => {
+      const q = merged({ type: 'hint', id: 'u1' }, { type: 'ran', id: 'u4' }, { type: 'closed', id: 'u5' }, { type: 'placed', id: 'u2' }, { type: 'subclosed', id: 'u1' }, { type: 'answered', id: 'u3' })
+      expect(q.type).toBe('answered')
+      expect(q.also).toEqual([
+        { type: 'hint', id: 'u1' }, { type: 'ran', id: 'u4' }, { type: 'placed', id: 'u2' }, { type: 'closed', id: 'u5' }, { type: 'subclosed', id: 'u1' }
+      ])
+      expect(eventText(q, st).startsWith(eventText({ type: 'answered', id: 'u3' }, st) + ' They also')).toBe(true)
+      expect(eventText(q, st)).toContain(
+        ' They also asked for a hint on #u1. They also ran #u4: Error: NameError: x. They also just wrote #u2. They also closed #u5 with the claim "no". They also closed #u1.'
+      )
+    })
+    it('a lighter event arriving later is kept too', () => {
+      const q = merged({ type: 'allclosed' }, { type: 'hint' }, { type: 'problem' })
+      expect(q).toEqual({ type: 'allclosed', also: [{ type: 'hint' }, { type: 'problem' }] })
+      expect(eventText(q, st)).toBe(eventText({ type: 'allclosed' }, st) + ' They also asked for a hint on #P. They also just wrote the problem.')
+    })
   })
 })
