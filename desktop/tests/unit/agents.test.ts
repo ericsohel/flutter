@@ -339,6 +339,42 @@ describe('Agents: the coach queue', () => {
     agents.dispose()
   })
 
+  it('a merged queue lands on its newest live part\'s step', async () => {
+    const { s, brain, agents, write } = await setup()
+    await write('nums = [1]', 'example')
+    const b = await write('nums = [2]', 'example')
+    const bStep = s.currentStep()
+    const c = await write('nums = [3]', 'example')
+    expect(agents.coachQueued).toMatchObject({ id: c.id })
+    // a step that raises nothing (a put-back move) comes after the queued lines
+    s.beginStep()
+    s.apply({ t: 9, op: 'move', id: b.id!, to: 'P' })
+    const cStep = s.currentStep() - 1
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    expect(brain.calls[1].opts.step).toBe(cStep) // the newest merged part's step, not the move's
+    brain.reply(brain.calls[1], note('Three small cases. What changes between them?', '#' + c.id))
+    await settle()
+    s.undo() // the move: the reply stays
+    expect(s.state.notes.map((n) => n.at)).toEqual([c.id])
+    expect(bStep).toBeLessThan(cStep)
+    agents.dispose()
+  })
+
+  it('a merged queue whose newest part was undone runs on the newest live part', async () => {
+    const { s, brain, agents, write } = await setup()
+    await write('nums = [1]', 'example')
+    await write('nums = [2]', 'example')
+    const bStep = s.currentStep()
+    await write('nums = [3]', 'example')
+    // undo removes c's part from the queue; b's stays
+    s.undo()
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    expect(brain.calls[1].opts.step).toBe(bStep)
+    agents.dispose()
+  })
+
   it('an undo takes the undone line out of the queue', async () => {
     const { s, brain, agents, write } = await setup()
     const a = await write('nums = [1]', 'example')
@@ -392,6 +428,61 @@ describe('Agents: claims, idle, hints', () => {
     expect(s.state.phase).toBe('back')
     expect(s.state.notes.map((n) => n.text).pop()).toBe('Look back. What was the one idea that made it work? Where else would it work?')
     expect(brain.calls).toHaveLength(0)
+    agents.dispose()
+  })
+
+  it('undo of an unrelated later line keeps the claim\'s closing note and Looking-back phase', async () => {
+    vi.useFakeTimers()
+    const { s, brain, agents, write } = await setup()
+    const ans = await write('claim: keep a table of the numbers seen', 'claim', 'P')
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    const q = await write('Does it work?', 'question')
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    await write('works on [2,7] ✓', 'check', q.id)
+    brain.reply(brain.calls[2], EMPTY)
+    await settle()
+    await write('claim: yes', 'claim', q.id)
+    const claimStep = s.currentStep()
+    // another line before the 1200 ms are up
+    await write('nums = [3, 3]', 'example', 'P')
+    await vi.advanceTimersByTimeAsync(CLOSE_MS)
+    expect(s.state.phase).toBe('back')
+    brain.reply(brain.calls[3], EMPTY) // the example's call; the closing event was queued behind it
+    await settle()
+    const c = brain.calls.find((x) => /Every question is closed/.test(x.prompt))!
+    expect(c.opts.step).toBe(claimStep)
+    brain.reply(c, note('Look back at your own table.', '#P'))
+    await settle()
+    s.undo() // the example: unrelated to the claim
+    expect(s.state.phase).toBe('back')
+    expect(s.state.notes.map((n) => n.text)).toContain('Look back at your own table.')
+    expect(s.state.nodes.has(ans.id!)).toBe(true)
+    agents.dispose()
+  })
+
+  it('undo of the claim itself drops them', async () => {
+    vi.useFakeTimers()
+    const { s, brain, agents, write } = await setup()
+    await write('claim: keep a table of the numbers seen', 'claim', 'P')
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    const q = await write('Does it work?', 'question')
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    await write('works on [2,7] ✓', 'check', q.id)
+    brain.reply(brain.calls[2], EMPTY)
+    await settle()
+    await write('claim: yes', 'claim', q.id)
+    await vi.advanceTimersByTimeAsync(CLOSE_MS)
+    const c = brain.calls.find((x) => /Every question is closed/.test(x.prompt))!
+    brain.reply(c, note('Look back at your own table.', '#P'))
+    await settle()
+    expect(s.state.phase).toBe('back')
+    s.undo() // the claim
+    expect(s.state.phase).not.toBe('back')
+    expect(s.state.notes.map((n) => n.text)).not.toContain('Look back at your own table.')
     agents.dispose()
   })
 

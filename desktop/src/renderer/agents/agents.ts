@@ -8,7 +8,9 @@
  * coach, and use `markTidying` / `unmarkTidying` for the `tidying…` mark.
  *
  * The rules every agent keeps:
- *  - every request carries `session.currentStep()`, and its reply is applied on that step (undoing the step takes
+ *  - every request carries the step that caused it (the line's, the claim's; for a merged queue the newest live
+ *    part's; only a hint and the idle phase take `session.currentStep()`), and its reply is applied on that step
+ *    (undoing the step takes
  *    the reply back with it);
  *  - an undo, redo, new board or board switch cancels the calls for that step and later ones (or for that board),
  *    and a reply for a step that is no longer live, or that was rewound meanwhile, is dropped;
@@ -218,15 +220,15 @@ export class Agents {
     this.later(step, CLOSE_MS, () => {
       const st = this.session.state
       const qs = [...st.nodes.values()].filter((n) => n.type === 'q')
-      if (qs.some((n) => n.open)) return this.coach({ type: 'closed', id }, this.session.currentStep())
+      if (qs.some((n) => n.open)) return this.coach({ type: 'closed', id }, step)
       const kindOf = (f: string) => st.nodes.get(f)?.kind ?? ''
       const worked = st.phase === 'building' || st.phase === 'back' || qs.some((q) => (q.folded ?? []).some((f) => /^(attempt|check)$/.test(kindOf(f))))
       const answered = [...st.nodes.values()].some((n) => n.type === 'i' && n.kind === 'answer' && !n.struck)
-      const at = this.session.currentStep()
+      // the event and the phase change belong to the claim's step: undoing a later line keeps them, undoing the claim takes them
       if (worked && answered) {
-        if (st.phase !== 'back') this.applyOps([{ t: this.now(), op: 'phase', p: 'back' }], at)
-        this.coach({ type: 'allclosed' }, at)
-      } else this.coach({ type: 'subclosed', id }, at)
+        if (st.phase !== 'back') this.applyOps([{ t: this.now(), op: 'phase', p: 'back' }], step)
+        this.coach({ type: 'allclosed' }, step)
+      } else this.coach({ type: 'subclosed', id }, step)
     })
   }
 
@@ -259,6 +261,11 @@ export class Agents {
         this.brain.cancel({ board: e.board })
       }
       this.coachQueue = []
+      // the old board's call is dead: the next board's first event need not wait for main's cancel to settle
+      if (this.coachRun && this.coachRun.board === e.board) {
+        this.coachRun = null
+        this.statusChanged()
+      }
       this.clearTimers(() => true)
       this.once = new Set()
       this.prevPhase = null
@@ -336,14 +343,22 @@ export class Agents {
       this.coachQueue.push({ ev, step })
       return
     }
-    void this.runCoach(ev)
+    void this.runCoach(ev, step)
   }
 
+  /** the queued parts run as one merged event, on the newest merged part's step; parts whose step is no longer
+   *  live are left out (the newest live part's step is used); with none live the event is dropped */
   private next(): void {
     if (this.coachRun || this.disposed || !this.coachQueue.length) return
-    const ev = this.coachQueued!
+    const parts = this.coachQueue
     this.coachQueue = []
-    void this.runCoach(ev)
+    const live = parts.filter((p) => this.session.isLive(p.step))
+    if (!live.length) {
+      console.info('Flutter: a queued coach event was dropped, none of its steps is on the board', parts.map((p) => p.ev.type))
+      return
+    }
+    const ev = live.reduce<CoachEvent | null>((q, p) => mergeCoachEvent(q, p.ev), null)!
+    void this.runCoach(ev, Math.max(...live.map((p) => p.step)))
   }
 
   /** without Claude: Pólya's habits (and the Pen's select, when a habit asks for one) */
@@ -353,11 +368,11 @@ export class Agents {
     if (fx.select && this.session.state.nodes.has(fx.select)) this.onSelect(fx.select)
   }
 
-  private async runCoach(ev: CoachEvent): Promise<void> {
+  /** `step`: the step that caused the event; the call is tagged with it and its reply lands on it */
+  private async runCoach(ev: CoachEvent, step: number): Promise<void> {
     const s = this.session
     const board = s.boardId
-    const step = s.currentStep()
-    if (!board || !this.active() || step <= 0) return this.next()
+    if (!board || !this.active() || step <= 0 || !s.isLive(step)) return this.next()
     if (!this.online) {
       this.local(ev, step)
       return this.next()
@@ -385,7 +400,8 @@ export class Agents {
     }
     this.streams.delete(id)
     this.calls.delete(call)
-    this.coachRun = null
+    // a board switch already let the next call start (see rewind)
+    if (this.coachRun === call) this.coachRun = null
     if (this.disposed) return
     if (!this.alive(call) || (!r.ok && r.code === 'cancelled')) {
       if (ns.sentences.length) this.emitNote({ ...ns, done: true, dropped: true })
