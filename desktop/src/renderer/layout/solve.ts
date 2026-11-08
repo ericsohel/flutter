@@ -448,7 +448,8 @@ function staleBranches(S: S, prev: Map<string, Prev>, keys: Map<string, string>,
       // the problem's own size sets every question's distance: everything follows it. Its rows (shape, order,
       // perMax) only place its own ideas: their branches follow.
       const was = pv?.key?.split(SEP), now = keys.get(n.id)!.split(SEP)
-      if (!was || was[3] !== now[3] || was[4] !== now[4] || input.x !== undefined) return null
+      const moved = !pv || (input.x !== undefined && (input.x !== pv.x || input.y !== pv.y))
+      if (!was || was[3] !== now[3] || was[4] !== now[4] || moved) return null
       for (const k of n.ideas) mark(k.id)
       continue
     }
@@ -523,9 +524,18 @@ function blockers(S: S): Set<string> {
  * whose shape slot (or hang point), laid out from the `prev` places, is more than TRAVEL from its `prev` place has
  * changed; a free question with a `prev` place has not. Returns the ids judged changed.
  */
-function misplacedKeyless(S: S, prev: Map<string, Prev>): Set<string> {
+function misplacedKeyless(S: S, prev: Map<string, Prev>, off: Map<string, number>): Set<string> {
   const out = new Set<string>()
-  if (![...prev.values()].some((p) => p.key === undefined)) return out
+  for (const [id, d] of off) if (prev.get(id)!.key === undefined && d >= TRAVEL) out.add(id)
+  return out
+}
+
+/**
+ * For every node with a `prev` place: how far its slot (or hang point), laid out from the `prev` places, has moved
+ * from where it was against that place last time (`off`; without it, from the place itself). A free question: 0.
+ */
+function offTarget(S: S, prev: Map<string, Prev>): Map<string, number> {
+  const out = new Map<string, number>()
   for (const n of S.vis) {
     n.placed = false
     n.slot = null
@@ -535,16 +545,53 @@ function misplacedKeyless(S: S, prev: Map<string, Prev>): Set<string> {
   slots(S)
   for (const n of S.vis) {
     const pv = prev.get(n.id)
-    if (!pv || pv.key !== undefined || n.fixed) continue
+    if (!pv || !Number.isFinite(pv.x) || !Number.isFinite(pv.y) || n.type === 'P' || n.pinned) continue
     const p = anchorOf(S, n)
     const t = n.type === 'q' && p && p.type === 'i' ? hangAt(S, n, p) : n.slot
-    if (t && Math.hypot(t.x - n.x, t.y - n.y) >= TRAVEL) out.add(n.id)
+    const o = pv.off ?? { x: 0, y: 0 } // where it sat against its point last time (a pressed card is not at it)
+    out.set(n.id, t ? Math.hypot(t.x - n.x - o.x, t.y - n.y - o.y) : 0)
   }
   return out
 }
 
+/**
+ * The held nodes to let go: any held node left really overlapping something, and every held node pressing (within
+ * the separation margin) on a moving node that is left overlapping something.
+ */
+function clashes(S: S, held: Set<string>): string[] {
+  const out = new Set<string>()
+  const vis = S.vis
+  const over = (a: N, b: N, m: number) => (a.w + b.w) / 2 + m - Math.abs(a.x - b.x) > 0 && (a.h + b.h) / 2 + m - Math.abs(a.y - b.y) > 0
+  for (let i = 0; i < vis.length; i++)
+    for (let j = i + 1; j < vis.length; j++) {
+      const a = vis[i], b = vis[j]
+      if (!over(a, b, 0)) continue
+      for (const n of [a, b]) if (held.has(n.id)) out.add(n.id)
+      for (const n of [a, b]) {
+        if (n.fixed) continue
+        // a moving node stuck in an overlap: whatever holds it in is let go, and so is the rest of its branch (its
+        // question may have to move with it)
+        const t = topOf(S, n.id)
+        for (const c of vis) {
+          if (!held.has(c.id) || c === n) continue
+          if (over(n, c, 22) || (t !== undefined && topOf(S, c.id) === t)) out.add(c.id)
+        }
+      }
+    }
+  return [...out]
+}
+
+/** let a held node move again, with everything placed from it: a question's ideas, and questions hung from a card */
+function release(S: S, held: Set<string>, id: string): void {
+  if (!held.delete(id)) return
+  const n = S.all.get(id)
+  if (!n) return
+  for (const k of n.ideas) release(S, held, k.id)
+  for (const q of S.vis) if (q.type === 'q' && q.from === id) release(S, held, q.id)
+}
+
 /** seed and run the forces to rest; nodes outside `region` (when given) hold their previous places */
-function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null): void {
+function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null, held?: Set<string>): void {
   for (const n of S.vis) {
     n.placed = false
     n.x = n.y = n.vx = n.vy = 0
@@ -552,6 +599,7 @@ function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null): void
     n.side = n.side0
     n.fixed = n.type === 'P' || n.pinned
     if (region) { const t = topOf(S, n.id); if (t !== undefined && !region.has(t)) n.fixed = true }
+    if (held?.has(n.id)) n.fixed = true
   }
   for (const n of S.vis) seed(S, n, prev)
   for (let k = 0; k < 3; k++) {
@@ -580,8 +628,9 @@ function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null): void
 }
 
 /** a previous place: a `Target` from the last solve, or just a position (then what changed is inferred) */
-export type Prev = { x: number; y: number; side?: 1 | -1; key?: string }
-export type Target = { x: number; y: number; side?: 1 | -1; /** opaque: pass results back as `prev` */ key: string }
+export type Prev = { x: number; y: number; side?: 1 | -1; key?: string; off?: XY }
+/** `key` and `off` are opaque: pass results back as `prev` */
+export type Target = { x: number; y: number; side?: 1 | -1; key: string; off?: XY }
 
 /**
  * Solve the board to rest (port of the prototype's solve). Seeds each card at its place in its question's shape (and
@@ -628,10 +677,24 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
   for (const q of S.vis) if (q.type !== 'i' && q.ideas.length && !q.shape) q.shape = localShape(q, q.ideas, S.links)
   const keys = new Map(S.vis.map((n) => [n.id, keyOf(S, n, S.inputs.get(n.id)!)]))
 
-  let region = staleBranches(S, prev, keys, misplacedKeyless(S, prev))
+  const off = offTarget(S, prev)
+  let region = staleBranches(S, prev, keys, misplacedKeyless(S, prev, off))
   for (let round = 0; ; round++) {
+    if (!region) {
+      // the whole board: everything already at its place (within TRAVEL of its slot or hang point, or a free
+      // question) holds it while the rest settles; a held node is let go only when it is left in a clash, with all
+      // that is placed from it. So a full solve moves what must move, and nothing drifts.
+      const held = new Set([...off].filter(([, d]) => d < TRAVEL).map(([id]) => id))
+      for (let r = 0; ; r++) {
+        settle(S, prev, null, held)
+        const hit = held.size ? clashes(S, held) : []
+        if (!hit.length) break
+        if (r >= 4) held.clear()
+        else for (const id of hit) release(S, held, id)
+      }
+      break
+    }
     settle(S, prev, region)
-    if (!region) break
     // the changed branch could not fit among the held ones: the ones it hits make room too (P cannot: then all do)
     const hit = blockers(S)
     if (!hit.size) break
@@ -648,7 +711,18 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
       x = pv.x // a nudge of a few px: stay put
       y = pv.y
     }
+    n.x = x
+    n.y = y
+  }
+  // where each node sits relative to its slot or hang point, at rest: a card pressed off its slot by a neighbour is
+  // still at its place next time, as long as that offset hasn't changed
+  slots(S)
+  for (const n of S.vis) {
+    const x = n.x, y = n.y
     const t: Target = { x, y, key: keys.get(n.id)! }
+    const p = anchorOf(S, n)
+    const at = n.type === 'q' && p && p.type === 'i' ? hangAt(S, n, p) : n.slot
+    if (at) t.off = { x: at.x - x, y: at.y - y }
     // the side sticks while the question shows ideas; with none shown there is nothing to keep in place, and a
     // stale side would send returning ideas (an undone close) onto whatever moved in beside the question since
     if (n.side && n.ideas.length) t.side = n.side

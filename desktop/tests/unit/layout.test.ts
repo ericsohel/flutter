@@ -173,6 +173,33 @@ describe('layout: fixtures', () => {
         expect(movedOutside(r1, r2, new Set())).toEqual([])
       })
 
+      it('the full path at rest: forced on an unchanged board, it moves nothing more than 6 px', () => {
+        // a different size bucket in P's key forces the whole-board path while the geometry is unchanged
+        const forced: Pos = new Map([...r1].map(([id, p]) => {
+          if (id !== 'P') return [id, p]
+          const k = (p as { key: string }).key.split('\u001f')
+          k[3] = String(+k[3] + 1)
+          return [id, { ...p, key: k.join('\u001f') }]
+        }))
+        const r2 = solve(toInput(s, 1440, 900, r1), forced)
+        expect(movedOutside(r1, r2, new Set(['P']))).toEqual([])
+      })
+
+      it('the problem card grows: only its own rows, and what it now covers, move', () => {
+        const grown = derive([...ops, { t: 1e9, op: 'restate', text: (s.nodes.get('P')!.text + ' ').repeat(4) }])
+        const inpG = toInput(grown, 1440, 900, r1)
+        const rG = solve(inpG, r1)
+        const P = inpG.nodes.find((n) => n.id === 'P')!
+        const allowed = branchOf(grown, 'P')
+        for (const n of visible(inpG)) {
+          const p = r1.get(n.id)!
+          const covered = (P.w + n.w) / 2 + 22 > Math.abs(p.x) && (P.h + n.h) / 2 + 22 > Math.abs(p.y)
+          if (covered) for (const id of branchOf(grown, n.type === 'i' && n.parent === 'P' ? 'P' : n.id)) allowed.add(id)
+        }
+        expect(movedOutside(r1, rG, allowed)).toEqual([])
+        expect(overlaps(inpG, rG)).toEqual([])
+      })
+
       it('replay: after every op, and undoing every op, no overlap, no jump over 1,500 px, no runaway', () => {
         const states = Array.from({ length: ops.length }, (_, k) => derive(ops.slice(0, k + 1)))
         const bad: string[] = []
@@ -221,6 +248,14 @@ describe('layout: fixtures', () => {
           const rA = solve(toInput(sA), new Map())
           const sB = derive([...c.ops, { t: 1e9, op: 'idea', id: 'zz-new', on: c.q, kind: 'observation', text: 'one more small thing I noticed' }])
           const rB = solve(toInput(sB, 1440, 900, rA), rA)
+          if (c.q === 'P') {
+            // as the client sends it: with P's position in the input
+            const withP = toInput(sB, 1440, 900, rA)
+            for (const n of withP.nodes) if (n.id === 'P') Object.assign(n, { x: 0, y: 0 })
+            const rP = solve(withP, rA)
+            const m = movedOutside(rA, rP, branchOf(sB, 'P'))
+            if (m.length) bad.push(`idea on P with P's position given: moved ${m.join(', ')}`)
+          }
           const branch = branchOf(sB, c.q)
           const at = `idea on ${c.q} after ${c.ops.length} ops`
           const moved = movedOutside(rA, rB, branch)
