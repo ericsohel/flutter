@@ -381,6 +381,7 @@ async function startReplay(){M.replay=true;document.body.classList.add('watching
     if(st.type==='line'){await typeInto(ta,st.text,st.text.startsWith('?')?40:24);await sleep(350);const v=ta.value;ta.value='';fit(ta);commit(v);await sleep(900);}
     else if(st.type==='code'){const b=openCode('python');const t=b.el.querySelector('textarea');await typeInto(t,st.text,9);await sleep(400);leaveFocus();}
     else if(st.type==='run'){const b=[...M.blocks].reverse().find(x=>x.kind==='code'&&x.owner==='person');if(b)await runBlock(b,{by:'person'});await sleep(800);}
+    else if(st.type==='board'){think$(`<span class="who board">board</span><span class="t">${escH(st.note||'the board composes')}</span>`);for(const op of st.ops||[]){await window.BOARD.act(op);await sleep(500);}await sleep(600);}
     else if(st.type==='margin'){await window.theirMargin(st.block,st.side||'left',st.text,true);await sleep(900);}
     else if(st.type==='quiet'){edgeFlash(`${st.secs} seconds with nothing written`,2400);await sleep(2600);}
     else if(st.type==='card'){think$(`<span class="who coach">coach</span><span class="t">wrote himself private notes on the problem (never shown)</span>`);}

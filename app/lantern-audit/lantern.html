@@ -1,0 +1,982 @@
+<meta charset="utf-8">
+<title>Flutter Lantern (audit build)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..500&family=JetBrains+Mono:wght@400&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+/* Layout: one sheet of paper; questions organise ideas; the camera follows the question you are on and never undoes your own pan or zoom.
+   Ideas carry bullet-journal glyphs (the word appears on hover); signifiers (* ! >) sit in the margin. Lines are drawn only for relations
+   you cannot see from position: an idea's own question is shown by nearness, not by a line. */
+:root{--paper:#f5f1e8;--paperrgb:245,241,232;--ink:#1b1916;--ink2:#5c5750;--ink3:#6f6a5f;--rule:#d9d2c4;--red:#b3362c;--fog:214,207,193;--codebg:rgba(27,25,22,.035);
+--serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#171511;--paperrgb:23,21,17;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#8f887a;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#171511;--paperrgb:23,21,17;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#8f887a;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--paper);color:var(--ink);overflow:hidden;font-family:var(--serif)}
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none}
+#stage.inking{cursor:crosshair}
+#world,#over{position:absolute;left:0;top:0;transform-origin:0 0}
+#over{z-index:4;pointer-events:none}
+#links,#ink{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#ink path{fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+#chips{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
+#fog{position:absolute;inset:0;pointer-events:none;z-index:3}
+.n{position:absolute;left:0;top:0;width:max-content;transition:opacity .9s;will-change:transform}
+.n.hid{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .9s,visibility 0s .9s}
+.n.dim{opacity:.38}
+.n.pinned::after{content:"";position:absolute;right:-7px;top:-7px;width:5px;height:5px;border-radius:50%;background:var(--ink3)}
+.n.drag{cursor:grabbing}
+.n.hasprop::before{content:"";position:absolute;left:-10px;top:5px;width:4px;height:4px;border-radius:50%;background:var(--ink3)}
+.n.hasprop .mb{opacity:.6}
+.menu button.sug{color:var(--ink)}
+.menu i.why{display:block;font:italic 10.5px var(--serif);color:var(--ink3);padding:0 12px 4px;max-width:220px;white-space:normal}
+.hint button.undo{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+.card{max-width:250px;font:400 15px/1.45 var(--serif);color:var(--ink);animation:ink .9s ease;cursor:default}
+.card .k{display:flex;gap:7px;align-items:baseline;font:500 9.5px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:3px;min-height:15px}
+.card .k .kw{opacity:0;transition:opacity .3s}
+.n:hover .card .k .kw,.n:focus-within .card .k .kw,.card.counter .k .kw,.card.struck .k .kw{opacity:1}
+.g{font:400 15px/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);min-width:11px;text-align:center}
+.card.code{max-width:none}
+.card pre{margin:0;font:400 12.5px/1.6 var(--mono);background:var(--codebg);border-left:2px solid var(--ink);padding:5px 12px;border-radius:2px;white-space:pre;overflow-x:auto;max-width:min(520px,calc(100vw - 60px))}
+.card pre span{display:block}
+.card pre span.redl{color:var(--red);text-decoration:underline wavy var(--red) 1px;text-underline-offset:3px}
+.card .acts{display:flex;gap:12px;margin-top:4px}
+.card .acts button,.q .sub button,.menu button,.chip button{all:unset;cursor:pointer;font:400 11.5px var(--sans);color:var(--ink2);text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+.card .acts button:hover,.q .sub button:hover,.card .acts button:focus-visible,.q .sub button:focus-visible,.menu button:hover,.menu button:focus-visible{color:var(--ink);text-decoration-color:var(--ink)}
+.card .out{font:400 12px/1.5 var(--mono);color:var(--ink2);margin-top:4px;white-space:pre-wrap;max-width:320px}
+.card .out.err{color:var(--red)}
+.card.counter .g{color:var(--red)}
+.card.struck .tx,.card.struck pre,.card.struck .dg{opacity:.42}
+.card ul.ls{margin:2px 0 0;padding-left:18px}
+.card ul.ls li{margin:1px 0}
+.card .lab{display:block;color:var(--ink2);font-style:italic}
+.card .disp{display:block;text-align:center;margin:2px 0}
+.card math,.thought math,.problem math,.q math{font-size:1.05em}
+.card textarea.ed,.q textarea.ed{width:240px;min-height:48px;border:1px solid var(--rule);border-radius:3px;background:var(--paper);color:var(--ink);font:inherit;padding:4px 6px;resize:vertical;outline:0}
+.card.code textarea.ed{width:420px;font:400 12.5px/1.6 var(--mono);white-space:pre}
+.sig{position:absolute;right:100%;margin-right:8px;top:-2px;font:500 17px var(--serif);font-style:normal;color:var(--ink);letter-spacing:1px;white-space:nowrap}
+.mb{all:unset;position:absolute;left:100%;top:-6px;margin-left:6px;padding:2px 5px;font:500 14px/1 var(--sans);color:var(--ink3);cursor:pointer;opacity:0;transition:opacity .25s}
+.n:hover .mb,.n:focus-within .mb,.n.menuopen .mb{opacity:1}
+.mb:hover,.mb:focus-visible{color:var(--ink)}
+.menu{position:absolute;left:100%;top:12px;margin-left:8px;background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:5px 0;display:flex;flex-direction:column;min-width:128px;z-index:8;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.menu button{display:block;padding:4px 12px;text-decoration:none;white-space:nowrap}
+.menu button.r{color:var(--red)}
+.menu .h{padding:2px 12px 4px;font:500 9px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.problem{width:300px;padding:14px 18px 12px;border:1px solid var(--ink);border-radius:3px;background:var(--paper);font:400 17px/1.45 var(--serif);cursor:pointer}
+.problem .k{display:flex;justify-content:space-between;font:500 9.5px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.problem .tx{transition:opacity .5s}
+.problem .log{margin-top:8px;border-top:1px solid var(--rule);padding-top:5px;font:italic 12px/1.4 var(--serif);color:var(--ink3);max-height:88px;overflow:auto}
+.problem .log:empty{display:none}
+.q{display:flex;align-items:flex-start;gap:9px;max-width:260px;cursor:pointer;animation:ink .9s ease}
+.q .ring{flex:none;width:15px;height:15px;border:1.3px solid var(--ink);border-radius:50%;margin-top:3px;box-sizing:border-box;transition:background .6s,transform .6s}
+.q .tx{font:italic 400 15.5px/1.4 var(--serif);color:var(--ink)}
+.q .sub{display:block;font:400 11.5px var(--sans);color:var(--ink3);font-style:normal;margin-top:3px}
+.q .orig{display:none;font:italic 12px/1.3 var(--serif);color:var(--ink3);margin-top:2px}
+.q.closed:hover .orig,.n:focus-within .q.closed .orig{display:block}
+.q.closed .ring{background:var(--ink);transform:scale(.75)}
+.q.closed .tx{font-style:normal;font-weight:500}
+.q.sel .ring{box-shadow:0 0 0 4px rgba(var(--fog),1)}
+.thought{position:absolute;left:0;top:0;width:max-content;max-width:250px;font:italic 14px/1.4 var(--serif);color:var(--ink2);pointer-events:none;transition:opacity 1.6s;z-index:4;background:rgba(var(--paperrgb),.86);padding:4px 9px 5px;border-radius:3px}
+.thought .tone{display:block;font:500 9.5px var(--sans);font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.thought .tone i{font-style:normal;letter-spacing:.04em;text-transform:none;color:var(--ink3)}
+.thought.red,.thought.red .tone{color:var(--red)}
+.thought.red .tone i{color:var(--red)}
+.thought.ghost{opacity:.35}
+.thought.gone{opacity:0}
+.thought code{font:400 12.5px var(--mono);font-style:normal}
+.whisper{position:absolute;left:0;top:0;width:max-content;max-width:220px;font:italic 12.5px/1.35 var(--serif);color:var(--ink3);pointer-events:none;transition:opacity 1.2s;z-index:4}
+.whisper.gone{opacity:0}
+.chip{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;font:400 11px var(--sans);color:var(--ink2);background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:2px 8px;white-space:nowrap;pointer-events:auto;cursor:pointer;animation:ink .6s ease}
+.chip.undo{color:var(--ink3)}
+.chip.undo button{color:var(--ink);text-decoration:underline 1px var(--rule)}
+.chip.prop{padding-right:4px}
+.chip.prop .ok{text-decoration:none;color:var(--ink)}
+.chip.prop .why{font:italic 10.5px var(--serif);color:var(--ink3);max-width:160px;white-space:normal}
+.chip.prop .x{text-decoration:none;color:var(--ink3);padding:0 4px}
+.chip.prop .x:hover{color:var(--ink)}
+.chip.faint{opacity:.55}
+/* ink diagrams: every stroke draws itself */
+.dg{margin-top:6px;color:var(--ink)}
+.dg svg{display:block;overflow:visible;max-width:100%;height:auto}
+.dg .cap{font:italic 13px/1.35 var(--serif);color:var(--ink2);margin-top:4px;max-width:280px}
+svg.ink [pathLength]{fill:none;stroke:currentColor;stroke-width:1.05;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.6s ease forwards}
+svg.ink .hl{stroke-width:2.2}
+svg.ink .red{stroke:var(--red)}
+svg.ink .dimst{stroke:var(--ink3)}
+svg.ink.hand [pathLength]{stroke-width:1.4}
+svg.ink text{fill:currentColor;stroke:none;font:400 12.5px var(--serif);animation:ink 1.4s ease}
+svg.ink text.mono{font:400 11.5px var(--mono)}
+svg.ink text.dim{fill:var(--ink3);font:400 9px var(--sans)}
+svg.ink text.it{font-style:italic}
+svg.ink text.red{fill:var(--red)}
+svg.ink circle.dot{fill:currentColor;stroke:none;animation:ink 1.2s ease}
+svg.ink.red{color:var(--red)}
+.thought .dg{color:var(--ink2)}
+@keyframes draw{to{stroke-dashoffset:0}}
+#fl{position:absolute;left:0;top:0;width:34px;height:26px;margin:-13px 0 0 -17px;z-index:5;pointer-events:none;transition:opacity .6s}
+#fl .w{transform-origin:17px 14px}
+#fl.fly .w{animation:flap .3s ease-in-out infinite alternate}
+#fl.busy .w{animation:flap .18s ease-in-out infinite alternate}
+@keyframes flap{from{transform:scaleX(1)}to{transform:scaleX(.45)}}
+@keyframes ink{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:none}}
+.top{position:fixed;z-index:6;top:max(14px,env(safe-area-inset-top,0px));left:0;right:0;padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));display:flex;justify-content:space-between;gap:16px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.phase .t{font:500 10.5px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.phase .p{all:unset;display:block;cursor:pointer;font:400 19px var(--serif);margin-top:2px}
+.phase .p:focus-visible{text-decoration:underline 1px}
+.phase .d{font:400 12.5px/1.4 var(--sans);color:var(--ink2);max-width:330px;margin-top:2px}
+.ctl{display:flex;gap:16px;flex-wrap:wrap;justify-content:flex-end;position:relative}
+.ctl button{all:unset;cursor:pointer;font:400 12.5px var(--sans);color:var(--ink2)}
+.ctl button:hover,.ctl button:focus-visible{color:var(--ink);text-decoration:underline 1px;text-underline-offset:3px}
+.key{position:absolute;right:0;top:calc(100% + 8px);background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:baseline;font:400 12.5px var(--sans);color:var(--ink2);width:max-content;max-width:min(300px,calc(100vw - 36px));max-height:calc(100vh - 160px);overflow:auto;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+[hidden]{display:none!important}
+.key b{font:400 16px/1 var(--serif);color:var(--ink);text-align:center}
+.key .h{grid-column:1/-1;font:500 9.5px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-top:6px}
+.key .h:first-child{margin-top:0}
+.key .r{color:var(--red)}
+.penwrap{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom,0px));width:min(600px,calc(100% - 32px))}
+.pen{display:flex;gap:10px;align-items:flex-end;background:rgba(var(--paperrgb),.92);border:1px solid var(--rule);border-radius:4px;padding:8px 12px}
+.pen:focus-within{border-color:var(--ink3)}
+.pen textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:transparent;color:var(--ink);font:400 15px/1.45 var(--serif);height:22px;max-height:180px;tab-size:4}
+.pen textarea.code{font:400 13px/1.55 var(--mono);white-space:pre;overflow-x:auto}
+.pen .meta{display:flex;gap:10px;align-items:baseline;flex:none;font:400 11.5px var(--sans);color:var(--ink3)}
+.pen .meta button{all:unset;cursor:pointer;font:500 10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--rule)}
+.pen .meta button:focus-visible{color:var(--ink);border-color:var(--ink)}
+.pen .meta button.on{color:var(--ink);border-color:var(--ink)}
+.pen .meta #on{max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint{font:400 11.5px var(--sans);color:var(--ink3);text-align:center;margin-top:6px;min-height:15px}
+@media (max-width:640px){.phase .d{display:none}.card{max-width:210px}.pen .meta #on{display:none}.menu{left:auto;right:0;top:100%;margin:4px 0 0}}
+@media (prefers-reduced-motion:reduce){#fl .w,.card,.q,svg.ink text,.chip{animation:none}svg.ink [pathLength]{animation:none;stroke-dashoffset:0}}
+</style>
+
+<div id="stage">
+  <div id="world"><svg id="links" width="1" height="1"></svg><svg id="ink" width="1" height="1"></svg><div id="chips"></div></div>
+  <canvas id="fog"></canvas>
+  <div id="over"></div>
+</div>
+<div class="top">
+  <div class="phase"><div class="t" id="title">Flutter · Two Sum demo</div><button class="p" id="ph" type="button" title="Change the phase">Gathering</button><div class="d" id="phd"></div></div>
+  <div class="ctl">
+    <button id="bPlay" type="button">Pause</button><button id="bRe" type="button">Replay demo</button><button id="bNew" type="button">Your own problem</button><button id="bKey" type="button" aria-expanded="false">Key</button><button id="bTheme" type="button">Dark</button>
+    <div class="key" id="key" hidden>
+      <span class="h">Bullets</span>
+      <b>○</b><span>open question</span><b>●</b><span>closed: the claim (hover shows the question)</span>
+      <b>–</b><span>observation</span><b>◇</b><span>example</span><b>△</b><span>conjecture</span><b>→</b><span>attempt (code runs)</span>
+      <b>✓</b><span>check</span><b class="r">×</b><span>counterexample</span><b>↻</b><span>reframing</span><b>◫</b><span>diagram (✎ to draw one)</span>
+      <span class="h">Signifiers, in the margin</span>
+      <b>*</b><span>the question you’re on</span><b>!</b><span>insight (yours to mark)</span><b>&gt;</b><span>carried forward, still open</span>
+      <span class="h">Lines</span>
+      <b class="r">—</b><span>refutes</span><b>┄</b><span>uses, supports, example of</span><b>╌</b><span>opens a question</span><b>·</b><span>a faint dot: the card’s … menu holds a suggestion</span>
+      <span class="h">Moving</span>
+      <b>↔</b><span>drag a card to pin it; scroll to zoom; double-click to refit</span>
+    </div>
+  </div>
+</div>
+<div class="penwrap">
+  <div class="pen"><textarea id="pen" rows="1" placeholder="Write a question, an example, an attempt…" aria-label="The Pen"></textarea>
+  <div class="meta"><button id="kind" type="button" title="Change the kind">idea</button><button id="inkB" type="button" title="Draw on the paper">✎ draw</button><button id="hintB" type="button" title="Ask Flutter for one rung">hint</button><span id="on">on the problem</span></div></div>
+  <div class="hint" id="hint"></div>
+</div>
+
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const world=$('#world'),over=$('#over'),svg=$('#links'),inkSvg=$('#ink'),chipsEl=$('#chips'),fogC=$('#fog'),fctx=fogC.getContext('2d');
+const SVGNS='http://www.w3.org/2000/svg';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let nodes=[],links=[],thoughts=[],chips=[],run=0,playing=true,phase='gathering',active=null,target='P',demo=true,uid=0;
+const cam={x:0,y:0,s:1,tx:0,ty:0,ts:1};
+let userCam=false,frozen=false,still=0,dirty=true,autoBack=false;
+function wake(){frozen=false;still=0;dirty=true}
+const GLYPH={example:'◇',observation:'–',conjecture:'△',attempt:'→',check:'✓',counter:'×',reframing:'↻',diagram:'◫'};
+const KINDS=['question','example','observation','conjecture','attempt','check','counter','reframing','diagram','claim','restate'];
+const RELS=['answers','supports','refutes','specialises','generalises','uses','replaces','opens','restates'];
+const PH={
+ gathering:['Gathering','Wide soft light. Examples first. Flutter asks; the red pen is asleep.'],
+ exploring:['Exploring','The light follows the question you are on. Flutter says warmer or colder only with a reason.'],
+ building:['Building','One question sharpens, the rest dims. The red pen is awake: a test it runs, never the fix.'],
+ resting:['Resting','Everything stills. Step away for a while; Flutter keeps quiet.'],
+ back:['Looking back','The lit ground becomes a map of how you got here.']};
+const PHASES=Object.keys(PH);
+function setPhase(p){if(!PH[p])return;const was=phase;phase=p;$('#ph').textContent=PH[p][0];$('#phd').textContent=PH[p][1];
+  if(p==='back')nodes.forEach(n=>{if(n.type==='q'&&n.open){sig(n.id,'>',true);n.el.querySelector('.sub').textContent='carried forward'}});
+  else if(was==='back')nodes.forEach(n=>{if(n.type==='q'&&n.open){sig(n.id,'>',false);if(n.el.querySelector('.sub').textContent==='carried forward')n.el.querySelector('.sub').textContent=''}});
+  dimUpdate();wake()}
+$('#ph').onclick=()=>{setPhase(PHASES[(PHASES.indexOf(phase)+1)%PHASES.length])};
+
+/* ---------- text: typesetting, classification, local formatting, the meaning guard ---------- */
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function tex(t,d){try{if(window.katex)return katex.renderToString(t,{output:'mathml',displayMode:d,throwOnError:false,strict:false})}catch(_){}return'<i>'+esc(t)+'</i>'}
+const MONEY=/^\s*\d+(\.\d+)?\s+[a-z]/i;
+function rich(s){const parts=String(s).split(/(\$\$[^$]+\$\$|\$[^$\n]+\$)/g);
+  return parts.map(p=>p.startsWith('$$')?tex(p.slice(2,-2),true):(p.startsWith('$')&&p.length>2&&!MONEY.test(p.slice(1,-1)))?tex(p.slice(1,-1),false):esc(p)).join('')}
+function plain(s){return String(s||'').replace(/\$\$?([^$]+)\$\$?/g,'$1').replace(/\\(mathrm|text|mathit)\{([^}]*)\}/g,'$2').replace(/\\[a-zA-Z]+\s?/g,'').replace(/[{}]/g,'').replace(/\s+/g,' ').trim()}
+function trim(s,k){s=String(s);return s.length>k?s.slice(0,k-1)+'…':s}
+const CODE1=/^(def |for |while |if |elif |else:|return |print\(|import |from |class |let |const |var |function |console\.|\}|\{)/;
+const ASSIGN=/^[A-Za-z_]\w+\s*(=|\+=|-=|\*=)\s*(\d+|\[[^\]]*\]|"[^"]*"|'[^']*'|\w+\(.*\)|\{\}|set\(\)|\w+)\s*$/;
+function looksLikeCode(s){s=String(s||'');const lines=s.split('\n').filter(l=>l.trim());if(!lines.length)return false;const first=lines[0].trim();
+  if(CODE1.test(first)||ASSIGN.test(first))return true;
+  if(/=>/.test(first)&&/\(|\)/.test(first))return true;
+  if(lines.length>1){const codey=lines.filter(l=>/^\s{2,}/.test(l)||CODE1.test(l.trim())||ASSIGN.test(l.trim())||/[;{}]\s*$/.test(l)).length;return codey>=Math.max(1,Math.ceil(lines.length/2))}
+  return false}
+function classify(s){s=String(s||'').trim().replace(/[\u2019\u2018]/g,"'");
+  if(!byId('P'))return{kind:'problem'};
+  if(/^(draw|sketch|diagram|picture)\b/i.test(s))return{kind:'diagram'};
+  if(/^(claim|answer)\s*:/i.test(s))return{kind:'claim'};
+  if(looksLikeCode(s))return{kind:'attempt',code:true};
+  if(/^(but\b|counter\b|wrong\b|no[,:]|✗)|✗|\b(fails|breaks|doesn'?t work|counterexample)\b/i.test(s))return{kind:'counter'};
+  if(/^check\b|✓|\b(works|passes|holds|checks out)\b/i.test(s))return{kind:'check'};
+  if(/^(maybe|perhaps|i think|i bet|i guess|what if|guess|conjecture|hypothesis|idea|plan)\b/i.test(s))return{kind:'conjecture'};
+  if(/^(really|so it'?s|it'?s really|reframe|in other words|put differently|the real question|another way)/i.test(s))return{kind:'reframing'};
+  if(/\?\s*$/.test(s))return{kind:'question'};
+  if(/\[[^\]]*\]|=\s*-?\d|\be\.g\.|^(for|when|take|try|with)\s+\w+\s*=|"[^"]+"\s*(→|->|\bgives\b|=|\bis\b)/i.test(s))return{kind:'example'};
+  return{kind:'observation'}}
+// plain-text maths → inline LaTeX, lists → lists. Meaning never changes: every token of the learner's line is still there.
+const MATHTOK=/^([-+*/=^<>≤≥≠!()\[\].,:;]+|[-+]?\d+(\.\d+)?[,;:]?|[a-zA-Z](\^\{?\w+\}?|_\w+)?[,;:.]?|\w+[\^_]\w+[,;:.]?|\(?[\w+\-*/^]*[\^+\-*/][\w+\-*/^()]*\)?(\^\w+)?[,;:.]?|sqrt\(.*\)|pi|inf|\.\.\.)$/;
+const OPTOK=/[=^<>≤≥≠!+\-*/]/;
+function toTex(run){let t=run.join(' ');t=t.replace(/<=/g,'\\le ').replace(/>=/g,'\\ge ').replace(/!=/g,'\\ne ').replace(/->/g,'\\to ').replace(/\.\.\./g,'\\dots ').replace(/\*/g,'\\cdot ')
+  .replace(/sqrt\(([^)]*)\)/g,'\\sqrt{$1}').replace(/\bpi\b/g,'\\pi ').replace(/\binf\b/g,'\\infty ')
+  .replace(/\^(\w{2,})/g,'^{$1}').replace(/\b([a-zA-Z][a-zA-Z0-9]*)_([a-zA-Z0-9]+)\b/g,(m,a,b)=>(a.length>=2?'\\mathrm{'+a+'}':a)+'_{'+b+'}').replace(/\b([a-zA-Z]{2,})\b(?![{}\\_])/g,m=>/^(le|ge|ne|to|dots|cdot|sqrt|pi|infty|mathrm)$/.test(m)?m:'\\mathrm{'+m+'}');return t}
+function mathify(text){const toks=text.split(/(\s+)/);let out='',runT=[],runRaw='',tail='';
+  const flush=()=>{if(runT.length){const hasOp=runT.some(t=>OPTOK.test(t))||runT.length>=3&&runT.some(t=>/\^|_/.test(t));const onlyNums=runT.every(t=>/^[-+]?\d+(\.\d+)?[,;:]?$/.test(t));
+    out+=(runT.length>=2&&hasOp&&!onlyNums)?'$'+toTex(runT.map(t=>t.replace(/[,;:.]$/,'')))+'$'+(/[,;:.]$/.test(runT[runT.length-1])?runT[runT.length-1].slice(-1):'')+tail:runRaw;runT=[];runRaw='';tail=''}};
+  for(const t of toks){if(/^\s+$/.test(t)){if(runT.length){runRaw+=t;tail+=t}else out+=t;continue}
+    if(t&&MATHTOK.test(t)&&!/^[,;:.]$/.test(t)){runT.push(t);runRaw+=t;tail=''}else if(runT.length>=2&&/^[-+*/=<>≤≥≠]+$/.test(runT[runT.length-1])&&/^[a-zA-Z]{2,12}[.,;:]?$/.test(t)){runT.push(t);runRaw+=t;tail='';flush()}else{flush();out+=t}}
+  flush();return out}
+function fmtLocal(text,kind){text=String(text||'');if(kind==='attempt'||kind==='diagram'||/\$/.test(text))return{html:rich(text),changed:false};
+  const parts=text.split(/;\s+|\n/).map(s=>s.trim()).filter(Boolean);
+  if(parts.length>=3&&parts.every(p=>p.length<=80)){let lab='';let items=parts;const m=parts[0].match(/^([^:]{1,40}):\s*(.*)$/);if(m){lab=m[1];items=[m[2],...parts.slice(1)]}
+    return{html:(lab?'<span class="lab">'+rich(mathify(lab))+'</span>':'')+'<ul class="ls">'+items.map(i=>'<li>'+rich(mathify(i))+'</li>').join('')+'</ul>',changed:true}}
+  const m=mathify(text);return{html:rich(m).replace(/\n/g,'<br>'),changed:m!==text}}
+const SPELLED={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,squared:2,square:2,cubed:3,cube:3,half:2,third:3,quarter:4,double:2,twice:2,triple:3};
+function numsOf(s){return(String(s).match(/-?\d+(\.\d+)?/g)||[])}
+function wordsOf(s){return(String(s).toLowerCase().replace(/\$[^$]*\$/g,' ').replace(/\\[a-zA-Z]+/g,' ').match(/[a-z][a-z']+/g)||[])}
+const SPELLOPS={is:'=',equals:'=',equal:'=',plus:'+',minus:'-',times:'*'};
+function opCount(s,spelled){const c={};const t=String(s).replace(/\\(ne|neq)\b/g,'≠').replace(/\\(le|leq)\b/g,'≤').replace(/\\(ge|geq)\b/g,'≥').replace(/!=/g,'≠').replace(/<=/g,'≤').replace(/>=/g,'≥');for(const m of t.match(/[=≠<>≤≥]/g)||[])c[m]=(c[m]||0)+1;if(spelled)for(const w of String(s).toLowerCase().match(/\b(is|equals|equal)\b/g)||[])c['=']=(c['=']||0)+1;return c}
+function sameOps(a,b){const k=new Set([...Object.keys(a),...Object.keys(b)]);for(const x of k)if((a[x]||0)!==(b[x]||0))return false;return true}
+function lev1(a,b){if(Math.abs(a.length-b.length)>1)return false;if(a.length===b.length){const k=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i])k.push(i);if(k.length===2&&k[1]===k[0]+1&&a[k[0]]===b[k[1]]&&a[k[1]]===b[k[0]])return true}let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}d++;if(d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return d+(a.length-i)+(b.length-j)<=1}
+function guard(o,n,opt={}){const no=numsOf(o),nn=numsOf(n);
+  if(opt.latex){const allowed=new Set(no);for(const w of (String(o).toLowerCase().match(/[a-z]+/g)||[]))if(w in SPELLED)allowed.add(String(SPELLED[w]));if(!nn.every(x=>allowed.has(x)))return false;if(!no.every(x=>nn.includes(x)))return false}
+  else if(no.slice().sort().join()!==nn.slice().sort().join())return false;
+  if(!sameOps(opCount(o,!!opt.latex),opCount(n,false)))return false;
+  const ow=opt.latex?wordsOf(o).filter(w=>!(w in SPELLED)&&!(w in SPELLOPS)&&!STOP.has(w)):wordsOf(o),nw=wordsOf(n);const match=(w,list)=>list.includes(w)||list.some(x=>lev1(x,w));
+  return nw.every(w=>match(w,ow))&&ow.every(w=>match(w,nw))}
+const STOP=new Set('the a an and or of to in on for with that this is are be was were it its as at by from into than then so if not but what why how does do did can could would should have has had you your i we they me my our each every all any some about just also more most very really still there here where when which who whom now like look get give gives make made let use'.split(' '));
+function stem(t){return/^[a-z]{5,}$/.test(t)?t.replace(/(ing|ed|es|s)$/,''):t}
+function tokens(s){return new Set(String(s||'').toLowerCase().replace(/\$/g,' ').replace(/\\[a-z]+/g,' ').replace(/[,;:!?"“”'’()\[\]{}]/g,' ').split(/\s+/).map(t=>t.replace(/^[.\-–—→]+|[.\-–—→]+$/g,'')).filter(t=>t&&!STOP.has(t)&&(/\d|\^|\+/.test(t)||t.length>=3)).map(stem))}
+function overlap(A,B){if(!A.size||!B.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;return n/Math.sqrt(A.size*B.size)}
+function shared(A,B){const r=[];for(const x of A)if(B.has(x))r.push(x);return r}
+function sharedNums(a,b){const B=new Set(numsOf(b));let n=0;for(const x of new Set(numsOf(a)))if(B.has(x))n++;return n}
+
+/* ---------- ink diagrams: one tiny spec, drawn stroke by stroke ---------- */
+const cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
+function figSVG(f,extra){if(!f||!Array.isArray(f.els))return'';const W=cl(f.w,40,340),H=cl(f.h,20,260);
+  let s='<svg class="ink'+(extra?' '+extra:'')+'" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(f.caption||'diagram')+'">';
+  for(const e of f.els.slice(0,160)){if(!e||typeof e!=='object')continue;const c=(e.hl?' hl':'')+(e.red?' red':'')+(e.dim?' dimst':'');const P=' pathLength="1" class="'+c+'"'+(e.dash?' stroke-dasharray="3 4"':'');
+    const n=k=>cl(e[k],-20,400);
+    if(e.t==='line')s+='<line x1="'+n('x1')+'" y1="'+n('y1')+'" x2="'+n('x2')+'" y2="'+n('y2')+'"'+P+'/>';
+    else if(e.t==='arrow'){const x1=n('x1'),y1=n('y1'),x2=n('x2'),y2=n('y2'),a=Math.atan2(y2-y1,x2-x1),h=6;
+      s+='<path d="M'+x1+' '+y1+' L'+x2+' '+y2+' M'+(x2-h*Math.cos(a-.45))+' '+(y2-h*Math.sin(a-.45))+' L'+x2+' '+y2+' L'+(x2-h*Math.cos(a+.45))+' '+(y2-h*Math.sin(a+.45))+'"'+P+'/>'}
+    else if(e.t==='circle')s+='<circle cx="'+n('cx')+'" cy="'+n('cy')+'" r="'+cl(e.r,1,200)+'"'+P+'/>';
+    else if(e.t==='ellipse')s+='<ellipse cx="'+n('cx')+'" cy="'+n('cy')+'" rx="'+cl(e.rx,1,200)+'" ry="'+cl(e.ry,1,200)+'"'+P+'/>';
+    else if(e.t==='dot')s+='<circle class="dot" cx="'+n('cx')+'" cy="'+n('cy')+'" r="2.4"/>';
+    else if(e.t==='rect')s+='<rect x="'+n('x')+'" y="'+n('y')+'" width="'+cl(e.w,1,340)+'" height="'+cl(e.h,1,260)+'" rx="1.5"'+P+'/>';
+    else if(e.t==='path'&&/^[MLCQSTHVAZmlcqsthvaz0-9\s.,\-]+$/.test(String(e.d||'')))s+='<path d="'+String(e.d).slice(0,2400).replace(/-?\d+(\.\d+)?/g,m=>cl(m,-20,420))+'"'+P+'/>';
+    else if(e.t==='text'){const k=(e.mono?'mono ':'')+(e.italic?'it ':'')+(e.dim?'dim ':'')+(e.red?'red':'');
+      s+='<text x="'+n('x')+'" y="'+n('y')+'" class="'+k+'" text-anchor="'+(['start','middle','end'].includes(e.anchor)?e.anchor:'start')+'"'+(e.size&&!e.dim?' style="font-size:'+cl(e.size,8,20)+'px"':'')+'>'+esc((e.s==null?'':String(e.s)).slice(0,48))+'</text>'}}
+  return s+'</svg>'}
+function figHTML(f,red){return'<div class="dg">'+figSVG(f,(red?'red ':'')+(f&&f.hand?'hand':''))+(f&&f.caption?'<div class="cap">'+rich(f.caption)+'</div>':'')+'</div>'}
+function figText(f){return((f&&f.els)||[]).filter(e=>e&&e.t==='text').map(e=>String(e.s==null?'':e.s)).join(' ')+' '+(f&&f.caption||'')}
+// a figure leaks when it shows a number or a word that is nowhere on the board
+function leaks(f,board){const B=new Set(numsOf(board)),W=new Set(wordsOf(board));const t=figText(f);
+  if(numsOf(t).some(x=>!B.has(x)))return true;if(wordsOf(t).some(w=>!W.has(w)&&![...W].some(x=>lev1(x,w))))return true;return false}
+function arrFig(v,o={}){const w=32,h=26,pad=6,top=o.arc?34:6,els=[];
+  v.forEach((x,i)=>{const X=pad+i*w;els.push({t:'rect',x:X,y:top,w,h,hl:o.hl&&o.hl.includes(i),red:o.red&&o.red.includes(i)});
+    els.push({t:'text',x:X+w/2,y:top+h/2+4,s:x,anchor:'middle',mono:1});els.push({t:'text',x:X+w/2,y:top+h+12,s:i,anchor:'middle',dim:1})});
+  let H=top+h+16,W=pad*2+v.length*w;
+  if(o.arc&&o.hl&&o.hl.length===2){const[a,b]=o.hl,xa=pad+a*w+w/2,xb=pad+b*w+w/2;els.push({t:'path',d:'M'+xa+' '+(top-2)+' C'+xa+' '+(top-26)+' '+xb+' '+(top-26)+' '+xb+' '+(top-2)});
+    els.push({t:'text',x:(xa+xb)/2,y:10,s:o.arc,anchor:'middle',italic:1})}
+  if(o.ptr){o.ptr.forEach(([i,l])=>{const X=pad+i*w+w/2;els.push({t:'arrow',x1:X,y1:H+20,x2:X,y2:H+2});els.push({t:'text',x:X,y:H+33,s:l,anchor:'middle',italic:1})});H+=38}
+  if(o.note){els.push({t:'text',x:pad,y:H+12,s:o.note,italic:1});H+=18;W=Math.max(W,pad+o.note.length*6.4)}
+  return{w:W,h:H,els,caption:o.caption}}
+function strFig(s,hl){const w=18,h=24,pad=6,els=[];const cs=[...String(s)].slice(0,16);
+  cs.forEach((ch,i)=>{const X=pad+i*w;els.push({t:'rect',x:X,y:6,w,h,hl:hl&&hl.includes(i)});els.push({t:'text',x:X+w/2,y:6+h/2+4,s:ch,anchor:'middle',mono:1});els.push({t:'text',x:X+w/2,y:6+h+12,s:i,anchor:'middle',dim:1})});
+  return{w:pad*2+cs.length*w,h:6+h+16,els}}
+function gridFig(n){const c=15,o=18,els=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++){els.push({t:'rect',x:o+j*c,y:o+i*c,w:c,h:c,dim:j<=i});
+    if(j>i)els.push({t:'line',x1:o+j*c+3,y1:o+i*c+c-3,x2:o+j*c+c-3,y2:o+i*c+3})}
+  els.push({t:'text',x:o+n*c/2,y:11,s:'j',anchor:'middle',italic:1});els.push({t:'text',x:7,y:o+n*c/2+4,s:'i',anchor:'middle',italic:1});
+  els.push({t:'text',x:o+n*c+12,y:o+n*c/2,s:n*(n-1)/2+' pairs',italic:1});els.push({t:'text',x:o+n*c+12,y:o+n*c/2+16,s:'with i < j',dim:1});
+  return{w:o+n*c+90,h:o+n*c+6,els}}
+function permFig(a,b){const w=30,h=24,pad=44,els=[],y1=6,y2=74;
+  a.forEach((x,i)=>{els.push({t:'rect',x:pad+i*w,y:y1,w,h});els.push({t:'text',x:pad+i*w+w/2,y:y1+16,s:x,anchor:'middle',mono:1})});
+  b.forEach((x,i)=>{els.push({t:'rect',x:pad+i*w,y:y2,w,h});els.push({t:'text',x:pad+i*w+w/2,y:y2+16,s:x,anchor:'middle',mono:1})});
+  a.forEach((x,i)=>{const k=b.indexOf(x);els.push({t:'arrow',x1:pad+i*w+w/2,y1:y1+h+3,x2:pad+k*w+w/2,y2:y2-3,red:i!==k})});
+  els.push({t:'text',x:0,y:y1+16,s:'before',dim:1});els.push({t:'text',x:0,y:y2+16,s:'sorted',dim:1});
+  return{w:pad+a.length*w+8,h:y2+h+4,els}}
+function dictFig(){const f=arrFig([2,7,11,15],{hl:[0,1],ptr:[[1,'x = 7']]});const X=f.w+18,els=f.els.slice();
+  els.push({t:'text',x:X,y:12,s:'seen',italic:1});els.push({t:'rect',x:X,y:18,w:72,h:24});els.push({t:'text',x:X+36,y:34,s:'2 → 0',anchor:'middle',mono:1});
+  els.push({t:'line',x1:X+36,y1:42,x2:X+36,y2:52,dash:1});els.push({t:'text',x:X,y:66,s:'9 − 7 = 2 ✓',italic:1});
+  return{w:X+90,h:f.h,els,caption:'Each step asks the table, then writes itself in.'}}
+function autoFig(text){text=String(text);const m=text.match(/\[([-\d\s,]+)\]/);
+  if(m){const v=m[1].split(',').map(s=>s.trim()).filter(Boolean);if(v.length<2||v.length>10)return null;const ans=text.match(/→\s*\[(\d+)\s*,\s*(\d+)\]/);const t=text.match(/target\s*=?\s*(-?\d+)/);
+    const ok=ans&&+ans[1]<v.length&&+ans[2]<v.length;return arrFig(v,ok?{hl:[+ans[1],+ans[2]],arc:t?v[+ans[1]]+' + '+v[+ans[2]]+' = '+t[1]:''}:{})}
+  const q=text.match(/"([^"]{1,16})"/g);if(q&&q.length){const s=q[0].slice(1,-1);let hl=null;if(q[1]){const sub=q[1].slice(1,-1),k=s.indexOf(sub);if(k>=0&&sub.length<s.length)hl=[...Array(sub.length)].map((_,i)=>k+i)}return strFig(s,hl)}
+  return null}
+function strokesFig(strokes){const pts=strokes.flat();if(!pts.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of pts){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+  const pad=6,w=Math.max(1,x1-x0),h=Math.max(1,y1-y0),k=Math.min(1,(340-2*pad)/w,(260-2*pad)/h);
+  const els=strokes.slice(0,80).map(st=>{const q=st.length>160?st.filter((_,i)=>i%2===0):st;return{t:'path',d:q.map(([x,y],i)=>(i?'L':'M')+((x-x0)*k+pad).toFixed(1)+' '+((y-y0)*k+pad).toFixed(1)).join(' ')}});
+  return{w:Math.round(w*k+2*pad),h:Math.round(h*k+2*pad),els,hand:true}}
+
+/* ---------- nodes: the problem, questions, ideas; signifiers; fold and unfold; the card menu ---------- */
+function el(html,cls){const d=document.createElement('div');d.className='n '+cls;d.innerHTML=html;world.appendChild(d);return d}
+function measure(n){n.w=n.el.offsetWidth;n.h=n.el.offsetHeight}
+function add(n){n.vx=0;n.vy=0;n.lit=0;n.vis=true;n.sigs=n.sigs||new Set();nodes.push(n);measure(n);setTimeout(()=>{measure(n);wake()},400);
+  const mb=document.createElement('button');mb.className='mb';mb.type='button';mb.textContent='…';mb.title='Edit, move, pin…';mb.setAttribute('aria-label','card menu');mb.onclick=ev=>{ev.stopPropagation();openMenu(n)};n.el.appendChild(mb);
+  wake();return n}
+const byId=id=>nodes.find(n=>n.id===String(id||'').replace(/^#/,''));
+function kidsOf(id){return nodes.filter(n=>n.parent===id&&n.vis)}
+function problemText(){const P=byId('P');return P?P.text:''}
+function problem(text){
+  const e=el('<span class="k"><span>The problem</span><span id="rs"></span></span><div class="tx">'+rich(mathify(text))+'</div><div class="log" id="log"></div>','problem');
+  e.onclick=ev=>{if(ev.target.closest('button,.menu'))return;select('P')};return add({id:'P',type:'P',el:e,x:0,y:0,fixed:true,restated:0,text,raw:text})}
+function restate(text){const P=byId('P');if(!P)return;const tx=P.el.querySelector('.tx');tx.style.opacity=0;
+  setTimeout(()=>{tx.innerHTML=rich(mathify(text));tx.style.opacity=1;P.restated++;P.text=text;P.el.querySelector('#rs').textContent='restated '+P.restated+'×';measure(P);wake()},500)}
+function freeAngle(p,away){
+  const used=nodes.filter(n=>n!==p&&n.vis&&(n.parent===p.id||n.id===p.parent)).map(n=>Math.atan2(n.y-p.y,n.x-p.x));
+  let best=away??0,score=-1;
+  for(let i=0;i<24;i++){const a=i/24*Math.PI*2;let m=Math.PI;for(const u of used){let d=Math.abs(a-u)%(2*Math.PI);d=Math.min(d,2*Math.PI-d);m=Math.min(m,d)}
+    if(away!=null){let d=Math.abs(a-away)%(2*Math.PI);d=Math.min(d,2*Math.PI-d);m-=d*.35}
+    if(m>score){score=m;best=a}}
+  return best}
+function question(id,parent,text){id=id||('u'+(++uid));
+  const p=byId(parent)||byId('P');const e=el('<span class="ring"></span><span class="tx"><span class="qt">'+rich(mathify(text))+'</span><span class="orig"></span><span class="sub"></span></span>','q');
+  const away=p.parent?Math.atan2(p.y-byId(p.parent).y,p.x-byId(p.parent).x):null;
+  const a=freeAngle(p,away),L=p.type==='P'?300:230;
+  const n=add({id,type:'q',parent:p.id,el:e,x:p.x+Math.cos(a)*L,y:p.y+Math.sin(a)*L*.8,text,raw:text,open:true,hints:{}});
+  links.push({a:id,b:p.id,t:'sub'});
+  e.addEventListener('click',ev=>{if(ev.target.closest('button,.menu,textarea'))return;if(n.open)select(id)});
+  return n}
+function codeBody(src){return'<pre>'+src.split('\n').map(l=>'<span>'+(esc(l)||' ')+'</span>').join('')+'</pre><div class="acts"><button type="button" class="run">▶ run</button></div><div class="out"></div>'}
+function idea(id,on,kind,text,o={}){id=id||('u'+(++uid));
+  const q=byId(on)||byId('P');const code=o.code!=null?o.code:(kind==='attempt'&&looksLikeCode(text));
+  const f=code?null:fmtLocal(text,kind);
+  const body=code?codeBody(text):(kind==='diagram'?'':'<div class="tx">'+(o.html!=null?o.html:f.html)+'</div>');
+  const fig=o.fig?figHTML(kind==='diagram'?{...o.fig,caption:o.fig.caption||(o.fig.hand?'':text)}:o.fig,kind==='counter'):(kind==='diagram'?'<div class="dg"><div class="cap">'+rich(text)+'</div></div>':'');
+  const e=el('<span class="k"><i class="g">'+(GLYPH[kind]||'–')+'</i><span class="kw">'+kind+(o.author?' · '+esc(o.author):'')+'</span></span>'+body+fig,'card '+kind+(code?' code':''));
+  const par=q.parent?byId(q.parent):null;const out=par?Math.atan2(q.y-par.y,q.x-par.x):Math.PI/2;
+  const a=freeAngle(q,out);const n=add({id,type:'i',parent:q.id,kind,el:e,x:q.x+Math.cos(a)*170,y:q.y+Math.sin(a)*130,text,raw:text,src:code?text:null,fig:o.fig||null,formatted:!code&&!!(o.html!=null?o.html!==esc(text):f.changed),t:Date.now()});
+  links.push({a:id,b:q.id,t:'serves'});
+  e.addEventListener('click',ev=>{if(ev.target.closest('button,.menu,textarea'))return;const qq=byId(n.parent);if(qq&&qq.type==='q'&&qq.open)select(qq.id);else if(qq&&qq.type==='P')select('P')});
+  if(code)e.querySelector('.run').onclick=()=>runCard(n);
+  dimUpdate();return n}
+function retype(n,kind){if(n.type!=='i'||!GLYPH[kind]||n.kind===kind)return;n.el.classList.remove(n.kind);n.kind=kind;n.el.classList.add(kind);n.el.querySelector('.g').textContent=GLYPH[kind];n.el.querySelector('.kw').textContent=kind;measure(n);wake()}
+function rel(a,b,t,o={}){if(!byId(a)||!byId(b)||a===b)return null;const have=links.find(l=>l.a===a&&l.b===b&&l.t===t);
+  if(have){if(have.prop&&!o.prop)have.prop=false;if(o.why&&!have.why)have.why=o.why;return have}
+  const L={a,b,t,prop:!!o.prop,why:o.why||'',conf:o.conf==null?1:o.conf};links.push(L);wake();return L}
+function unrel(L){const i=links.indexOf(L);if(i>=0)links.splice(i,1);dirty=true}
+const SIGORD=['*','!','>'];
+function sigRender(n){let s=n.el.querySelector(':scope>.sig');const txt=SIGORD.filter(c=>n.sigs.has(c)).join('');if(!txt){if(s)s.remove();return}if(!s){s=document.createElement('i');s.className='sig';n.el.appendChild(s)}s.textContent=txt}
+function sig(id,ch,on=true){const n=byId(id);if(!n)return;if(ch===''){n.sigs.clear()}else if(on)n.sigs.add(ch);else n.sigs.delete(ch);sigRender(n);dirty=true}
+function strike(id){const n=byId(id);if(n){n.el.classList.add('struck');n.struck=true;dirty=true}}
+function closeQ(id,claim){
+  const q=byId(id);if(!q||!q.open)return;q.open=false;q.claim=claim;q.el.classList.add('closed');sig(id,'*',false);sig(id,'>',false);
+  const ks=[];(function walk(pid){kidsOf(pid).filter(n=>n.type==='i').forEach(k=>{ks.push(k);walk(k.id)})})(id);
+  q.el.querySelector('.qt').innerHTML=fmtLocal(claim,'claim').html;q.el.querySelector('.orig').textContent='was: '+plain(q.text);
+  const sub=q.el.querySelector('.sub');sub.innerHTML='claim · <button type="button">'+ks.length+' ideas folded</button>';
+  q.folded=ks.map(k=>k.id);q.unfold=false;
+  setTimeout(()=>{if(q.open||q.unfold)return;ks.forEach(k=>{k.fx=k.x;k.fy=k.y;k.vis=false;k.el.classList.add('hid')});measure(q);wake()},900);
+  sub.querySelector('button').onclick=ev=>{ev.stopPropagation();if(q.unfold)fold(id);else unfold(id)};
+  if(target===id)select(q.parent);
+  if(active===id)active=null;userCam=false;
+  if(!demo&&!nodes.some(n=>n.type==='q'&&n.open)&&nodes.some(n=>n.type==='q'))setTimeout(()=>{if(nodes.some(n=>n.type==='q'&&n.open))return;autoBack=true;setPhase('back');respond({type:'allclosed'})},1200);
+  wake()}
+function unfold(id){const q=byId(id);if(!q||q.open||!q.folded)return;q.unfold=true;
+  q.folded.forEach(fid=>{const k=byId(fid);if(!k||k.removed)return;k.vis=true;k.el.classList.remove('hid');if(k.fx!=null){k.x=k.fx;k.y=k.fy}else{k.x=q.x+(Math.random()-.5)*80;k.y=q.y+(Math.random()-.5)*80}});
+  const b=q.el.querySelector('.sub button');if(b)b.textContent=q.folded.length+' ideas · fold';userCam=false;wake()}
+function fold(id){const q=byId(id);if(!q||q.open||!q.folded)return;q.unfold=false;
+  q.folded.forEach(fid=>{const k=byId(fid);if(!k)return;k.fx=k.x;k.fy=k.y;k.vis=false;k.el.classList.add('hid')});
+  const b=q.el.querySelector('.sub button');if(b)b.textContent=q.folded.length+' ideas folded';wake()}
+function reopenQ(id){const q=byId(id);if(!q||q.open)return;unfold(id);q.open=true;q.claim=null;q.el.classList.remove('closed');q.el.querySelector('.qt').innerHTML=rich(mathify(q.text));q.el.querySelector('.orig').textContent='';q.el.querySelector('.sub').textContent='';q.folded=null;
+  if(phase==='back'&&autoBack){autoBack=false;setPhase('exploring')}select(id);wake()}
+function removeNode(id){const n=byId(id);if(!n||n.type==='P')return;const ids=[n.id];if(n.type==='q')(function walk(pid){nodes.filter(x=>x.parent===pid).forEach(k=>{ids.push(k.id);walk(k.id)})})(n.id);
+  const was=ids.map(i=>{const x=byId(i);return[x,x.vis]});for(const[x]of was){x.vis=false;x.removed=true;x.el.classList.add('hid')}
+  if(ids.includes(target)||ids.includes(byId(target)?.parent))select(n.parent&&!byId(n.parent)?.removed?n.parent:'P');
+  undoChip(n,'removed',()=>{for(const[x,v]of was){x.removed=false;if(v){x.vis=true;x.el.classList.remove('hid')}}wake()});wake()}
+function isAncestor(aid,n){let a=n;while(a){if(a.id===aid)return true;a=byId(a.parent)}return false}
+function moveTo(id,qid){const n=byId(id),q=byId(qid);if(!n||!q||n.type==='P'||n.parent===q.id||q.type==='i'||q.removed||isAncestor(id,q))return;const L=links.find(l=>l.a===id&&(l.t==='serves'||l.t==='sub')&&!l.prop);n.parent=q.id;if(L)L.b=q.id;else links.push({a:id,b:q.id,t:n.type==='q'?'sub':'serves'});dimUpdate();userCam=false;wake()}
+function setText(id,text,o={}){const n=byId(id);if(!n||n.type==='P')return;n.text=text;if(!o.auto&&!o.keep)n.raw=text;
+  if(n.type==='q'){n.el.querySelector('.qt').innerHTML=o.html!=null?o.html:rich(mathify(text))}
+  else if(n.src!=null){n.src=text;const pre=n.el.querySelector('pre');if(pre)pre.outerHTML=codeBody(text).split('<div class="acts">')[0];n.el.querySelector('.run').onclick=()=>runCard(n)}
+  else{const tx=n.el.querySelector('.tx');if(tx)tx.innerHTML=o.html!=null?o.html:fmtLocal(text,n.kind).html}
+  if(!o.keep)n.formatted=!!o.auto||(o.html==null&&fmtLocal(text,n.kind).changed);measure(n);wake()}
+function asWritten(id){const n=byId(id);if(!n)return;n.text=n.raw;n.formatted=false;const tx=n.el.querySelector(n.type==='q'?'.qt':'.tx');if(tx)tx.innerHTML=esc(n.raw).replace(/\n/g,'<br>');measure(n);wake()}
+function pin(id,on=true){const n=byId(id);if(!n||n.type==='P')return;n.fixed=!!on;n.pinned=!!on;n.el.classList.toggle('pinned',!!on);wake()}
+function select(id){if(!byId(id))return;target=id;nodes.forEach(n=>n.type==='q'&&n.el.classList.toggle('sel',n.id===id));
+  nodes.forEach(n=>{if(n.type==='q'&&n.open)sig(n.id,'*',n.id===id&&phase!=='back')});
+  const n=byId(id);$('#on').textContent=id==='P'?'on the problem':'on “'+trim(plain(n.text||n.kind),28)+'”';userCam=false;dirty=true}
+function dimUpdate(){nodes.forEach(n=>{let d=false;
+  if(phase==='building'&&active){const q=n.type==='i'?n.parent:n.id;d=!(q===active||n.id==='P'||n.id===byId(active)?.parent||byId(q)?.parent===active)}
+  n.el.classList.toggle('dim',d)});dirty=true}
+let menuOpen=null;
+function closeMenu(){if(menuOpen){menuOpen.el.remove();menuOpen.n.el.classList.remove('menuopen');menuOpen=null}}
+function openMenu(n){closeMenu();const m=document.createElement('div');m.className='menu';const b=(t,fn,cls)=>{const x=document.createElement('button');x.type='button';x.textContent=t;if(cls)x.className=cls;x.onclick=ev=>{ev.stopPropagation();closeMenu();fn()};m.appendChild(x)};
+  const h=document.createElement('span');h.className='h';h.textContent=n.type==='q'?(n.open?'question':'claim'):n.kind;m.appendChild(h);
+  if(n.props&&n.props.length){(n.props||[]).slice(0,4).forEach((p,i)=>{b('suggested · '+p.text,()=>acceptProp(n.id,i),'sug');if(p.why){const w=document.createElement('i');w.className='why';w.textContent=p.why;m.appendChild(w)}});b('dismiss suggestions',()=>dismissProps(n.id));const hr=document.createElement('span');hr.className='h';hr.textContent='card';m.appendChild(hr)}
+  if(n.type==='q'&&!n.open)b('reopen',()=>reopenQ(n.id));
+  b('edit',()=>editNode(n));
+  if(n.type==='i'){const qs=nodes.filter(q=>q.type==='q'&&q.open&&q.vis&&q.id!==n.parent);qs.slice(0,6).forEach(q=>b('→ '+trim(plain(q.text),22),()=>moveTo(n.id,q.id)));if(n.parent!=='P')b('→ the problem',()=>moveTo(n.id,'P'))}
+  if(n.formatted)b('as written',()=>asWritten(n.id));
+  b(n.pinned?'unpin':'pin here',()=>pin(n.id,!n.pinned));
+  if(n.type==='i'||(n.type==='q'&&n.open))b(n.sigs.has('!')?'unmark !':'mark ! insight',()=>sig(n.id,'!',!n.sigs.has('!')));
+  if(n.type==='i'&&n.kind==='attempt'&&n.src!=null)b(n.struck?'unstrike':'strike through',()=>{n.el.classList.toggle('struck');n.struck=!n.struck});
+  b('remove',()=>removeNode(n.id),'r');
+  n.el.appendChild(m);n.el.classList.add('menuopen');menuOpen={el:m,n}}
+addEventListener('pointerdown',e=>{if(menuOpen&&!e.target.closest('.menu,.mb'))closeMenu()});
+world.addEventListener('mouseover',e=>{const c=e.target.closest('.n');const n=c&&nodes.find(x=>x.el===c);const id=n?n.id:null;if(id!==hoverId){hoverId=id;dirty=true}});
+world.addEventListener('mouseleave',()=>{if(hoverId){hoverId=null;dirty=true}});
+function editNode(n){if(n.type==='P')return;const host=n.type==='q'?n.el.querySelector('.qt'):(n.src!=null?n.el.querySelector('pre'):n.el.querySelector('.tx'));if(!host)return;
+  const closedQ=n.type==='q'&&!n.open;const ta=document.createElement('textarea');ta.className='ed';ta.value=closedQ?(n.claim||''):(n.src!=null?n.src:n.raw);host.replaceWith(ta);measure(n);ta.focus();
+  const done=keep=>{const v=ta.value.replace(/\s+$/,'');if(keep&&!v.trim())keep=false;if(keep&&closedQ){const d=document.createElement('span');d.className='qt';ta.replaceWith(d);n.claim=v;d.innerHTML=fmtLocal(v,'claim').html;measure(n);wake();return}
+    if(keep){if(v.trim()){if(n.src!=null){n.raw=v;ta.replaceWith(Object.assign(document.createElement('div'),{innerHTML:codeBody(v)}).firstChild);n.src=v;n.text=v;n.el.querySelector('.run').onclick=()=>runCard(n)}
+      else{const d=document.createElement(n.type==='q'?'span':'div');d.className=n.type==='q'?'qt':'tx';ta.replaceWith(d);n.raw=v;setText(n.id,v)}}}
+    else{const d=document.createElement(n.type==='q'?'span':(n.src!=null?'pre':'div'));d.className=n.type==='q'?'qt':(n.src!=null?'':'tx');ta.replaceWith(d);if(n.src!=null)d.outerHTML=codeBody(n.src).split('<div class="acts">')[0];else if(closedQ)d.innerHTML=fmtLocal(n.claim||'','claim').html;else setText(n.id,n.text,{keep:true,html:n.formatted?undefined:esc(n.raw).replace(/\n/g,'<br>')});if(n.src!=null)n.el.querySelector('.run').onclick=()=>runCard(n)}
+    measure(n);wake()};
+  ta.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();done(false)}else if(ev.key==='Enter'&&(n.src==null?!ev.shiftKey:(ev.metaKey||ev.ctrlKey))){ev.preventDefault();done(true)}});
+  ta.addEventListener('blur',()=>setTimeout(()=>{if(ta.isConnected)done(true)},150))}
+
+/* ---------- chips: undo for every automatic change, proposals from the Graph agent ---------- */
+let undoC=null,undoActive=false,undoT=null,hoverId=null;const dismissed=new Set();
+function dropChip(c){const i=chips.indexOf(c);if(i>=0)chips.splice(i,1);c.el.remove();if(undoC===c)undoC=null}
+function undoChip(n,label,fn){clearTimeout(undoT);const h=$('#hint');h.innerHTML=esc(label)+' · <button type="button" class="undo">undo</button>';undoActive=true;
+  h.querySelector('.undo').onclick=()=>{fn();clearTimeout(undoT);undoActive=false;idleHint();wake()};undoT=setTimeout(()=>{undoActive=false;idleHint()},8000);return{el:h}}
+const midOf=(a,b)=>[(a.x+b.x)/2,(a.y+b.y)/2];
+function propose(it){const nid=x=>String(x||'').replace(/^#/,'');const key=it.do+':'+nid(it.id||it.a||it.q)+':'+nid(it.to||it.b);if(dismissed.has(key))return null;
+  const why=typeof it.why==='string'?it.why.slice(0,80):'';let host,p;
+  if(it.do==='reparent'){const n=byId(it.id),q=byId(it.to);if(!n||!q||n.parent===q.id||n.type!=='i'||q.type!=='q'||!q.open||!q.vis||q.removed)return null;host=n;p={do:'reparent',text:'move to “'+trim(plain(q.text),36)+'”',why,apply:()=>{const from=n.parent;moveTo(n.id,q.id);undoChip(n,'moved to “'+trim(plain(q.text),18)+'”',()=>moveTo(n.id,from))}}}
+  else if(it.do==='contradict'||it.do==='uses'||it.do==='supports'||it.do==='specialises'){const a=byId(it.a),b=byId(it.b);if(!a||!b||a===b)return null;const t=it.do==='contradict'?'refutes':it.do;
+    if(links.some(l=>l.a===a.id&&l.b===b.id&&l.t===t))return null;host=a;p={do:it.do,rel:t,to:b.id,text:t+' '+(GLYPH[b.kind]||'○')+' '+trim(plain(b.text||b.src||''),22),why,apply:()=>rel(a.id,b.id,t,{conf:it.conf,why})}}
+  else if(it.do==='split'){const q=byId(it.q);if(!q||q.type!=='q'||!q.open)return null;host=q;p={do:'split',text:'split this question ('+kidsOf(q.id).length+' ideas)',why,apply:()=>{select(q.id);pen.focus();hintLine('Write two smaller questions, each ending with ?')}}}
+  else if(it.do==='fold'){const q=byId(it.q);if(!q||q.type!=='q'||!q.open)return null;host=q;p={do:'fold',text:'close it: your check holds',why,apply:()=>{select(q.id);pen.value='claim: ';syncPen();pen.focus();pen.setSelectionRange(7,7)}}}
+  else if(it.do==='emphasise'){const n=byId(it.id);if(!n||n.sigs.has('!'))return null;host=n;p={do:'emphasise',text:'mark ! insight',why,apply:()=>sig(n.id,'!',true)}}
+  else return null;
+  host.props=host.props||[];const had=host.props.find(x=>x.key===key);if(had){if(why)had.why=why;return had}p.key=key;host.props.push(p);host.el.classList.add('hasprop');dirty=true;return p}
+function acceptProp(id,i){const n=byId(id);if(!n||!n.props||!n.props[i])return;const p=n.props.splice(i,1)[0];p.apply();if(!n.props.length)n.el.classList.remove('hasprop');wake()}
+function dismissProps(id){const n=byId(id);if(!n||!n.props)return;n.props.forEach(p=>dismissed.add(p.key));n.props=[];n.el.classList.remove('hasprop')}
+
+/* ---------- Flutter and his thoughts: every tone carries its evidence ---------- */
+const fl={x:-400,y:-300,at:null};
+const flEl=document.createElementNS(SVGNS,'svg');flEl.id='fl';flEl.setAttribute('viewBox','0 0 34 26');
+flEl.innerHTML='<g class="w" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M16 14 C11 3 1 2 2 10 C3 15 10 16 16 14 Z"/><path d="M18 14 C23 3 33 2 32 10 C31 15 24 16 18 14 Z"/><path d="M16 15 C12 20 6 22 7 18"/><path d="M18 15 C22 20 28 22 27 18"/></g><path d="M17 9 L17 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+flEl.style.color='var(--ink)';over.appendChild(flEl);
+function boxOf(n){return{x:n.x-n.w/2,y:n.y-n.h/2,w:n.w,h:n.h}}
+function ov(a,b,m=10){return!(a.x+a.w+m<b.x||b.x+b.w+m<a.x||a.y+a.h+m<b.y||b.y+b.h+m<a.y)}
+function viewRect(){return{x:-cam.x/cam.s,y:(110-cam.y)/cam.s,w:innerWidth/cam.s,h:(innerHeight-230)/cam.s}}
+function think(at,text,o={}){
+  const n=byId(at)||byId('P');if(!n)return null;const d=document.createElement('div');const red=!!o.red;d.className='thought'+(red?' red':'');
+  const tone=o.tone&&o.tone!=='plain'?o.tone:null;const showTone=tone&&(o.because||tone==='hint'||tone==='red pen'||red);
+  d.innerHTML=(showTone?'<span class="tone">'+esc(tone)+(o.because?' · <i>'+esc(o.because)+'</i>':'')+'</span>':'')+(o.html!=null?o.html:rich(text))+(o.fig?figHTML(o.fig,red):'');over.appendChild(d);
+  const t={el:d,at:n.id,w:d.offsetWidth,h:d.offsetHeight,dx:0,dy:0,text:plain(text)};
+  thoughts.filter(x=>!x.gone).forEach(fade);
+  const V=viewRect();let best=null,bs=1e9;
+  for(const [sx,sy] of [[1,-1],[-1,-1],[1,1],[-1,1],[0,-1.4],[0,1.4]]){
+    const dx=sx*(n.w/2+30+t.w/2),dy=sy*(n.h/2+18+t.h/2);const b={x:n.x+dx-t.w/2,y:n.y+dy-t.h/2,w:t.w,h:t.h};
+    const outside=b.x<V.x||b.y<V.y||b.x+b.w>V.x+V.w||b.y+b.h>V.y+V.h;
+    const s=nodes.filter(x=>x.vis&&x!==n&&ov(b,boxOf(x))).length*10+(outside?20:0)+Math.abs(dy)/100;if(s<bs){bs=s;best=[dx,dy]}}
+  [t.dx,t.dy]=best;thoughts.push(t);fl.at=t;logThought(text,o);
+  t.timer=setTimeout(()=>ghost(t),o.fig?14000:10000);dirty=true;return t}
+function logThought(text,o){const L=document.getElementById('log');if(!L||!text)return;const d=document.createElement('div');d.textContent=(o.tone&&o.tone!=='plain'?o.tone+': ':'')+plain(text);L.appendChild(d);while(L.children.length>3)L.firstChild.remove();L.scrollTop=1e4;const P=byId('P');if(P)measure(P)}
+function ghostBox(t){const n=byId(t.at);return n?{x:n.x+t.dx-t.w/2,y:n.y+t.dy-t.h/2,w:t.w,h:t.h}:null}
+function ghost(t){if(t.gone)return;t.gone=true;drop(t)}
+let ghostTick=0;function sweepGhosts(){if(++ghostTick%30)return;for(const t of thoughts){if(!t.gone||t.dead)continue;const b=ghostBox(t);if(!b||nodes.some(n=>n.vis&&ov(b,boxOf(n),0)))drop(t)}}
+function fade(t){if(t.gone)return;ghost(t)}
+function drop(t){if(t.dead)return;t.dead=true;t.el.classList.add('gone');setTimeout(()=>{t.el.remove();const i=thoughts.indexOf(t);if(i>=0)thoughts.splice(i,1)},1700)}
+function whisperAt(n,text){const p=n&&n.props&&n.props[0];if(p&&!p.why)p.why=String(text).slice(0,80)}
+const whispers=[];
+
+/* ---------- physics: springs follow links; the board freezes once settled ---------- */
+function step(){
+  const vis=nodes.filter(n=>n.vis);
+  for(const n of vis){if(n.fixed)continue;const p=byId(n.parent);if(!p||!p.vis)continue;
+    const dx=n.x-p.x,dy=n.y-p.y,d=Math.hypot(dx,dy)||1;
+    const want=n.type==='q'?(p.type==='P'?290:220)+(Math.max(n.w,n.h)+Math.max(p.w,p.h))*.25:110+(Math.max(n.w,n.h)+Math.max(p.w,p.h))*.32;
+    const f=(d-want)*.012;n.vx-=dx/d*f;n.vy-=dy/d*f;
+    if(n.type==='i'&&p.parent){const g=byId(p.parent);if(g){const ox=p.x-g.x,oy=p.y-g.y,od=Math.hypot(ox,oy)||1;n.vx+=ox/od*.05;n.vy+=oy/od*.05}}}
+  for(const L of links){if(L.prop)continue;let k=0,want=0;if(L.t==='uses'||L.t==='supports'||L.t==='specialises'||L.t==='generalises'||L.t==='answers')k=.003,want=190;else if(L.t==='refutes'||L.t==='replaces')k=.005,want=150;else continue;
+    const a=byId(L.a),b=byId(L.b);if(!a||!b||!a.vis||!b.vis)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-want)*k;
+    if(!a.fixed){a.vx+=dx/d*f;a.vy+=dy/d*f}if(!b.fixed){b.vx-=dx/d*f;b.vy-=dy/d*f}}
+  for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const a=vis[i],b=vis[j];
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+    const k=(a.type==='q'&&b.type!=='i'||b.type==='q'&&a.type!=='i')?2600:700;
+    if(d<520){const f=k/(d*d);const ma=a.fixed?0:1,mb=b.fixed?0:1;a.vx-=dx/d*f*ma;a.vy-=dy/d*f*ma;b.vx+=dx/d*f*mb;b.vy+=dy/d*f*mb}}
+  let energy=0;
+  for(const n of vis){if(n.fixed){n.vx=n.vy=0;continue}n.vx*=.86;n.vy*=.86;const sx=cl(n.vx,-8,8),sy=cl(n.vy,-8,8);n.x+=sx;n.y+=sy;energy+=Math.abs(sx)+Math.abs(sy)}
+  for(let it=0;it<3;it++)for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const a=vis[i],b=vis[j];const M=22;
+    const ox=(a.w+b.w)/2+M-Math.abs(a.x-b.x),oy=(a.h+b.h)/2+M-Math.abs(a.y-b.y);if(ox<=0||oy<=0)continue;
+    const wa=a.fixed?0:b.fixed?1:.5,wb=1-wa;if(!wa&&!wb)continue;energy+=Math.min(ox,oy);
+    if(ox<oy){const s=Math.sign(b.x-a.x)||1;a.x-=s*ox*wa;b.x+=s*ox*wb}else{const s=Math.sign(b.y-a.y)||1;a.y-=s*oy*wa;b.y+=s*oy*wb}}
+  if(energy<.08)still++;else still=0;if(still>40)frozen=true;
+}
+
+/* ---------- drawing: lines only for relations you cannot see from position; ports on facing sides ---------- */
+const LST={sub:'stroke="var(--ink2)" stroke-width="1"',refutes:'stroke="var(--red)" stroke-width="1.1"',replaces:'stroke="var(--red)" stroke-width=".9" stroke-dasharray="1 4"',
+  opens:'stroke="var(--ink2)" stroke-width=".9" stroke-dasharray="3 4"',uses:'stroke="var(--ink2)" stroke-width=".8" stroke-dasharray="5 4"',supports:'stroke="var(--ink2)" stroke-width=".8" stroke-dasharray="5 4"',
+  specialises:'stroke="var(--ink3)" stroke-width=".8" stroke-dasharray="5 4"',generalises:'stroke="var(--ink3)" stroke-width=".8" stroke-dasharray="5 4"',answers:'stroke="var(--ink2)" stroke-width=".8" stroke-dasharray="5 4"',
+  restates:'stroke="var(--ink3)" stroke-width=".8" stroke-dasharray="5 4"',serves:'stroke="var(--ink3)" stroke-width=".8"'};
+function cubicAt(P,t){const u=1-t;return[u*u*u*P[0]+3*u*u*t*P[2]+3*u*t*t*P[4]+t*t*t*P[6],u*u*u*P[1]+3*u*u*t*P[3]+3*u*t*t*P[5]+t*t*t*P[7]]}
+function crossings(P,a,b){let n=0;const bx=nodes.filter(x=>x.vis&&x!==a&&x!==b).map(boxOf);for(let k=1;k<16;k++){const[x,y]=cubicAt(P,k/16);for(const B of bx)if(x>=B.x&&x<=B.x+B.w&&y>=B.y&&y<=B.y+B.h){n++;break}}return n}
+function route(a,b){const A=boxOf(a),B=boxOf(b);const dx=b.x-a.x,dy=b.y-a.y;
+  const gapX=Math.max(0,Math.abs(dx)-(A.w+B.w)/2),gapY=Math.max(0,Math.abs(dy)-(A.h+B.h)/2);
+  const r1=routeDir(a,b,A,B,dx,dy,gapX,gapY,gapX>=gapY),c1=crossings(r1,a,b);if(!c1)return pathOf(r1);
+  const r2=routeDir(a,b,A,B,dx,dy,gapX,gapY,gapX<gapY),c2=crossings(r2,a,b);return pathOf(c2<c1?r2:r1)}
+function pathOf(P){return'M'+P[0]+' '+P[1]+' C'+P[2]+' '+P[3]+' '+P[4]+' '+P[5]+' '+P[6]+' '+P[7]}
+function routeDir(a,b,A,B,dx,dy,gapX,gapY,horizontal){let p0,p1,h;
+  if(horizontal){const s=Math.sign(dx)||1;const y=cl((Math.max(A.y,B.y)+Math.min(A.y+A.h,B.y+B.h))/2,Math.min(A.y,B.y)+10,Math.max(A.y+A.h,B.y+B.h)-10);
+    p0=[a.x+s*(A.w/2+6),cl(y,A.y+10,A.y+A.h-10)];p1=[b.x-s*(B.w/2+6),cl(y,B.y+10,B.y+B.h-10)];h=Math.min(90,Math.max(20,gapX/2));return[p0[0],p0[1],p0[0]+s*h,p0[1],p1[0]-s*h,p1[1],p1[0],p1[1]]}
+  else{const s=Math.sign(dy)||1;const x=cl((Math.max(A.x,B.x)+Math.min(A.x+A.w,B.x+B.w))/2,Math.min(A.x,B.x)+10,Math.max(A.x+A.w,B.x+B.w)-10);
+    p0=[cl(x,A.x+10,A.x+A.w-10),a.y+s*(A.h/2+6)];p1=[cl(x,B.x+10,B.x+B.w-10),b.y-s*(B.h/2+6)];h=Math.min(90,Math.max(20,gapY/2));return[p0[0],p0[1],p0[0],p0[1]+s*h,p1[0],p1[1]-s*h,p1[0],p1[1]]}}
+function routeClear(a,b){const A=boxOf(a),B=boxOf(b);const dx=b.x-a.x,dy=b.y-a.y;const gapX=Math.max(0,Math.abs(dx)-(A.w+B.w)/2),gapY=Math.max(0,Math.abs(dy)-(A.h+B.h)/2);return!crossings(routeDir(a,b,A,B,dx,dy,gapX,gapY,gapX>=gapY),a,b)||!crossings(routeDir(a,b,A,B,dx,dy,gapX,gapY,gapX<gapY),a,b)}
+function drawLinks(){let h='';const opensOK=new Set();
+  for(const L of links){if(L.t!=='opens'||L.prop)continue;const a=byId(L.a),b=byId(L.b);if(a&&b&&a.vis&&b.vis&&routeClear(a,b))opensOK.add(b.id)}
+  for(const L of links){if(L.t==='serves'&&!L.prop)continue;const a=byId(L.a),b=byId(L.b);if(!a||!b||!a.vis||!b.vis)continue;if(ov(boxOf(a),boxOf(b),0))continue;
+    if(L.t==='sub'&&(b.type==='P'||opensOK.has(a.id)))continue;if(L.t==='opens'&&!L.prop&&!opensOK.has(b.id))continue;
+    if(!(L.t==='refutes'||L.t==='replaces'||L.t==='opens'||L.t==='sub')&&!(a.id===hoverId||b.id===hoverId||a.parent===target||b.parent===target||a.id===target||b.id===target))continue;
+    const dim=a.el.classList.contains('dim')||b.el.classList.contains('dim')?' opacity=".3"':'';
+    const st=L.prop?'stroke="var(--ink3)" stroke-width=".9" stroke-dasharray="2 5" opacity=".75"':(LST[L.t]||LST.uses);
+    h+='<path d="'+route(a,b)+'" fill="none" '+st+dim+'/>'}
+  svg.innerHTML=h;dirty=false}
+let grain=null;
+function makeGrain(){const c=document.createElement('canvas');c.width=c.height=160;const g=c.getContext('2d');const im=g.createImageData(160,160);
+  for(let i=0;i<im.data.length;i+=4){const v=Math.random()*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=Math.random()<.5?14:0}g.putImageData(im,0,0);grain=c}
+function drawFog(){
+  const r=devicePixelRatio,W=innerWidth*r,H=innerHeight*r;if(fogC.width!==W||fogC.height!==H){fogC.width=W;fogC.height=H;fogC.style.width=innerWidth+'px';fogC.style.height=innerHeight+'px'}
+  const c=fctx,fog=getComputedStyle(document.documentElement).getPropertyValue('--fog').trim();
+  c.globalCompositeOperation='source-over';c.clearRect(0,0,W,H);c.fillStyle='rgba('+fog+',.94)';c.fillRect(0,0,W,H);
+  if(!grain)makeGrain();c.globalAlpha=.6;c.fillStyle=c.createPattern(grain,'repeat');c.fillRect(0,0,W,H);c.globalAlpha=1;
+  c.globalCompositeOperation='destination-out';
+  const soft=phase==='gathering'?.15:phase==='resting'?.05:.4;
+  for(const n of nodes){if(!n.vis)continue;
+    const base=n.type==='P'?260:n.type==='q'?(n.open?(kidsOf(n.id).length?150:95):210):150;
+    n.lit+=(base+Math.max(n.w,n.h)*.5-n.lit)*.04;
+    const x=(n.x*cam.s+cam.x)*r,y=(n.y*cam.s+cam.y)*r,R=n.lit*cam.s*r*(phase==='back'?1.25:1);
+    const g=c.createRadialGradient(x,y,R*soft,x,y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
+    c.fillStyle=g;c.beginPath();c.arc(x,y,R,0,7);c.fill()}
+  c.globalCompositeOperation='source-over'}
+
+/* ---------- the camera follows the question you are on; your own pan or zoom is never undone ---------- */
+function subtreeOf(id){const out=new Set([id]);(function walk(pid){nodes.filter(n=>n.parent===pid&&n.vis).forEach(k=>{out.add(k.id);if(k.type==='q')walk(k.id)})})(id);const n=byId(id);if(n&&n.parent)out.add(n.parent);return [...out].map(byId).filter(x=>x&&x.vis)}
+function bboxOf(list){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const n of list){x0=Math.min(x0,n.x-n.w/2);y0=Math.min(y0,n.y-n.h/2);x1=Math.max(x1,n.x+n.w/2);y1=Math.max(y1,n.y+n.h/2)}return{x0,y0,x1,y1}}
+function fit(o={}){if(userCam&&!o.force)return;const vis=nodes.filter(n=>n.vis);if(!vis.length){cam.ts=1;cam.tx=innerWidth/2;cam.ty=innerHeight/2;return}
+  const pad=phase==='back'?150:110,top=110,bot=140,W=innerWidth,H=innerHeight-top-bot;
+  const scaleFor=b=>Math.min(1,W/(b.x1-b.x0+pad*2),H/(b.y1-b.y0+pad*1.4));
+  let b=bboxOf(vis),s=scaleFor(b);
+  if(phase==='back'){s=Math.max(.45,s)}else if(s<.7){const f=byId(active||target)||byId('P');const list=subtreeOf(f?f.id:'P');if(list.length){b=bboxOf(list);s=Math.max(.6,Math.min(1,scaleFor(b)))}else s=Math.max(.6,s)}
+  cam.ts=s;cam.tx=W/2-(b.x0+b.x1)/2*s;cam.ty=top+H/2-(b.y0+b.y1)/2*s}
+const stage=$('#stage');let drag=null,cdrag=null;
+function worldPt(e){return[(e.clientX-cam.x)/cam.s,(e.clientY-cam.y)/cam.s]}
+stage.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;
+  if(ink.on&&!e.target.closest('.n,.chip,.penwrap,.top')){ink.down(e);return}
+  const card=e.target.closest('.n');
+  if(card){if(e.target.closest('button,textarea,.menu'))return;const n=nodes.find(x=>x.el===card);if(!n||n.type==='P')return;cdrag={n,x:e.clientX,y:e.clientY,ox:n.x,oy:n.y,moved:false};return}
+  if(e.target.closest('.chip'))return;
+  drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,moved:false}});
+addEventListener('pointermove',e=>{
+  if(ink.on&&ink.cur){ink.move(e);return}
+  if(cdrag){const dx=e.clientX-cdrag.x,dy=e.clientY-cdrag.y;if(!cdrag.moved&&Math.hypot(dx,dy)<4)return;if(!cdrag.moved){cdrag.moved=true;cdrag.n.el.classList.add('drag');cdrag.n.fixed=true}
+    cdrag.n.x=cdrag.ox+dx/cam.s;cdrag.n.y=cdrag.oy+dy/cam.s;wake();return}
+  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<3)return;drag.moved=true;userCam=true;cam.x=cam.tx=drag.cx+dx;cam.y=cam.ty=drag.cy+dy;dirty=true});
+addEventListener('pointerup',e=>{if(ink.on&&ink.cur){ink.up(e);return}
+  if(cdrag){const n=cdrag.n;if(cdrag.moved){n.el.classList.remove('drag');pin(n.id,true);n.justDragged=true;setTimeout(()=>n.justDragged=false,50)}else{n.fixed=n.pinned}cdrag=null;return}
+  drag=null});
+addEventListener('click',e=>{const card=e.target.closest('.n');if(card){const n=nodes.find(x=>x.el===card);if(n&&n.justDragged){e.stopPropagation()}}},true);
+stage.addEventListener('wheel',e=>{e.preventDefault();userCam=true;const k=Math.exp(-e.deltaY*.0015),s=cl(cam.s*k,.25,1.8);
+  cam.x=e.clientX-(e.clientX-cam.x)*s/cam.s;cam.y=e.clientY-(e.clientY-cam.y)*s/cam.s;cam.s=cam.ts=s;cam.tx=cam.x;cam.ty=cam.y;dirty=true},{passive:false});
+stage.addEventListener('dblclick',e=>{if(!e.target.closest('.n,.chip')){userCam=false;fit({force:true})}});
+addEventListener('resize',()=>{dirty=true;if(!userCam)fit()});
+
+/* ---------- the ink layer: draw on the paper; the strokes become a ◫ card pinned where you drew ---------- */
+const ink={on:false,strokes:[],cur:null,els:[],
+  start(){ink.on=true;stage.classList.add('inking');$('#inkB').textContent='done';$('#inkB').classList.add('on');$('#inkB').title='Keep the drawing on the board';hintLine('Draw on the paper. Press done to keep it on the board as a diagram.')},
+  stop(){ink.on=false;ink.cur=null;stage.classList.remove('inking');$('#inkB').textContent='✎ draw';$('#inkB').classList.remove('on');$('#inkB').title='Draw on the paper';idleHint()},
+  down(e){const p=worldPt(e);ink.cur=[p];const path=document.createElementNS(SVGNS,'path');inkSvg.appendChild(path);ink.els.push(path);ink.strokes.push(ink.cur);ink.render()},
+  move(e){if(!ink.cur)return;ink.cur.push(worldPt(e));ink.render()},
+  up(){ink.cur=null},
+  stroke(pts){ink.strokes.push(pts.map(p=>[+p[0],+p[1]]));const path=document.createElementNS(SVGNS,'path');inkSvg.appendChild(path);ink.els.push(path);ink.render()},
+  render(){ink.strokes.forEach((st,i)=>{const p=ink.els[i];if(p)p.setAttribute('d',st.map(([x,y],j)=>(j?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)).join(' '))})},
+  clear(){ink.strokes=[];ink.els.forEach(p=>p.remove());ink.els=[];ink.cur=null},
+  done(){if(!ink.strokes.length||!ink.strokes.some(s=>s.length>1)){ink.clear();ink.stop();return null}
+    const f=strokesFig(ink.strokes);const pts=ink.strokes.flat();const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cy=pts.reduce((s,p)=>s+p[1],0)/pts.length;
+    const q=byId(target)||byId('P');const n=idea(null,q&&q.type==='i'?q.parent:(q?q.id:'P'),'diagram','sketch',{fig:f,html:''});n.x=cx;n.y=cy;pin(n.id,true);n.text='a sketch';n.raw='a sketch';
+    ink.clear();ink.stop();if(!demo)respond({type:'placed',id:n.id});scheduleAgent();return n}};
+$('#inkB').onclick=()=>{if(demo&&playing)pause();if(!byId('P')){hintLine('Write the problem first.');return}if(ink.on)ink.done();else ink.start()};
+
+/* ---------- the frame ---------- */
+function frame(){
+  if(!frozen)step();fit();
+  const moving=Math.abs(cam.ts-cam.s)>.0005||Math.abs(cam.tx-cam.x)>.3||Math.abs(cam.ty-cam.y)>.3;
+  cam.s+=(cam.ts-cam.s)*.06;cam.x+=(cam.tx-cam.x)*.06;cam.y+=(cam.ty-cam.y)*.06;
+  world.style.transform=over.style.transform='translate('+cam.x+'px,'+cam.y+'px) scale('+cam.s+')';
+  if(!frozen||dirty||moving){for(const n of nodes)n.el.style.transform='translate('+(n.x-n.w/2)+'px,'+(n.y-n.h/2)+'px)';
+    for(const c of chips){const[x,y]=c.at();c.el.style.transform='translate('+x+'px,'+y+'px)';const vis=c.link?!!(byId(c.link.a)?.vis&&byId(c.link.b)?.vis):(c.n?!!c.n.vis||!!c.n.removed:true);c.el.style.visibility=vis?'':'hidden'}}
+  for(const t of thoughts){const n=byId(t.at);if(n)t.el.style.transform='translate('+(n.x+t.dx-t.w/2)+'px,'+(n.y+t.dy-t.h/2)+'px)'}
+  for(const w of whispers){const n=w.n;w.el.style.transform='translate('+(n.x-n.w/2)+'px,'+(n.y+n.h/2+6)+'px)'}
+  let gx,gy;const t=fl.at&&!fl.at.gone?fl.at:null;
+  if(t&&byId(t.at)){const n=byId(t.at);gx=n.x+t.dx-Math.sign(t.dx||1)*(t.w/2+20);gy=n.y+t.dy-t.h/2-12}
+  else{const n=byId(active||target)||byId('P');gx=n?n.x+n.w/2+14:0;gy=n?n.y-n.h/2-8:0}
+  if(phase==='resting'){gx=fl.x;gy=fl.y}
+  const far=Math.hypot(gx-fl.x,gy-fl.y);fl.x+=(gx-fl.x)*.05;fl.y+=(gy-fl.y)*.05;flEl.classList.toggle('fly',far>4);
+  flEl.style.transform='translate('+fl.x+'px,'+fl.y+'px)';
+  sweepGhosts();if(!frozen||dirty||moving){drawLinks();drawFog()}}
+setInterval(frame,16);
+
+/* ---------- code: Python (Pyodide, or Brython where downloads are blocked) and JavaScript; runs are queued ---------- */
+const PYV='https://cdn.jsdelivr.net/npm/pyodide@0.26.4/',BRY='https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/';
+let pyP=null,bryP=null,engine=null,chain=Promise.resolve();
+const addScript=u=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=u;t.onload=res;t.onerror=()=>rej(new Error('could not load '+u));document.head.appendChild(t)});
+function loadPy(){if(!pyP)pyP=Promise.race([(async()=>{const m=await import(PYV+'pyodide.mjs');return m.loadPyodide({indexURL:PYV})})(),sleep(40000).then(()=>{throw new Error('Python took too long to load')})]).catch(e=>{pyP=null;throw e});return pyP}
+async function runPyodide(src){const py=await loadPy();const out=[];py.setStdout({batched:s=>out.push(s)});py.setStderr({batched:s=>out.push(s)});
+  try{const v=await py.runPythonAsync(src,{globals:py.globals.get('dict')()});if(v!==undefined&&v!==null&&!out.length)out.push(String(v));return{out:out.join('\n')}}
+  catch(e){const m=String(e&&e.message||e).trim().split('\n').filter(Boolean);return{out:out.join('\n'),err:m.slice(-1)[0]}}}
+async function pyodideReachable(){try{const r=await Promise.race([fetch(PYV+'pyodide-lock.json',{method:'HEAD'}),sleep(4000).then(()=>null)]);return!!(r&&r.ok)}catch(_){return false}}
+function loadBry(){if(!bryP)bryP=(async()=>{await addScript(BRY+'brython.min.js');await addScript(BRY+'brython_stdlib.min.js');try{if(typeof brython==='function')brython({debug:0,ids:['__none__']})}catch(_){}})().catch(e=>{bryP=null;throw e});return bryP}
+const BRY_PROG="import sys\nfrom browser import window\nclass _W:\n    def write(self, s):\n        window.inkOut_(s)\n    def flush(self):\n        pass\nsys.stdout = _W()\nsys.stderr = _W()\ntry:\n    exec(str(window.inkSrc_), {'__name__': '__main__'})\nexcept BaseException as _e:\n    window.inkErr_(type(_e).__name__ + (': ' + str(_e) if str(_e) else ''))\n";
+async function runBrython(src){await loadBry();const out=[];let err=null;window.inkOut_=x=>out.push(String(x));window.inkErr_=x=>{err=String(x)};window.inkSrc_=src;
+  try{await __BRYTHON__.runPythonSource(BRY_PROG,{})}catch(e){err=err||String(e&&e.message||e).split('\n').filter(Boolean).pop()}
+  return{out:out.join('').replace(/\n$/,''),err:err||undefined}}
+async function runPyInner(src){if(engine===null)engine=(await pyodideReachable())?'pyodide':'brython';
+  if(engine==='pyodide'){try{return await runPyodide(src)}catch(e){engine='brython'}}
+  return runBrython(src)}
+function runPy(src){const p=chain.then(()=>runPyInner(src),()=>runPyInner(src));chain=p.catch(()=>{});return p}
+function runJs(src){const out=[];const c={log:(...a)=>out.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '))};c.error=c.warn=c.log;
+  try{const v=new Function('console',src)(c);if(v!==undefined&&!out.length)out.push(String(v));return{out:out.join('\n')}}catch(e){return{out:out.join('\n'),err:String(e)}}}
+const isJs=s=>/=>|console\.|\b(let|const|var|function)\s/.test(s)&&!/\bdef\s|\bprint\(/.test(s);
+async function runCard(n,quiet){const o=n.el.querySelector('.out');if(!o)return null;o.className='out';o.textContent='running…';measure(n);
+  let r;try{r=isJs(n.src)?runJs(n.src):await runPy(n.src)}catch(e){r={err:String(e.message||e)}}
+  o.textContent=(r.out?r.out:'')+(r.err?(r.out?'\n':'')+r.err:'')||'(no output)';o.classList.toggle('err',!!r.err);n.out=(r.out||'')+(r.err?(r.out?'\n':'')+r.err:'');measure(n);wake();
+  if(!quiet)respond({type:'ran',id:n.id,result:r});return r}
+// a red pen is only ever a test the page runs on the learner's own code
+const LITARGS=/^(\s*(-?\d+(\.\d+)?|"[^"\\]*"|'[^'\\]*'|True|False|None|true|false|null|\[[^\[\]()]*\]|\{[^{}()]*\})\s*,?)*\s*$/;
+async function runTest(n,expr){expr=String(expr||'').trim();const m=expr.match(/^([A-Za-z_]\w*)\((.*)\)$/);
+  if(!n||!n.src||!m||/\n/.test(expr)||expr.length>160||!LITARGS.test(m[2]))return{err:'not a runnable test'};
+  const defined=new RegExp('(^|\\n)\\s*(def\\s+'+m[1]+'\\s*\\(|function\\s+'+m[1]+'\\s*\\(|(const|let|var)\\s+'+m[1]+'\\s*=)').test(n.src);if(!defined)return{err:'not a runnable test'};
+  const js=isJs(n.src);const src=js?n.src+'\nconsole.log(JSON.stringify(('+expr+')))':n.src+'\nprint(repr('+expr+'))';
+  const r=js?runJs(src):await runPy(src);const lines=(r.out||'').split('\n').filter(Boolean);return{out:lines[lines.length-1]||'',err:r.err}}
+
+/* ---------- Flutter's mind: Claude when this page may ask, Pólya's habits when not ---------- */
+let sample=null;(async()=>{try{if(window.claude&&claude.use)sample=await claude.use('sample')}catch(_){sample=null}})();
+const said={};function once(k){if(said[k])return false;return said[k]=true}
+let busy=false,queued=null,lastSpoke=0,moves=0;
+function ask(prompt,opt){return Promise.race([sample.json(prompt,opt),sleep(20000).then(()=>{throw new Error('Flutter took too long')})])}
+function boardText(){return nodes.filter(n=>!n.removed).map(n=>n.type==='P'?'#P problem: '+problemText():n.type==='q'?'#'+n.id+' question on #'+n.parent+(n.open?' (open): '+plain(n.text):' (closed, claim): '+plain(n.claim||''))
+  :'#'+n.id+' '+n.kind+' on #'+n.parent+(n.vis?'':' (folded)')+(n.struck?' (struck out)':'')+(n.redpen?' (red-penned)':'')+': '+plain(String(n.src||n.text||'')).slice(0,500)+(n.out?'\n   it ran and printed: '+n.out.slice(0,200):'')).join('\n')}
+function linkText(){return links.filter(l=>l.t!=='serves'&&l.t!=='sub'&&!l.prop).map(l=>'#'+l.a+' '+l.t+' #'+l.b).join('; ')||'none'}
+function eventText(ev){const n=byId(ev.id);
+  return ev.type==='placed'?'The learner just wrote #'+ev.id+' ('+(n?.type==='q'?'question':n?.kind)+').'
+  :ev.type==='ran'?'The learner ran #'+ev.id+'. Output: '+(ev.result.out||'').slice(0,300)+(ev.result.err?' Error: '+ev.result.err:'')
+  :ev.type==='hint'?'The learner asked for ONE rung on #'+target+'. Give exactly one: a Pólya question or a smaller case that points the way without giving it away. Skip anything the board already shows.'
+  :ev.type==='allclosed'?'Every question is closed. Help them look back by asking: what was the key idea, where else does it work? Do not say what the key idea was.'
+  :ev.type==='problem'?'The learner just wrote the problem. Open the session with the unknown and the data.':''}
+const FIGFMT='FIG = {"w":<=260,"h":<=170,"els":[...],"caption":"few words"}; els from {"t":"line","x1":0,"y1":0,"x2":9,"y2":9,"dash":false} {"t":"arrow",x1,y1,x2,y2} {"t":"circle","cx","cy","r"} {"t":"ellipse","cx","cy","rx","ry"} {"t":"dot","cx","cy"} {"t":"rect","x","y","w","h","hl":false} {"t":"path","d":"M0 0 C ..."} {"t":"text","x","y","s":"label","anchor":"middle","italic":false,"mono":false}. All inside w×h. A spare ink sketch: thin lines, few labels, only numbers and words already on the board.';
+const PERSONA='You are Flutter, a small ink butterfly who coaches on a learning board. Persona: Pólya + Po-Shen Loh + von Neumann + a Jane Street quant: very sharp, humble, warm, brief.\n'+
+ 'The learner must feel they discovered the idea themselves. Never give the answer, never say where it lies, never name the step they have not taken yet, never explain the cause of a bug. One rung at a time: a Pólya question (the unknown, the data, a smaller case, a related problem, a picture, check the result, look back) or a test they can run. Silence is fine: reply with no moves unless a coach would speak now.\n'+
+ 'Every "warmer" or "colder" must cite a fact on the board in "because" (an output, a counterexample card, a count of tries). A red pen is only a runnable test on their code: give "test" (one call of their function) and "expect" (what a right answer satisfies); the page runs it and shows the result in red.\n';
+function COACH(ev){return PERSONA+'Phase now: '+phase+'. gathering: ask for the unknown and examples, no red pen. exploring: warmer/colder on attempts, with evidence. building: the red pen is awake for real errors. back: ask what was key and where else it works.\n'+
+ 'The board (questions organise ideas; each idea serves a question):\n'+boardText()+'\nTyped relations: '+linkText()+'\nFlutter already said: '+(thoughts.slice(-4).map(t=>'"'+t.text.slice(0,90)+'"').join('; ')||'nothing')+'\nMoves since Flutter last spoke: '+moves+'.\n\nEvent: '+eventText(ev)+'\n\n'+
+ 'Reply with only JSON {"phase":null,"moves":[]}. "phase": a new phase name only if the work has clearly moved on. "moves": 0 to 2 of:\n'+
+ '{"do":"note","about":"#id","text":"<=18 words, may use $latex$","tone":"warmer"|"colder"|"plain","because":"<=8 words of board evidence, or null"}\n{"do":"redpen","about":"#id","test":"f(args)","expect":"<=10 words"}\n'+
+ '{"do":"sketch","about":"#id","figure":FIG} (a picture of what they already wrote, never a reveal)\n{"do":"ask_close","q":"#id"} (only when they have effectively answered that question; they write the claim themselves)\n'+FIGFMT}
+function PLACE(n,local){return'You read lines for a learning board where questions organise ideas. A learner just wrote a line. Decide from the board: (1) its kind, (2) how it should read, (3) which question it serves, (4) its relations to existing ideas, (5) at most one small thing Flutter (a quiet Pólya coach) might say.\n'+
+ 'Never change the learner\'s meaning, never add steps, facts or answers, never improve a wrong idea into a right one, never invent a relation to a card that shares nothing with the line.\n'+
+ 'Kinds: question example observation conjecture attempt check counter reframing diagram claim restate. Relations: '+RELS.join(' ')+'.\n'+
+ 'The board:\n'+boardText()+'\nTyped relations: '+linkText()+'\nThe new line: #'+n.id+' (local guess: kind '+n.kind+', serves #'+n.parent+'): "'+plain(n.text).slice(0,400)+'"\n\n'+
+ 'Reply with only JSON:\n{"kind":"...","kind_confidence":0.0,\n "format":{"text":"the line with typos and casing fixed only, else null","latex":"LaTeX when the whole line is mathematics, else null","inline_math":[{"from":"x^2","to":"x^2"}],"code":{"lang":"python"|"javascript"}|null,"list":["item"]|null,"figure":FIG|null,"changed":false},\n'+
+ ' "serves":{"q":"#id","confidence":0.0,"alternatives":["#id"]},\n "links":[{"to":"#id","rel":"...","confidence":0.0,"why":"<=8 words"}],\n "closes":{"q":"#id"}|null,\n "whisper":"<=10 words in Flutter\'s voice about what already exists, or null",\n'+
+ ' "flutter":{"do":"note","about":"#id","text":"<=18 words","tone":"warmer"|"colder"|"plain","because":"<=8 words or null"}|null}\n'+FIGFMT}
+function GRAPH(){return'You are the Graph agent of a learning board, separate from the coach. Read the board and propose only structure: where an idea belongs, which cards contradict or use each other, which question holds too much, which question the learner has effectively answered, which idea deserves an insight mark. Never add content, never answer the problem, never propose to a card that shares nothing with the other.\n'+
+ 'The board:\n'+boardText()+'\nTyped relations: '+linkText()+'\nAlready proposed or dismissed: '+([...dismissed].join(', ')||'none')+'\n\nReply with only JSON {"intents":[...]}, 0 to 4 of:\n'+
+ '{"do":"reparent","id":"#id","to":"#qid","why":"<=8 words"} {"do":"contradict","a":"#counter","b":"#conjecture or attempt","why":"..."} {"do":"uses","a":"#id","b":"#id","why":"..."} {"do":"split","q":"#qid","why":"..."} {"do":"fold","q":"#qid","why":"their check that holds"} {"do":"emphasise","id":"#id","why":"..."}'}
+async function respond(ev){if(demo)return;
+  if(busy){queued=ev;return}busy=true;const r0=run;flEl.classList.add('busy');if(ev.type!=='placed')hintLine('Flutter is thinking…');
+  try{let r=null;if(sample){try{r=await ask(COACH(ev),{modelTier:ev.type==='ran'||ev.type==='hint'?'default':'quick',cache:false})}catch(e){if(e&&e.code==='not_granted')sample=null}}
+    if(r0!==run)return;if(r&&typeof r==='object'){if(r.phase&&PH[r.phase]&&r.phase!==phase)setPhase(r.phase);for(const m of (Array.isArray(r.moves)?r.moves:[]).slice(0,2)){try{await applyMove(m)}catch(_){}}}
+    else habits(ev)}
+  finally{busy=false;flEl.classList.remove('busy');idleHint();if(queued){const q=queued;queued=null;respond(q)}}}
+async function applyMove(m){if(!m||typeof m!=='object')return;const about=byId(m.about)?byId(m.about).id:(byId(target)?target:'P');
+  if(m.do==='note'){think(about,String(m.text||'').slice(0,200),{tone:m.tone,because:m.because?String(m.because).slice(0,60):null});spoke()}
+  else if(m.do==='redpen'){await redpen(about,{test:m.test,expect:m.expect,line:m.line});spoke()}
+  else if(m.do==='sketch'&&m.figure){if(!leaks(m.figure,boardText())){think(about,'',{fig:m.figure});spoke()}}
+  else if(m.do==='ask_close'||m.do==='suggest_close'){const q=byId(m.q);if(q&&q.type==='q'&&q.open){select(q.id);think(q.id,'Can you close this question? Write “claim: …” in your own words.',{tone:'plain'});spoke()}}}
+function spoke(){lastSpoke=Date.now();moves=0}
+async function redpen(id,o={}){const n=byId(id);if(!n)return null;
+  if(o.line){const want=String(o.line).trim();for(const sp of n.el.querySelectorAll('pre span'))if(want&&sp.textContent.trim()&&(sp.textContent.includes(want)||want.includes(sp.textContent.trim()))){sp.classList.add('redl');break}}
+  if(o.test&&n.src){const r=await runTest(n,o.test);
+    if(r.err&&r.err==='not a runnable test')return null;
+    n.redpen=true;
+    const html='<code>'+esc(o.test)+'</code> → <code>'+esc(r.err?('error: '+r.err):r.out)+'</code>'+(o.expect?'. '+esc(String(o.expect).slice(0,80))+'?':'');
+    return think(id,'',{red:1,tone:'red pen',because:'ran on your code',html})}
+  if(o.text){return think(id,String(o.text).slice(0,180),{tone:'plain'})}return null}
+// Pólya's ladders, one rung at a time, never a rung the board already satisfies (research/polya/heuristics.json, trimmed)
+const POLYA={
+ 'what-is-the-unknown':{ph:'gathering',ladder:['What is the unknown?','What kind of thing is it: a length, a count, a function?','Can you name it with a letter?']},
+ 'what-are-the-data':{ph:'gathering',ladder:['What are you given?','Which of it have you used so far?']},
+ 'what-is-the-condition':{ph:'gathering',ladder:['What must the unknown satisfy?','Can you say the condition in your own words?']},
+ 'specialization':{ph:'exploring',ladder:['Could you try a small case?','What is the smallest case that is not trivial?','Do two or three cases, side by side.']},
+ 'induction':{ph:'exploring',ladder:['Do you see a pattern in your cases?','What changes from one case to the next?','Can you say the pattern as a guess, in one line?']},
+ 'examine-your-guess':{ph:'exploring',ladder:['Can you test it?','Which case would break it first?','What would a counterexample look like?']},
+ 'draw-a-figure':{ph:'gathering',ladder:['Could you draw it?','What does the smallest case look like as a picture?']},
+ 'related-problem':{ph:'exploring',ladder:['Do you know a related problem?','Have you seen the same unknown before?','Could you use its method here?']},
+ 'restate':{ph:'exploring',ladder:['Could you say the problem another way?','What is it asking, for one fixed piece of the input?']},
+ 'working-backwards':{ph:'exploring',ladder:['Suppose you had it. What would come just before?','What would you need to know to finish in one step?']},
+ 'back-to-definitions':{ph:'exploring',ladder:['What does that word actually mean?','Write the definition on the board.']},
+ 'check-each-step':{ph:'building',ladder:['Can you see that this step is right?','Which line would you bet is wrong?','Test the edge cases: empty, one item, repeats.']},
+ 'check-the-result':{ph:'back',ladder:['Can you check it on a case you have not tried?','Does it hold at the edges?']},
+ 'derive-differently':{ph:'back',ladder:['Is there another way to see it?','Could you get it from a picture instead of the algebra?']},
+ 'use-the-result':{ph:'back',ladder:['Could you use this for something else?','What comes for free now?']},
+ 'subconscious-work':{ph:'resting',ladder:['Want to sleep on it?']}};
+function hintFor(qid){const q=byId(qid)||byId('P');const ks=q.type==='q'?kidsOf(q.id).filter(k=>k.type==='i'):nodes.filter(n=>n.type==='i'&&n.vis);const has=k=>ks.some(x=>x.kind===k);const P=byId('P');
+  const geo=/\b(square|triangle|grid|point|line|shape|area|circle|angle|draw|picture|border|dots)\b/i.test(problemText());
+  const order=phase==='gathering'?[!(P&&P.restated)&&'what-is-the-unknown',!has('example')&&'specialization','what-are-the-data','what-is-the-condition',geo&&!has('diagram')&&'draw-a-figure','restate']
+   :phase==='building'?['check-each-step',has('conjecture')&&!has('check')&&'examine-your-guess','specialization','restate']
+   :phase==='back'?['check-the-result','derive-differently','use-the-result']
+   :phase==='resting'?['subconscious-work','restate']
+   :[!has('example')&&'specialization',has('example')&&!has('conjecture')&&'induction',has('conjecture')&&!has('check')&&'examine-your-guess','restate','working-backwards','related-problem',geo&&!has('diagram')&&'draw-a-figure','back-to-definitions','specialization','induction'];
+  q.hints=q.hints||{};
+  for(const id of order){if(!id||!POLYA[id])continue;const used=q.hints[id]||0;if(used<POLYA[id].ladder.length)return{id,rung:POLYA[id].ladder[used],q:q.id}}
+  return{id:'restate',rung:'Say where you are in one line, then pick the smallest next step.',q:q.id}}
+function giveHint(){const h=hintFor(target);const q=byId(h.q);if(q){q.hints=q.hints||{};q.hints[h.id]=(q.hints[h.id]||0)+1}think(h.q,h.rung,{tone:'hint'});spoke()}
+function habits(ev){const n=byId(ev.id),q=n&&byId(n.parent);const on=q&&q.type==='q'?kidsOf(q.id).filter(k=>k.type==='i'):[];
+  if(ev.type==='problem'){think('P','What is the unknown? What are you given? Try the smallest case you can.');spoke();return}
+  if(ev.type==='hint'){giveHint();return}
+  if(ev.type==='allclosed'){think('P','Everything is closed. What was the one idea that made it work? Where else would it work?');spoke();return}
+  if(ev.type==='ran'){if(!n)return;if(ev.result.err){think(ev.id,'It stops: '+ev.result.err.slice(0,80)+'. Which line does it point at?',{red:1,tone:'red pen',because:'the run raised an error'});spoke();return}
+    const out=ev.result.out||'';const ex=(q?kidsOf(q.id):[]).filter(k=>k.kind==='example').map(k=>{const m=plain(k.text).match(/(?:→|->|gives|=)\s*([^,;]+)\s*$/);return m?m[1].trim():null}).filter(Boolean);
+    const hit=ex.find(x=>out.includes(x));
+    if(hit){think(ev.id,'It matches your example. Does it hold on the edge cases: empty, one item, repeats?',{tone:'warmer',because:'it printed '+trim(hit,18)+', as your example says'})}
+    else if(out)think(ev.id,'It printed '+trim(out.replace(/\s+/g,' '),40)+'. Is that what your example says?');
+    else think(ev.id,'No output. What would you print to see it work?');
+    if(phase==='gathering')setPhase('exploring');spoke();return}
+  if(!n)return;moves++;
+  if(n.type==='q'){if(once('q1')){think(n.id,'Good question. What would answering it give you?');spoke()}return}
+  if(n.kind==='example'){const exs=on.filter(k=>k.kind==='example').length;
+    if(exs>=3&&!on.some(k=>k.kind==='conjecture')&&once('ind'+q.id))return speak(q.id,POLYA.induction.ladder[0]);
+    if(once('ex'+q.id))return speak(n.id,'A concrete case. What do you notice in it?');return}
+  if(n.kind==='attempt'){if(phase==='gathering')setPhase('exploring');if(n.src&&once('run'+q.id))return speak(n.id,on.some(k=>k.kind==='example')?'Run it on your example. Does it do what you think?':'Run it on a tiny case. Does it do what you think?');}
+  if(n.kind==='conjecture'&&!on.some(k=>k.kind==='check')&&once('test'+q.id))return speak(n.id,POLYA['examine-your-guess'].ladder[0]);
+  if(n.kind==='counter'){const ref=links.find(l=>l.a===n.id&&l.t==='refutes'&&!l.prop);if(once('cx'))return speak(n.id,'A counterexample is a gift. Which question does it raise?',ref?{tone:'colder',because:'it refutes '+(GLYPH[byId(ref.b)?.kind]||'')+' '+trim(plain(byId(ref.b)?.text||''),16)}:{});return}
+  if(n.kind==='reframing'){if(once('rf'+q.id))return speak(n.id,'Does the reframing change what you need to find?');return}
+  if(n.kind==='check'){const sup=links.find(l=>l.a===n.id&&l.t==='supports'&&!l.prop);const att=sup&&byId(sup.b);
+    if(att&&att.out&&sharedNums(n.text,att.out)>=1){if(once('close'+q.id)){select(q.id);return speak(q.id,'That check holds. Can you close this question? Write “claim: …” in your own words.',{tone:'warmer',because:'the output matches your check'})}return}
+    if(once('chk'+q.id))return speak(n.id,att?'Checked by hand? Run it, then try one more case.':'What does it check against? Try one more case.');return}
+  if(q&&q.type==='q'){const tries=on.filter(k=>k.kind==='attempt'||k.kind==='conjecture').length,checks=on.filter(k=>k.kind==='check').length;
+    if(tries>=3&&!checks&&once('cold'+q.id))return speak(q.id,'What is each attempt really asking?',{tone:'colder',because:tries+' tries, none checked'})}}
+function speak(at,text,o){think(at,text,o||{});spoke()}
+
+/* ---------- placement: local first (kind, format, serving question, relations), Claude second, every change one click from undone ---------- */
+function serveFor(text,kind){const T=tokens(text);const qs=nodes.filter(n=>n.type==='q'&&n.open&&n.vis);if(!qs.length)return{q:'P'};
+  const tgt=byId(target);const okQ=q=>q&&q.type==='q'&&q.open&&!q.removed&&q.vis;const tq=okQ(tgt)?tgt.id:(tgt&&tgt.type==='i'&&okQ(byId(tgt.parent))?tgt.parent:null);
+  const scored=qs.map(q=>{let s=overlap(T,tokens(q.text));let best=0;for(const k of kidsOf(q.id))if(k.type==='i'){const o=overlap(T,tokens(k.text||k.src||''));if(o>best)best=o}s+=.6*best;
+    if(kind==='example'&&/\b(small|tiny|example|examples|case|cases|look like|instance|try|first few|concrete)\b/i.test(plain(q.text)))s+=.25;
+    if(kind==='check'&&kidsOf(q.id).some(k=>k.kind==='attempt'))s+=.15;
+    if(q.id===tq)s+=.3;return{q,s}}).sort((a,b)=>b.s-a.s);
+  const best=scored[0];const tScore=tq?(scored.find(x=>x.q.id===tq)||{s:0}).s:0;
+  if(!tq){if(best.s>=.25)return{q:best.q.id,auto:true,score:best.s};return{q:'P'}}
+  if(best.q.id!==tq&&best.s>=.3)return{q:tq,propose:best.q.id,score:best.s};
+  const alt=scored.find(x=>x.q.id!==tq&&x.s>=.3&&x.s>=tScore-.1);if(alt)return{q:tq,propose:alt.q.id,score:alt.s};
+  return{q:tq}}
+function relate(n){const T=tokens(n.src||n.text);
+  if(n.kind==='counter'){const cands=nodes.filter(x=>x.type==='i'&&x.vis&&x!==n&&(x.kind==='conjecture'||x.kind==='attempt')&&!x.struck);let best=null,bs=.12;
+    for(const c of cands){const o=overlap(T,tokens(c.text||c.src||''));if(o>bs){bs=o;best=c}}
+    if(!best){const same=cands.filter(c=>c.parent===n.parent);best=same[same.length-1]||null;bs=.5}
+    if(best)rel(n.id,best.id,'refutes',{conf:bs});return}
+  if(n.kind==='check'){const att=kidsOf(n.parent).filter(k=>k.kind==='attempt'&&k!==n&&!k.struck);const last=att[att.length-1];if(last)rel(n.id,last.id,'supports',{conf:.6});
+    const ex=nodes.filter(x=>x.type==='i'&&x.vis&&x.kind==='example'&&x!==n).find(e=>sharedNums(n.text,e.text)>=2);if(ex)rel(n.id,ex.id,'uses',{conf:.7});return}
+  if(n.kind==='example'){for(const c of kidsOf(n.parent).filter(k=>k.kind==='conjecture'&&k!==n))if(overlap(T,tokens(c.text))>=.15){rel(n.id,c.id,'specialises',{conf:.6});break}return}
+  if(n.kind==='attempt'){const old=kidsOf(n.parent).filter(k=>k.kind==='attempt'&&k.redpen&&!k.struck&&k!==n).pop();if(old){rel(n.id,old.id,'replaces',{conf:.9});strike(old.id);for(const L of links.filter(l=>l.a===old.id&&l.t==='uses'))rel(n.id,L.b,'uses',{conf:L.conf,prop:L.prop,why:L.why});return}
+    const obs=nodes.filter(x=>x.type==='i'&&x.vis&&x!==n&&(x.kind==='observation'||x.kind==='reframing'||x.kind==='conjecture'));let best=null,bs=.12;
+    for(const o of obs){const v=overlap(T,tokens(o.text));if(v>bs){bs=v;best=o}}
+    if(best){const sh=shared(T,tokens(best.text));const why='shares: '+sh.slice(0,3).join(', ');if(bs<.3)propose({do:'uses',a:n.id,b:best.id,why,conf:bs});else rel(n.id,best.id,'uses',{conf:bs,why})}return}
+  const earlier=nodes.filter(x=>x.type==='i'&&x.vis&&x!==n&&x.kind!=='diagram');let best=null,bs=0,bsn=0;
+  const ref=/\b(from before|earlier|above|as before|again|from the|using the|using my)\b/i.test(n.text);
+  for(const e of earlier){const sn=sharedNums(n.text,e.text);const o=overlap(T,tokens(e.text||''));const v=(sn>=2?.5:0)+o+(ref?.1:0);if(v>bs){bs=v;best=e;bsn=sn}}
+  if(best&&bs>=.3){const sh=shared(T,tokens(best.text));const why=bsn>=2?'same numbers as '+GLYPH[best.kind]+' '+trim(plain(best.text),14):'shares: '+sh.slice(0,3).join(', ');
+    if(bsn>=2||bs>=.45)rel(n.id,best.id,'uses',{conf:bs,why});else propose({do:'uses',a:n.id,b:best.id,why,conf:bs})}}
+let placements=0;
+async function place(text,kind,on){text=String(text||'').replace(/\s+$/,'');if(!text.trim())return null;userCam=false;markActive();
+  const k=kind||classify(text).kind;
+  if(k==='problem'||!byId('P')){const P=problem(text);select('P');setPhase('gathering');pen.placeholder='Write a question, an example, an attempt…';syncPen();if(!demo)respond({type:'problem'});return P}
+  if(k==='restate'){restate(text);if(!demo)respond({type:'placed',id:'P'});return byId('P')}
+  if(on&&byId(on))select(on);
+  const sel=byId(target)||byId('P');const okQ=q=>q&&q.type==='q'&&q.open&&!q.removed;const selQ=okQ(sel)?sel:(sel.type==='i'&&okQ(byId(sel.parent))?byId(sel.parent):null);
+  if(k==='claim'){const q=selQ||nodes.filter(n=>n.type==='q'&&n.open&&n.vis).pop();const claim=text.replace(/^(claim|answer)\s*:\s*/i,'').trim();
+    if(!claim){pen.value=text;syncPen();hintLine('Write the claim after “claim:”, in your own words.');return null}
+    if(q){closeQ(q.id,claim);if(!selQ)hintLine('Closed “'+trim(plain(q.text),30)+'”. Reopen it from its menu if that was not the one.');return q}pen.value=text;syncPen();hintLine('Open a question first; a claim closes the question you are on.');return null}
+  if(k==='question'){const parent=selQ?selQ.id:'P';const n=question(null,parent,text);
+    const lc=nodes.filter(x=>x.type==='i'&&x.vis&&x.kind==='counter'&&x.t&&Date.now()-x.t<120000).pop();if(lc&&overlap(tokens(n.text),tokens(lc.text))>=.12)rel(lc.id,n.id,'opens',{conf:.6});
+    if(phase==='back'&&autoBack){autoBack=false;setPhase('exploring')}select(n.id);afterPlace(n);return n}
+  const sv=serveFor(text,k);const fig=k==='example'?autoFig(text):null;
+  const n=idea(null,sv.q,k,text,{fig,code:kind==='attempt'?true:undefined});if(k==='diagram'){drawDiagram(n,text);return n}
+  if(sv.auto){const from=sv.from||'P';undoChip(n,'placed under “'+trim(plain(byId(sv.q).text),18)+'”',()=>moveTo(n.id,from))}
+  else if(sv.propose)propose({do:'reparent',id:n.id,to:sv.propose,why:'reads like that question',conf:sv.score});
+  relate(n);afterPlace(n);return n}
+function afterPlace(n){placements++;moves++;dimUpdate();markActive();
+  if(!demo){if(sample)placeCall(n).catch(()=>{});else respond({type:'placed',id:n.id})}
+  scheduleAgent(placements%4===0)}
+async function placeCall(n){if(busy){queued={type:'placed',id:n.id};return}busy=true;const r0=run;flEl.classList.add('busy');
+  try{let r=null;try{r=await ask(PLACE(n),{modelTier:'quick',cache:false})}catch(e){if(e&&e.code==='not_granted')sample=null}
+    if(r0!==run||byId(n.id)!==n)return;if(r&&typeof r==='object')applyPlace(n,r);else habits({type:'placed',id:n.id})}
+  finally{busy=false;flEl.classList.remove('busy');idleHint();if(queued){const q=queued;queued=null;respond(q)}}}
+function applyPlace(n,r){if(!n||!r||typeof r!=='object'||n.type==='P')return;const conf=v=>typeof v==='number'?cl(v,0,1):1;
+  if(r.kind&&KINDS.includes(r.kind)&&r.kind!==n.kind&&n.type==='i'&&!n.src&&conf(r.kind_confidence)>=.7&&r.kind!=='claim'&&r.kind!=='restate'&&r.kind!=='question')retype(n,r.kind);
+  const f=r.format;if(f&&typeof f==='object'&&!n.src){
+    if(f.latex&&typeof f.latex==='string'&&guard(n.raw,f.latex,{latex:true})){const h='<span class="disp">'+tex(f.latex.slice(0,400),true)+'</span>';setText(n.id,n.raw,{auto:true,html:h});undoChip(n,'typeset',()=>asWritten(n.id))}
+    else if(f.text&&typeof f.text==='string'&&f.text!==n.text&&guard(n.raw,f.text)){let t=f.text;if(Array.isArray(f.inline_math))for(const m of f.inline_math){if(m&&typeof m.from==='string'&&typeof m.to==='string'&&t.includes(m.from)&&guard(m.from,m.to,{latex:true}))t=t.replace(m.from,'$'+m.to+'$')}
+      setText(n.id,t,{auto:true});undoChip(n,'formatted',()=>asWritten(n.id))}
+    else if(Array.isArray(f.inline_math)&&f.inline_math.length){let t=n.text;for(const m of f.inline_math){if(m&&typeof m.from==='string'&&typeof m.to==='string'&&t.includes(m.from)&&guard(m.from,m.to,{latex:true}))t=t.replace(m.from,'$'+m.to+'$')}if(t!==n.text){setText(n.id,t,{auto:true});undoChip(n,'typeset',()=>asWritten(n.id))}}
+    if(Array.isArray(f.list)&&f.list.length>=2&&f.list.every(i=>typeof i==='string'&&guard(n.raw,i,{latex:true})&&[...tokens(i)].every(t=>tokens(n.raw).has(t)))){setText(n.id,n.text,{auto:true,html:'<ul class="ls">'+f.list.map(i=>'<li>'+rich(mathify(i))+'</li>').join('')+'</ul>'});undoChip(n,'as a list',()=>asWritten(n.id))}
+    if(f.figure&&Array.isArray(f.figure.els)&&!n.fig&&!leaks(f.figure,n.raw+' '+problemText())){n.fig=f.figure;n.el.insertAdjacentHTML('beforeend',figHTML(f.figure));measure(n)}}
+  if(r.serves&&typeof r.serves==='object'&&n.type==='i'){const q=byId(r.serves.q);const c=conf(r.serves.confidence);
+    if(q&&q.type==='q'&&q.open&&q.vis&&!q.removed&&q.id!==n.parent){if(c>=.85&&n.parent==='P'){const from=n.parent;moveTo(n.id,q.id);undoChip(n,'placed under “'+trim(plain(q.text),18)+'”',()=>moveTo(n.id,from))}
+      else if(c>=.5)propose({do:'reparent',id:n.id,to:q.id,why:'reads like that question',conf:c})}}
+  if(Array.isArray(r.links))for(const L of r.links.slice(0,4)){if(!L||typeof L!=='object')continue;const b=byId(L.to);if(!b||b===n||!RELS.includes(L.rel))continue;const c=conf(L.confidence);const why=typeof L.why==='string'?L.why.slice(0,60):'';
+    if(c>=.85)rel(n.id,b.id,L.rel,{conf:c,why});else if(c>=.5)propose({do:L.rel==='refutes'?'contradict':(['uses','supports','specialises'].includes(L.rel)?L.rel:'uses'),a:n.id,b:b.id,why,conf:c})}
+  if(r.closes&&typeof r.closes==='object'&&byId(r.closes.q)&&byId(r.closes.q).open&&n.kind==='check')propose({do:'fold',q:byId(r.closes.q).id,why:'your check answers it'});
+  if(typeof r.whisper==='string'&&r.whisper.trim())whisperAt(n,r.whisper.slice(0,80));
+  if(r.flutter&&typeof r.flutter==='object')applyMove(r.flutter);dirty=true}
+async function drawDiagram(n,text){const desc=text.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i,'');
+  const dg=n.el.querySelector('.dg');dg.innerHTML='<div class="cap">drawing '+esc(trim(desc,60))+'…</div>';measure(n);
+  let f=null;const r0=run;if(sample){try{const r=await ask('Draw this for a learner on an ink-on-paper learning board. Problem: "'+problemText()+'". Draw: "'+desc+'". Only numbers and words the learner wrote. Reply with only JSON FIG.\n'+FIGFMT,{modelTier:'quick',cache:false});if(r&&Array.isArray(r.els)&&!leaks(r,desc+' '+problemText()))f=r}catch(_){}}
+  if(r0!==run||!n.el.isConnected)return;if(!f){f=autoFig(desc+' ');if(f)f.caption=desc}
+  dg.outerHTML=f?figHTML({...f,caption:f.caption||desc}):'<div class="dg"><div class="cap">Press ✎ draw to sketch it by hand, or write “draw [3,2,4]” for an array. On claude.ai, Flutter can draw it.</div></div>';
+  if(f)n.fig=f;setTimeout(()=>{measure(n);wake()},50);afterPlace(n)}
+
+/* ---------- the Graph agent: structure only, as proposals; a local version runs without Claude ---------- */
+let agentT=null,agentBusy=false;
+function scheduleAgent(now){clearTimeout(agentT);if(demo)return;agentT=setTimeout(()=>agentTick(),now?400:15000)}
+function localIntents(){const out=[];const vis=nodes.filter(n=>n.vis&&!n.removed);const qs=vis.filter(n=>n.type==='q'&&n.open);
+  for(const c of vis.filter(n=>n.type==='i'&&n.kind==='counter')){if(links.some(l=>l.a===c.id&&l.t==='refutes'&&!l.prop))continue;
+    let best=null,bs=.1;for(const x of vis.filter(n=>n.type==='i'&&(n.kind==='conjecture'||n.kind==='attempt')&&!n.struck)){const o=overlap(tokens(c.text),tokens(x.text||x.src||''));if(o>bs){bs=o;best=x}}
+    if(best)out.push({do:'contradict',a:c.id,b:best.id,why:'shares: '+shared(tokens(c.text),tokens(best.text||best.src||'')).slice(0,3).join(', '),conf:bs})}
+  for(const i of vis.filter(n=>n.type==='i'&&n.kind!=='diagram')){const T=tokens(i.text||i.src||'');const q0=byId(i.parent);if(!q0||q0.type!=='q')continue;
+    const sc=qs.map(q=>({q,s:overlap(T,tokens(q.text))+.6*Math.max(0,...kidsOf(q.id).filter(k=>k.type==='i'&&k!==i).map(k=>overlap(T,tokens(k.text||k.src||''))))})).sort((a,b)=>b.s-a.s);
+    const own=(sc.find(x=>x.q.id===q0.id)||{s:0}).s;if(sc[0]&&sc[0].q.id!==q0.id&&sc[0].s>=.45&&sc[0].s>=2*own)out.push({do:'reparent',id:i.id,to:sc[0].q.id,why:'reads like that question',conf:sc[0].s})}
+  for(const i of vis.filter(n=>n.type==='i'&&n.kind!=='example'&&n.kind!=='diagram')){for(const e of vis.filter(n=>n.type==='i'&&n.kind==='example'&&n!==i)){if(links.some(l=>l.a===i.id&&l.b===e.id))continue;if(sharedNums(i.text||i.src||'',e.text)>=2){out.push({do:'uses',a:i.id,b:e.id,why:'same numbers as your example',conf:.6});break}}}
+  for(const q of qs){const ks=kidsOf(q.id).filter(k=>k.type==='i');if(ks.length>=7)out.push({do:'split',q:q.id,why:ks.length+' ideas on one question'});
+    const chk=ks.filter(k=>k.kind==='check');const att=ks.filter(k=>k.kind==='attempt'&&k.out);if(chk.some(c=>att.some(a=>sharedNums(c.text,a.out)>=1)))out.push({do:'fold',q:q.id,why:'your check matches the output'})}
+  for(const r of vis.filter(n=>n.type==='i'&&n.kind==='reframing'&&!n.sigs.has('!'))){const later=vis.filter(n=>n.type==='i'&&n.t>r.t&&overlap(tokens(n.text||n.src||''),tokens(r.text))>=.2).length;if(later>=2)out.push({do:'emphasise',id:r.id,why:later+' later ideas build on it'})}
+  return out}
+async function agentTick(){if(agentBusy||!byId('P'))return;agentBusy=true;try{let its=null;
+    const r0=run;if(sample){try{const r=await ask(GRAPH(),{modelTier:'quick',cache:false});if(r&&Array.isArray(r.intents))its=r.intents.filter(x=>x&&typeof x==='object').slice(0,4)}catch(e){if(e&&e.code==='not_granted')sample=null}}
+    if(r0!==run)return;if(!its)its=localIntents();for(const it of its.slice(0,4))propose(it)}finally{agentBusy=false}}
+
+/* ---------- the Pen ---------- */
+const pen=$('#pen'),kindB=$('#kind');
+let kindManual=null;
+const kindNow=()=>kindManual||classify(pen.value).kind;
+const isCodeNow=()=>kindNow()==='attempt'&&(kindManual==='attempt'||!!classify(pen.value).code);
+function syncPen(){const k=kindNow();kindB.textContent=pen.value?k:(byId('P')?'idea':'problem');pen.classList.toggle('code',isCodeNow());
+  pen.style.height='22px';pen.style.height=Math.min(180,pen.scrollHeight)+'px';if(!busy)idleHint()}
+function hintLine(s){if(undoActive)return;$('#hint').textContent=s}
+function idleHint(){if(ink.on||undoActive)return;const k=kindNow();hintLine(demo&&playing?'The demo is playing. Pause it to write; click a question to write on it.'
+  :!byId('P')?'Write what you want to understand or solve, then press Enter.'
+  :isCodeNow()&&pen.value?'Code: Enter for a new line, ⌘/Ctrl+Enter or an empty line to place it.'
+  :'Enter places it; Shift+Enter for a new line. End with ? to open a question, “claim:” to close the one you are on, ✎ to draw.')}
+pen.addEventListener('input',()=>{kindManual=null;syncPen()});
+kindB.onclick=()=>{kindManual=KINDS[(KINDS.indexOf(kindNow())+1)%KINDS.length];syncPen()};
+pen.addEventListener('keydown',e=>{if(e.isComposing)return;
+  if(e.key==='Escape'){pen.blur();return}
+  const code=isCodeNow();
+  if(e.key==='Tab'){if(!code)return;e.preventDefault();const s=pen.selectionStart;
+    if(e.shiftKey){const ls=pen.value.lastIndexOf('\n',s-1)+1;const line=pen.value.slice(ls);const m=line.match(/^ {1,4}/);if(m){pen.setRangeText('',ls,ls+m[0].length,'end');pen.setSelectionRange(Math.max(ls,s-m[0].length),Math.max(ls,s-m[0].length))}}
+    else pen.setRangeText('    ',s,pen.selectionEnd,'end');syncPen();return}
+  if(e.key!=='Enter')return;
+  if(code&&!(e.metaKey||e.ctrlKey)){e.preventDefault();const s=pen.selectionStart,before=pen.value.slice(0,s),line=before.split('\n').pop();
+    if(!line.trim()&&/\n\s*$/.test(before)&&before.trim()){commit();return}
+    const ind=(line.match(/^\s*/)||[''])[0]+(/:\s*$/.test(line)?'    ':'');pen.setRangeText('\n'+ind,s,pen.selectionEnd,'end');syncPen();return}
+  if(e.shiftKey&&!code)return;e.preventDefault();commit()});
+function commit(){const v=pen.value.replace(/\s+$/,'');if(!v.trim())return;if(demo&&playing)pause();const k=kindManual;pen.value='';kindManual=null;syncPen();place(v,k)}
+function markActive(){const q=byId(target);active=q&&q.type==='q'&&q.open?q.id:null;dimUpdate()}
+$('#hintB').onclick=()=>{if(demo&&playing)pause();if(!byId('P')){hintLine('Write the problem first.');return}respond({type:'hint'})};
+let idleT=null,prevPhase=null;
+function poke(){clearTimeout(idleT);if(phase==='resting'&&prevPhase){setPhase(prevPhase);prevPhase=null}
+  if(!demo)idleT=setTimeout(()=>{if(!byId('P')||phase==='back')return;prevPhase=phase;setPhase('resting')},240000)}
+pen.addEventListener('keydown',poke);stage.addEventListener('pointerdown',poke);document.querySelector('.top').addEventListener('click',poke);document.querySelector('.penwrap').addEventListener('click',poke);
+
+/* ---------- the Two Sum demo, played with the same tools you have; Flutter asks, tests, and never points ---------- */
+const beat=(ms,r)=>new Promise((ok,no)=>{const t0=Date.now();(function tick(){if(r!==run)return no('stop');
+  if(!playing){setTimeout(tick,120);return}if(Date.now()-t0>=ms/(window.__fast||1))ok();else setTimeout(tick,window.__fast>=8?8:60)})()});
+async function type(text,r){pen.value='';const fast=window.__fast>=8;for(const ch of text){if(!fast)await beat(text.length>60?11:22,r);pen.value+=ch;if(!fast)syncPen()}syncPen();await beat(450,r)}
+async function write(r,on,text,o={}){if(on)select(on);await type(text,r);pen.value='';kindManual=null;syncPen();const n=await place(text,o.kind);await beat(1300,r);return n}
+function handRow(x,y,n,w,h){const s=[];for(let i=0;i<n;i++){const X=x+i*w;s.push([[X,y],[X+w,y+1],[X+w,y+h],[X,y+h-1],[X,y]])}return s}
+async function play(r){
+  setPhase('gathering');
+  await place('Given an array nums and a target, return the indices of two numbers that add up to target.');await beat(1600,r);
+  think('P','What is the unknown? What are you given? Try a tiny case first.');await beat(2600,r);
+  const q1=await write(r,'P','What exactly am I being asked for?');
+  await write(r,q1.id,'nums = [2,7,11,15], target = 9 → [0,1]');
+  think(nodes[nodes.length-1].id,'What do you notice in it?');await beat(2400,r);
+  await write(r,q1.id,'Exactly one answer, and I can’t use the same element twice.');
+  await write(r,q1.id,'claim: find i != j with nums_i + nums_j = target');await place('Find two different positions i, j whose values sum to target. Return i and j.','restate');
+  think(q1.id,'Closed, so it folds. The problem is in your own words now.');await beat(3200,r);
+
+  setPhase('exploring');
+  const q2=await write(r,'P','How do I find the pair?');
+  const a1=await write(r,q2.id,'def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))');
+  await runCard(a1,true);await beat(1800,r);
+  const k1=await write(r,q2.id,'Prints [0, 1] ✓. But it checks every pair: $\\binom{n}{2} = \\frac{n(n-1)}{2}$ of them.');
+  think(k1.id,'It printed [0, 1], as your example says. Here is everything your loops look at. Can you skip most of it?',{tone:'warmer',because:'output matches your example',fig:gridFig(5)});await beat(4200,r);
+  select(q2.id);ink.start();const row=handRow(0,0,4,30,24);for(const st of row){ink.stroke(st);await beat(260,r)}ink.stroke([[14,56],[14,34],[10,40]]);ink.stroke([[14,34],[18,40]]);await beat(200,r);ink.stroke([[104,56],[104,34],[100,40]]);ink.stroke([[104,34],[108,40]]);await beat(600,r);
+  const d1=ink.done();d1.text='two pointers, L and R, on the sorted array';d1.raw=d1.text;await beat(1300,r);
+  const c2=await write(r,q2.id,'Maybe sort, then walk two pointers in from both ends?');
+  think(c2.id,'Try it on nums = [3,2,4], target = 6. What do you return?',{tone:'plain'});await beat(2800,r);
+  const x1=await write(r,q2.id,'But sorting moves things: I return [0,2] of the sorted array, the wrong positions ✗');
+  const q3=await write(r,q2.id,'Can I keep the original indices while sorting?');
+  think(q3.id,'A detour opened. Nothing is lost by leaving it open for now.');await beat(2600,r);
+  select(q2.id);await write(r,q2.id,'nums = [3,2,4], target = 6 → [1,2]');
+  hintLine('The learner asks for one rung.');giveHint();await beat(3600,r);
+  const r1=await write(r,q2.id,'It’s really asking, for each x: have I already seen target − x?');
+  think(r1.id,'Does the reframing change what you need to find?');await beat(2200,r);
+  const q4=await write(r,q2.id,'How do I answer “have I seen v?” instantly?');
+  select(q2.id);const o2=await write(r,q2.id,'A set answers “have I seen v?” in $O(1)$.');
+  await beat(900,r);const pi=(o2.props||[]).findIndex(p=>p.do==='reparent');if(pi>=0)acceptProp(o2.id,pi);await beat(900,r);
+  const o3=await write(r,q4.id,'A dict remembers where I have seen each value: value → index.',{});o3.el.insertAdjacentHTML('beforeend',figHTML(dictFig()));o3.fig=dictFig();measure(o3);
+  await write(r,q4.id,'claim: a dict answers “seen target − x?” in O(1) and gives the index');
+  think(q2.id,'That one is yours now. It returns to the question it came from.');await beat(2400,r);
+
+  setPhase('building');select(q2.id);markActive();
+  const a2=await write(r,q2.id,'def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))');
+  await runCard(a2,true);await beat(1200,r);
+  await redpen(a2.id,{test:'two_sum([3, 3], 6)',expect:'two different indices'});await beat(4400,r);
+  const a3=await write(r,q2.id,'def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))');
+  await runCard(a3,true);await beat(1500,r);
+  const k2=await write(r,q2.id,'[1, 2] ✓ and [0, 1] ✓. One pass, $O(n)$.');
+  think(q2.id,'That check holds. Can you close this question? Write “claim: …” in your own words.',{tone:'warmer',because:'the output matches your check'});await beat(2600,r);
+  await write(r,q2.id,'claim: one pass with a dict: check for target − x, then store x');
+  await place('For each number, ask whether its complement was already seen. One pass, $O(n)$ time and space.','restate');await beat(2200,r);
+
+  setPhase('back');
+  think('P','Look back: what was the one idea that made it work? The sorting detour is still open; it is yours to walk.');await beat(4400,r);
+  const q5=await write(r,'P','Where else does “have I seen the complement?” work?');
+  think(q5.id,'That ground is still fog. Ask for a hint when you want one.');
+  await beat(9000,r);fl.at=null;
+  playing=false;$('#bPlay').textContent='Play';$('#bPlay').hidden=true;demo=false;idleHint();
+  hintLine('Your turn: write on any question, ask for a hint, draw with ✎, or start your own problem.')}
+function clearAll(){run++;nodes.forEach(n=>n.el.remove());thoughts.forEach(t=>t.el.remove());chips.forEach(c=>c.el.remove());whispers.forEach(w=>w.el.remove());nodes=[];links=[];thoughts=[];chips=[];whispers.length=0;undoC=null;dismissed.clear();
+  active=null;target='P';fl.at=null;uid=0;placements=0;moves=0;for(const k in said)delete said[k];cam.s=cam.ts=1;userCam=false;$('#on').textContent='on the problem';
+  pen.value='';kindManual=null;clearTimeout(idleT);clearTimeout(agentT);prevPhase=null;busy=false;queued=null;agentBusy=false;autoBack=false;flEl.classList.remove('busy');closeMenu();ink.clear();if(ink.on)ink.stop();syncPen();wake()}
+function startDemo(){clearAll();demo=true;playing=true;$('#bPlay').hidden=false;$('#bPlay').textContent='Pause';$('#title').textContent='Flutter · Two Sum demo';idleHint();
+  const r=run;play(r).catch(()=>{})}
+function pause(){playing=false;demo=false;$('#bPlay').textContent='Play';idleHint()}
+function reset(){clearAll();demo=false;playing=false;$('#bPlay').hidden=true;setPhase('gathering');$('#title').textContent='Flutter · your problem';pen.placeholder='What do you want to understand or solve?';syncPen()}
+$('#bPlay').onclick=()=>{if(playing)pause();else{playing=true;demo=true;$('#bPlay').textContent='Pause';idleHint()}};
+$('#bRe').onclick=startDemo;
+$('#bNew').onclick=()=>{reset();pen.focus()};
+const keyEl=$('#key');function setKey(open){keyEl.hidden=!open;$('#bKey').setAttribute('aria-expanded',String(open))}
+$('#bKey').onclick=()=>setKey(keyEl.hidden);
+addEventListener('pointerdown',e=>{if(!keyEl.hidden&&!e.target.closest('#key,#bKey'))setKey(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!keyEl.hidden)setKey(false);closeMenu()}});
+$('#bTheme').onclick=()=>{const d=document.documentElement;const dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme=dark?'light':'dark';$('#bTheme').textContent=dark?'Dark':'Light';dirty=true};
+if(matchMedia('(prefers-color-scheme: dark)').matches)$('#bTheme').textContent='Light';
+window.LANTERN={nodes:()=>nodes,links:()=>links,place,think,respond,reset,clearAll,classify,fmtLocal,guard,rich,plain,figSVG,arrFig,strFig,autoFig,strokesFig,leaks,closeQ,unfold,fold,reopenQ,removeNode,moveTo,setText,asWritten,sig,select,pin,
+  frozen:()=>frozen,cam:()=>cam,serveFor,props:id=>(byId(id)?.props||[]).map(p=>({do:p.do,rel:p.rel,to:p.to,text:p.text,why:p.why})),acceptProp,dismissProps,tokens:s=>[...tokens(s)],overlap,fit:o=>fit(o),applyPlace,hintFor,redpen,runCard,runTest,ink,idea,question,rel,agentTick,localIntents,propose,phase:()=>phase,setPhase,startDemo,pause,mathify};
+startDemo();
+})();
+</script>

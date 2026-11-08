@@ -1,0 +1,1011 @@
+<meta charset="utf-8">
+<title>Flutter Ink</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..500&family=JetBrains+Mono:wght@400&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+/* One sheet of paper, black ink. You write at the bottom; the page decides where each line belongs:
+   a numbered statement, a displayed equation, a block of code with its output, a drawn figure, a claim. */
+:root{--paper:#f5f1e8;--ink:#1b1916;--ink2:#5c5750;--ink3:#9a948a;--rule:#d9d2c4;--serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;color-scheme:light}
+@property --r{syntax:'<percentage>';inherits:false;initial-value:130%}
+html,body{background:var(--paper);color:var(--ink)}
+body{margin:0;font-family:var(--serif);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 260px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .22  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.sheet{margin:0;padding:72px clamp(0px,2.5vw,40px) 0;position:relative}
+.top{position:fixed;top:max(14px,env(safe-area-inset-top,0px));right:max(18px,env(safe-area-inset-right,0px));display:flex;gap:18px;z-index:5;background:var(--paper);padding:4px 8px;border-radius:3px}
+.top button,.chips button,.out button{all:unset;cursor:pointer;font:400 12.5px var(--sans);color:var(--ink2)}
+.top button:hover,.chips button:hover,.top button:focus-visible,.chips button:focus-visible,.out button:hover{color:var(--ink);text-decoration:underline 1px;text-underline-offset:3px}
+h1{font-weight:400;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin:0 0 14px;font-family:var(--sans)}
+.problem{font-size:clamp(22px,2.4vw,30px);line-height:1.35;font-weight:350;max-width:30ch;margin:0 0 34px;min-height:1.35em}
+.problem:empty::before{content:"Write a problem below, and the proof begins.";color:var(--ink3);font-style:italic}
+.find{display:flex;flex-wrap:wrap;gap:8px 34px;align-items:baseline;margin:0 0 56px;font-size:17px;color:var(--ink2)}
+.find .lbl{font:400 12px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin-right:4px}
+#parts{display:flex;flex-wrap:wrap;gap:8px 34px}
+.find .part{display:inline-flex;gap:8px;align-items:baseline}
+.find .blank{display:inline-block;min-width:150px;border-bottom:1px solid var(--rule);color:var(--ink);padding:0 2px}
+.find .blank.on{border-bottom-color:transparent}
+/* the world: ideas float where the page puts them, drift on their own, and talk to each other in light grey ink */
+.world{position:relative;min-height:420px;transition:height .6s}
+.idea{position:absolute;left:0;top:0;will-change:transform;padding:8px 10px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;cursor:grab;transition:opacity 1.2s;border-radius:4px}
+.threads .str path{fill:none;stroke:#a9a192;stroke-width:1.4;stroke-linecap:round;stroke-dasharray:1;animation:frame 1.8s cubic-bezier(.45,.05,.3,1) both}
+.threads .str circle{fill:#b9b1a3}
+.threads .prog{fill:none;stroke:#6f6a62;stroke-width:1;stroke-dasharray:7 5;opacity:.75}
+.cohead{display:flex;gap:14px;align-items:baseline;font:400 11.5px var(--mono);color:var(--ink3);margin-bottom:6px}
+.cohead .run{all:unset;cursor:pointer;font:400 12px var(--sans);color:var(--ink2)}.cohead .run:hover,.cohead .run:focus-visible{color:var(--ink);text-decoration:underline 1px;text-underline-offset:3px}
+.codebox{display:block;box-sizing:border-box;min-width:240px;min-height:44px;max-width:none;background:rgba(27,25,22,.035);border:1px solid rgba(27,25,22,.1);border-left:2px solid var(--ink);border-radius:3px;outline:none;resize:both;font:400 14px/1.65 var(--mono);color:var(--ink);padding:2px 10px 2px 16px;tab-size:4;white-space:pre;overflow:auto;cursor:text}
+.codebox:focus{background:rgba(27,25,22,.05);border-color:rgba(27,25,22,.18);border-left-color:var(--ink)}
+html[data-frame=line] .idea:not(.k-thought):not(.k-claim){outline:1px solid rgba(27,25,22,.14);outline-offset:6px;border-radius:5px}
+html[data-frame=card] .idea:not(.k-thought):not(.k-claim){background:rgba(255,253,247,.72);box-shadow:0 0 0 1px rgba(27,25,22,.06),0 8px 22px -14px rgba(27,25,22,.35);border-radius:6px;padding:12px 14px}
+html[data-frame=line] .idea.tip,html[data-frame=card] .idea.tip{box-shadow:inset 2px 0 0 #1b1916}html[data-frame=card] .idea.tip{box-shadow:inset 2px 0 0 #1b1916,0 0 0 1px rgba(27,25,22,.06),0 8px 22px -14px rgba(27,25,22,.35)}
+.idea.k-code{max-width:none}
+.idea.tip{box-shadow:inset 2px 0 0 #1b1916}
+.idea.tip.branch{box-shadow:inset 2px 0 0 #1b1916,0 0 0 1px rgba(27,25,22,.12)}
+.idea:active{cursor:grabbing}.idea.drag{z-index:3;background:rgba(245,241,232,.7)}
+.idea{width:max-content}.idea.k-text{max-width:350px}.idea.k-text.hasfig{width:370px}.idea.k-eq{max-width:560px}.idea.k-code{max-width:540px}.idea.k-draw{width:470px}.idea.k-claim{max-width:440px}
+.threads{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.threads .rel.blocked{opacity:0;transition:opacity .4s}.threads .rel.blocked.peek{opacity:1}
+.threads .rel{fill:none;stroke:#a39d93;stroke-width:1.3;stroke-linecap:round;stroke-dasharray:.1 6;animation:relin 2s ease both}
+@keyframes relin{from{opacity:0}}
+.world:not(.done) .idea:not(.now){opacity:.8}.world .idea:hover{opacity:1}
+.whisper{text-shadow:0 0 6px var(--paper),0 0 3px var(--paper);position:absolute;left:0;top:0;font:italic 11.5px/1.25 var(--serif);letter-spacing:.01em;color:#a9a399;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity 2s;max-width:170px}
+.whisper:not(.placed){visibility:hidden;opacity:0}.whisper.old{opacity:.45}.whisper.hid{opacity:0}.whisper.hid.peek{opacity:1;z-index:4}.whisper.self{color:#8f897f}
+.fig{min-height:1px;margin:0}
+.fig svg,.bigfig svg{display:block;width:100%;height:auto;overflow:visible}
+.fig figcaption,.k-draw figcaption{font-size:14px;font-style:italic;color:var(--ink2);margin-top:6px;line-height:1.45}
+.fig figcaption b,.k-draw figcaption b{font-style:normal;font-weight:500;color:var(--ink)}
+.st{display:flex;gap:16px;align-items:baseline;font-size:20px;line-height:1.5;min-width:0}
+.st .no{font:400 13px var(--sans);color:var(--ink3);min-width:28px;font-variant-numeric:tabular-nums;position:relative;flex:none}
+.st .tx{max-width:38ch;cursor:text;min-width:0}
+.st.ask .tx{font-style:italic;color:var(--ink2)}
+.struck .tx{color:var(--ink3);background:linear-gradient(var(--ink2),var(--ink2)) no-repeat 0 58%/100% 1.2px;-webkit-box-decoration-break:clone;box-decoration-break:clone;animation:strike .8s cubic-bezier(.5,.1,.3,1) both}
+@keyframes strike{from{background-size:0% 1.2px}}
+/* where the page puts things */
+.k-eq .tx{flex:1;max-width:none;text-align:center;font-size:1.15em;overflow-x:auto;padding:4px 0}
+.k-code .fig,.k-draw .fig,.fig:empty{display:none}
+.st .tx{flex:1}
+.k-code .tx,.k-draw .tx{max-width:none;flex:1}
+.bigfig{max-width:560px}
+pre.code{margin:0;font:400 14px/1.65 var(--mono);color:var(--ink);white-space:pre-wrap;word-break:break-word;border-left:1px solid var(--ink);padding:2px 0 2px 16px;tab-size:4}
+pre.code .cm{color:var(--ink3);font-style:italic}
+.out{font:400 14px/1.6 var(--mono);color:var(--ink);margin-top:10px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.out .lbl{font:italic 14px var(--serif);color:var(--ink3)}
+.out pre{margin:0;font:inherit;white-space:pre-wrap}
+.out .bad{color:#7a2a1c}
+.out .ok{font:italic 14px var(--serif);color:var(--ink2)}
+.running::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ink);margin-left:8px;animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.2;transform:scale(.6)}}
+.mg{font-size:15px;font-style:italic;color:var(--ink2);line-height:1.5;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--rule);padding-top:8px;min-width:0;margin-left:44px}
+.mg:empty{display:none}.k-claim .mg,.k-code .mg,.k-draw .mg{margin-left:0}
+.mg .math,.k-thought .math{font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
+.mg .who{font:400 10.5px var(--sans);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);display:block;margin-bottom:2px}
+.seal{display:inline-flex;gap:10px;align-items:center;font-style:normal;border:1px solid var(--ink3);padding:3px 10px;border-radius:2px}
+.seal b{font-weight:500;min-width:1.4em;text-align:center}
+.seal.low{text-decoration:line-through}
+.mg pre.code,.k-thought pre.code{font-size:12px;line-height:1.55;padding-left:10px}
+.mg .out,.k-thought .out{font-size:12px;margin-top:4px}
+.mg .yours{font-style:normal;color:var(--ink)}
+.mg svg,.k-thought svg{display:block;width:100%;height:auto;overflow:visible}
+.claim{padding:16px 20px 14px;font-size:19px;line-height:1.5;position:relative;background:rgba(255,255,255,.18)}
+.k-claim .st .tx{max-width:none;flex:1}.k-claim .st .no{display:none}
+.claim .k{font:500 12px var(--sans);letter-spacing:.14em;text-transform:uppercase;margin-right:10px}
+.claim .frame{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.claim .frame rect{fill:none;stroke:var(--ink);stroke-width:1.1;stroke-dasharray:1;stroke-dashoffset:0;animation:frame 1.6s cubic-bezier(.45,.05,.3,1) both}
+@keyframes frame{from{stroke-dashoffset:1}}
+.claim .qed{position:absolute;right:14px;bottom:10px;width:9px;height:9px;background:var(--ink);animation:stamp .5s 1.3s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes stamp{from{transform:scale(2.6);opacity:0}}
+.end{text-align:right;font-size:28px;margin-top:20px;opacity:0;transition:opacity 1.5s}.end.on{opacity:1}
+math{font-family:"STIX Two Math","Latin Modern Math","Cambria Math",serif}
+.k-eq math{font-size:1.15em}
+.fo{display:flex;justify-content:center;align-items:center;width:100%;height:100%;font-size:15px;color:var(--ink)}
+/* ink: a pen sweeps the line in, the ink bleeds, then dries */
+.pen{-webkit-mask-image:linear-gradient(90deg,#000 calc(var(--r) - 14%),transparent var(--r));mask-image:linear-gradient(90deg,#000 calc(var(--r) - 14%),transparent var(--r));animation:pen var(--dur,1.3s) cubic-bezier(.35,.1,.25,1) both,dry var(--dur,1.3s) ease-out both}
+.pen.down{-webkit-mask-image:linear-gradient(180deg,#000 calc(var(--r) - 14%),transparent var(--r));mask-image:linear-gradient(180deg,#000 calc(var(--r) - 14%),transparent var(--r))}
+@keyframes pen{from{--r:0%}to{--r:130%}}
+@keyframes dry{0%{opacity:.35;filter:blur(1.6px)}55%{opacity:.95;filter:blur(.4px)}100%{opacity:1;filter:none}}
+.drop{position:absolute;left:-16px;top:-10px;width:44px;height:44px;pointer-events:none;z-index:-1;animation:drop 1.8s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes drop{0%{transform:scale(.1);opacity:.85}30%{transform:scale(1);opacity:.55}100%{transform:scale(1.3);opacity:0}}
+.melt{animation:melt .6s ease-in forwards}@keyframes melt{to{opacity:0;filter:blur(4px);transform:translateY(2px)}}
+.fade-in{animation:dry 1.4s .5s ease-out both}
+/* Flutter: an ink butterfly that moves to wherever he is working */
+.idea.k-thought{max-width:260px;font:italic 16px/1.5 var(--serif);color:#48433c;padding:4px 8px}.k-thought.old{opacity:.55!important}.k-thought.old:hover{opacity:1!important}
+.k-thought.gone,.k-thought.gone:hover{opacity:0!important;filter:blur(3px);transition:opacity 5s ease,filter 5s ease!important;pointer-events:none}
+.fly{position:absolute;width:30px;height:22px;left:0;top:0;transition:opacity 1s;pointer-events:none;z-index:2}
+.fly svg{width:100%;height:100%;overflow:visible}
+.fly .w{transform-box:fill-box;animation:breathe 5.5s ease-in-out infinite}
+.fly .wl{transform-origin:right center}.fly .wr{transform-origin:left center}
+.fly.busy .w{animation-duration:.55s}
+@keyframes breathe{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.72)}}
+.fly-hello{position:absolute;font:italic 14px var(--serif);color:var(--ink3);white-space:nowrap;transition:opacity 1s}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:linear-gradient(rgba(245,241,232,0),var(--paper) 30%);display:flex;flex-direction:column;align-items:center;gap:7px}
+#line{width:min(680px,100%);box-sizing:border-box;background:transparent;border:0;border-bottom:1px solid var(--ink3);font:400 19px/1.45 var(--serif);color:var(--ink);padding:6px 2px;outline:none;caret-color:var(--ink);resize:none;max-height:40vh;overflow:auto;display:block}
+#line.codey{font:400 14px/1.6 var(--mono)}
+#line.mathy{font:400 15px/1.6 var(--mono)}
+.modes{display:flex;gap:16px;align-items:baseline;width:min(680px,100%);font:400 12px var(--sans);color:var(--ink3)}
+.modes button{all:unset;cursor:pointer;color:var(--ink3);padding-bottom:2px;border-bottom:1px solid transparent}
+.modes button:hover,.modes button:focus-visible{color:var(--ink2)}
+.modes button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.modes .opts{margin-left:auto;display:flex;gap:14px}.modes .opts button{color:var(--ink2)}.modes .opts button:hover{color:var(--ink);text-decoration:underline 1px;text-underline-offset:3px}
+.preview{width:min(680px,100%);font:400 20px/1.4 var(--serif);color:var(--ink);text-align:center;min-height:0;max-height:22vh;overflow:auto}
+.preview:empty{display:none}.preview{box-sizing:border-box;background:var(--paper);padding:8px 14px;border-radius:6px;box-shadow:0 0 0 1px var(--rule),0 8px 20px -14px rgba(0,0,0,.4)}.preview .pvfig{max-width:380px;margin:0 auto}.preview .pvfig svg{width:100%;height:auto;overflow:visible}.preview .err{font:italic 13px var(--serif);color:var(--ink3)}
+#line::placeholder{color:var(--ink3);font-style:italic}
+.hint{font:400 11.5px var(--sans);color:var(--ink3);letter-spacing:.02em;text-align:center}
+.hint code{font:400 11px var(--mono);color:var(--ink2)}
+.status{font:italic 14px var(--serif);color:var(--ink2);min-height:18px}
+.chips{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;max-width:900px}
+body.done .bar{opacity:0;pointer-events:none;transition:opacity 1.2s}
+.handle{cursor:ew-resize}
+@media (max-width:900px){.hint{display:none}}
+@media (prefers-reduced-motion:reduce){.pen,.drop,.claim .frame rect,.claim .qed,.struck .tx,.fade-in,.threads .rel,.threads .str path{animation:none}.fly .w{animation:none}.idea,.fly{transition:none}}
+.chips button[hidden]{display:none}
+.idea.struck{opacity:.45!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* CodeMirror 5 core styles, inlined (published pages load stylesheets only from Google Fonts) */
+.CodeMirror{font-family:monospace;height:300px;color:#000;direction:ltr}.CodeMirror-lines{padding:4px 0}.CodeMirror pre.CodeMirror-line,.CodeMirror pre.CodeMirror-line-like{padding:0 4px}.CodeMirror-gutter-filler,.CodeMirror-scrollbar-filler{background-color:#fff}.CodeMirror-gutters{border-right:1px solid #ddd;background-color:#f7f7f7;white-space:nowrap}.CodeMirror-linenumber{padding:0 3px 0 5px;min-width:20px;text-align:right;color:#999;white-space:nowrap}.CodeMirror-guttermarker{color:#000}.CodeMirror-guttermarker-subtle{color:#999}.CodeMirror-cursor{border-left:1px solid #000;border-right:none;width:0}.CodeMirror div.CodeMirror-secondarycursor{border-left:1px solid silver}.cm-fat-cursor .CodeMirror-cursor{width:auto;border:0!important;background:#7e7}.cm-fat-cursor div.CodeMirror-cursors{z-index:1}.cm-fat-cursor .CodeMirror-line::selection,.cm-fat-cursor .CodeMirror-line>span::selection,.cm-fat-cursor .CodeMirror-line>span>span::selection{background:0 0}.cm-fat-cursor .CodeMirror-line::-moz-selection,.cm-fat-cursor .CodeMirror-line>span::-moz-selection,.cm-fat-cursor .CodeMirror-line>span>span::-moz-selection{background:0 0}.cm-fat-cursor{caret-color:transparent}@-moz-keyframes blink{50%{background-color:transparent}}@-webkit-keyframes blink{50%{background-color:transparent}}@keyframes blink{50%{background-color:transparent}}.cm-tab{display:inline-block;text-decoration:inherit}.CodeMirror-rulers{position:absolute;left:0;right:0;top:-50px;bottom:0;overflow:hidden}.CodeMirror-ruler{border-left:1px solid #ccc;top:0;bottom:0;position:absolute}.cm-s-default .cm-header{color:#00f}.cm-s-default .cm-quote{color:#090}.cm-negative{color:#d44}.cm-positive{color:#292}.cm-header,.cm-strong{font-weight:700}.cm-em{font-style:italic}.cm-link{text-decoration:underline}.cm-strikethrough{text-decoration:line-through}.cm-s-default .cm-keyword{color:#708}.cm-s-default .cm-atom{color:#219}.cm-s-default .cm-number{color:#164}.cm-s-default .cm-def{color:#00f}.cm-s-default .cm-variable-2{color:#05a}.cm-s-default .cm-type,.cm-s-default .cm-variable-3{color:#085}.cm-s-default .cm-comment{color:#a50}.cm-s-default .cm-string{color:#a11}.cm-s-default .cm-string-2{color:#f50}.cm-s-default .cm-meta{color:#555}.cm-s-default .cm-qualifier{color:#555}.cm-s-default .cm-builtin{color:#30a}.cm-s-default .cm-bracket{color:#997}.cm-s-default .cm-tag{color:#170}.cm-s-default .cm-attribute{color:#00c}.cm-s-default .cm-hr{color:#999}.cm-s-default .cm-link{color:#00c}.cm-s-default .cm-error{color:red}.cm-invalidchar{color:red}.CodeMirror-composing{border-bottom:2px solid}div.CodeMirror span.CodeMirror-matchingbracket{color:#0b0}div.CodeMirror span.CodeMirror-nonmatchingbracket{color:#a22}.CodeMirror-matchingtag{background:rgba(255,150,0,.3)}.CodeMirror-activeline-background{background:#e8f2ff}.CodeMirror{position:relative;overflow:hidden;background:#fff}.CodeMirror-scroll{overflow:scroll!important;margin-bottom:-50px;margin-right:-50px;padding-bottom:50px;height:100%;outline:0;position:relative;z-index:0}.CodeMirror-sizer{position:relative;border-right:50px solid transparent}.CodeMirror-gutter-filler,.CodeMirror-hscrollbar,.CodeMirror-scrollbar-filler,.CodeMirror-vscrollbar{position:absolute;z-index:6;display:none;outline:0}.CodeMirror-vscrollbar{right:0;top:0;overflow-x:hidden;overflow-y:scroll}.CodeMirror-hscrollbar{bottom:0;left:0;overflow-y:hidden;overflow-x:scroll}.CodeMirror-scrollbar-filler{right:0;bottom:0}.CodeMirror-gutter-filler{left:0;bottom:0}.CodeMirror-gutters{position:absolute;left:0;top:0;min-height:100%;z-index:3}.CodeMirror-gutter{white-space:normal;height:100%;display:inline-block;vertical-align:top;margin-bottom:-50px}.CodeMirror-gutter-wrapper{position:absolute;z-index:4;background:0 0!important;border:none!important}.CodeMirror-gutter-background{position:absolute;top:0;bottom:0;z-index:4}.CodeMirror-gutter-elt{position:absolute;cursor:default;z-index:4}.CodeMirror-gutter-wrapper ::selection{background-color:transparent}.CodeMirror-gutter-wrapper ::-moz-selection{background-color:transparent}.CodeMirror-lines{cursor:text;min-height:1px}.CodeMirror pre.CodeMirror-line,.CodeMirror pre.CodeMirror-line-like{-moz-border-radius:0;-webkit-border-radius:0;border-radius:0;border-width:0;background:0 0;font-family:inherit;font-size:inherit;margin:0;white-space:pre;word-wrap:normal;line-height:inherit;color:inherit;z-index:2;position:relative;overflow:visible;-webkit-tap-highlight-color:transparent;-webkit-font-variant-ligatures:contextual;font-variant-ligatures:contextual}.CodeMirror-wrap pre.CodeMirror-line,.CodeMirror-wrap pre.CodeMirror-line-like{word-wrap:break-word;white-space:pre-wrap;word-break:normal}.CodeMirror-linebackground{position:absolute;left:0;right:0;top:0;bottom:0;z-index:0}.CodeMirror-linewidget{position:relative;z-index:2;padding:.1px}.CodeMirror-rtl pre{direction:rtl}.CodeMirror-code{outline:0}.CodeMirror-gutter,.CodeMirror-gutters,.CodeMirror-linenumber,.CodeMirror-scroll,.CodeMirror-sizer{-moz-box-sizing:content-box;box-sizing:content-box}.CodeMirror-measure{position:absolute;width:100%;height:0;overflow:hidden;visibility:hidden}.CodeMirror-cursor{position:absolute;pointer-events:none}.CodeMirror-measure pre{position:static}div.CodeMirror-cursors{visibility:hidden;position:relative;z-index:3}div.CodeMirror-dragcursors{visibility:visible}.CodeMirror-focused div.CodeMirror-cursors{visibility:visible}.CodeMirror-selected{background:#d9d9d9}.CodeMirror-focused .CodeMirror-selected{background:#d7d4f0}.CodeMirror-crosshair{cursor:crosshair}.CodeMirror-line::selection,.CodeMirror-line>span::selection,.CodeMirror-line>span>span::selection{background:#d7d4f0}.CodeMirror-line::-moz-selection,.CodeMirror-line>span::-moz-selection,.CodeMirror-line>span>span::-moz-selection{background:#d7d4f0}.cm-searching{background-color:#ffa;background-color:rgba(255,255,0,.4)}.cm-force-border{padding-right:.1px}@media print{.CodeMirror div.CodeMirror-cursors{visibility:hidden}}.cm-tab-wrap-hack:after{content:''}span.CodeMirror-selectedtext{background:0 0}.CodeMirror-hints{position:absolute;z-index:10;overflow:hidden;list-style:none;margin:0;padding:2px;-webkit-box-shadow:2px 3px 5px rgba(0,0,0,.2);-moz-box-shadow:2px 3px 5px rgba(0,0,0,.2);box-shadow:2px 3px 5px rgba(0,0,0,.2);border-radius:3px;border:1px solid silver;background:#fff;font-size:90%;font-family:monospace;max-height:20em;overflow-y:auto;box-sizing:border-box}.CodeMirror-hint{margin:0;padding:0 4px;border-radius:2px;white-space:pre;color:#000;cursor:pointer}li.CodeMirror-hint-active{background:#08f;color:#fff}
+.CodeMirror{font:400 14px/1.6 var(--mono);color:var(--ink);background:rgba(27,25,22,.035);height:auto;border:1px solid rgba(27,25,22,.1);border-left:2px solid var(--ink);border-radius:3px;min-width:280px;box-sizing:border-box}
+.idea .CodeMirror{resize:both;overflow:hidden}
+.CodeMirror-gutters{background:transparent;border-right:1px solid var(--rule)}.CodeMirror-linenumber{color:var(--ink3);font-size:11.5px}
+.CodeMirror-cursor{border-left:1.5px solid var(--ink)}.CodeMirror-activeline-background{background:rgba(27,25,22,.045)}
+.CodeMirror-selected,.CodeMirror-focused .CodeMirror-selected{background:rgba(27,25,22,.13)}
+.CodeMirror-matchingbracket{color:var(--ink)!important;background:rgba(27,25,22,.1);border-bottom:1px solid var(--ink)}
+.cm-s-default .cm-keyword{color:var(--ink);font-weight:700}.cm-s-default .cm-def{color:var(--ink);font-style:italic;font-weight:600}
+.cm-s-default .cm-string{color:#7a6a52}.cm-s-default .cm-comment{color:var(--ink3);font-style:italic}.cm-s-default .cm-number,.cm-s-default .cm-atom{color:#556a7c}
+.cm-s-default .cm-builtin{color:#4d6356}.cm-s-default .cm-variable,.cm-s-default .cm-variable-2,.cm-s-default .cm-property{color:var(--ink)}.cm-s-default .cm-operator{color:var(--ink2)}
+.CodeMirror-hints{font:13px var(--mono);background:var(--paper);border:1px solid var(--rule);box-shadow:0 8px 20px -10px rgba(0,0,0,.4);z-index:50}
+.CodeMirror-hint{color:var(--ink)}li.CodeMirror-hint-active{background:var(--ink);color:var(--paper)}
+.pencm{width:min(680px,100%)}.pencm[hidden]{display:none}.pencm .CodeMirror-scroll{max-height:38vh}
+[data-theme=dark] .CodeMirror{background:rgba(235,230,220,.045);border-color:rgba(235,230,220,.12);border-left-color:var(--ink)}
+[data-theme=dark] .CodeMirror-activeline-background{background:rgba(235,230,220,.05)}[data-theme=dark] .CodeMirror-selected,[data-theme=dark] .CodeMirror-focused .CodeMirror-selected{background:rgba(235,230,220,.16)}
+[data-theme=dark] .CodeMirror-matchingbracket{background:rgba(235,230,220,.12)}[data-theme=dark] .cm-s-default .cm-string{color:#cdb894}[data-theme=dark] .cm-s-default .cm-number,[data-theme=dark] .cm-s-default .cm-atom{color:#9fb6c8}[data-theme=dark] .cm-s-default .cm-builtin{color:#a8c4b2}
+:root{--red:#b0362a}:root[data-theme=dark]{--red:#e8806c}
+/* red pen, detours, corrections, lemmas */
+.idea.red .tx{text-decoration:underline wavy var(--red);text-decoration-thickness:1px;text-underline-offset:5px}.idea.red.k-code .tx,.idea.red.k-eq .tx,.idea.red.k-draw .tx{text-decoration:none}
+.idea.red::after{content:"?";position:absolute;left:-16px;top:2px;font:italic 24px var(--serif);color:var(--red)}.idea.fixed::after{content:"✗"}
+.cm-red{background:rgba(176,54,42,.13)!important;box-shadow:inset 3px 0 0 var(--red)}
+.k-thought .redink{color:var(--red)}
+.idea.fixed .tx{opacity:.62}.fixtag{font:400 10.5px var(--sans);letter-spacing:.1em;color:var(--red);text-transform:uppercase}
+.idea.detour,.idea.fixing{outline:1px dashed var(--ink3)!important;outline-offset:4px;border-radius:6px}.idea.fixing{outline-color:var(--red)!important}
+.idea.detour::before,.idea.fixing::before{content:attr(data-chain);position:absolute;top:-13px;left:12px;padding:0 6px;background:var(--paper);font:400 10px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);z-index:1}
+.idea.fixing::before{color:var(--red)}
+.lemma,.corr{border-left:2px solid var(--ink);padding:8px 14px;font-size:17px;line-height:1.5;max-width:440px}.corr{border-left-color:var(--red)}
+.lemma .k,.corr .k{font:500 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;margin-right:10px}.corr .k{color:var(--red)}
+.lemma .unfold,.corr .unfold{all:unset;cursor:pointer;margin-left:10px;font:400 11.5px var(--sans);color:var(--ink3)}.lemma .unfold:hover,.corr .unfold:hover{color:var(--ink);text-decoration:underline}
+.k-lemma .st .no{display:none}
+.idea .dgo{all:unset;position:absolute;top:-11px;right:10px;padding:1px 9px;border-radius:999px;background:var(--paper);box-shadow:0 0 0 1px var(--rule);font:400 11px var(--sans);color:var(--ink2);cursor:pointer;opacity:0;transition:opacity .2s;z-index:2}
+.idea:hover .dgo,.idea .dgo:focus-visible{opacity:1}body.chaining .idea .dgo{display:none}
+.k-thought button{all:unset;cursor:pointer;font:400 12px var(--sans);font-style:normal;color:var(--ink);border-bottom:1px solid currentColor;margin-left:2px}.k-thought .dgo2[disabled]{opacity:.35;pointer-events:none}
+#chainBar{width:min(680px,100%);font:400 12px var(--sans);color:var(--ink2);display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}#chainBar:empty{display:none}
+#chainBar .dret{all:unset;cursor:pointer;color:var(--ink);border-bottom:1px solid currentColor}
+.find .ph{color:var(--ink3);font-style:italic;font-size:.92em}
+.modes .help{display:flex;gap:12px;margin-left:16px}.modes .opts:empty+.help{margin-left:auto}
+/* dark: white ink on warm night paper */
+:root[data-theme=dark]{--paper:#171614;--ink:#ebe6dc;--ink2:#aaa398;--ink3:#706a60;--rule:#35322d;color-scheme:dark}
+[data-theme=dark] svg [stroke="#1b1916"]{stroke:var(--ink)}[data-theme=dark] svg [fill="#1b1916"]{fill:var(--ink)}[data-theme=dark] svg [fill="#5c5750"]{fill:var(--ink2)}
+[data-theme=dark] body{background-image:none}
+[data-theme=dark] .bar{background:linear-gradient(rgba(23,22,20,0),var(--paper) 30%)}
+[data-theme=dark] .idea.drag{background:rgba(23,22,20,.75)}
+[data-theme=dark] .codebox{background:rgba(235,230,220,.045);border-color:rgba(235,230,220,.12);border-left-color:var(--ink)}
+[data-theme=dark] .codebox:focus{background:rgba(235,230,220,.07);border-color:rgba(235,230,220,.2);border-left-color:var(--ink)}
+html[data-theme=dark][data-frame=line] .idea:not(.k-thought):not(.k-claim){outline-color:rgba(235,230,220,.16)}
+html[data-theme=dark][data-frame=card] .idea:not(.k-thought):not(.k-claim){background:rgba(255,250,240,.04);box-shadow:0 0 0 1px rgba(235,230,220,.08),0 10px 26px -14px rgba(0,0,0,.7)}
+html[data-theme=dark] .idea.tip{box-shadow:inset 2px 0 0 var(--ink)}html[data-theme=dark][data-frame=card] .idea.tip{box-shadow:inset 2px 0 0 var(--ink),0 0 0 1px rgba(235,230,220,.08),0 10px 26px -14px rgba(0,0,0,.7)}
+[data-theme=dark] .claim{background:rgba(255,250,240,.03)}
+[data-theme=dark] .threads .str path{stroke:#5f594f}[data-theme=dark] .threads .str circle{fill:#6b655b}[data-theme=dark] .threads .rel{stroke:#746e64}[data-theme=dark] .threads .prog{stroke:#8f897e}
+[data-theme=dark] .whisper{color:#8a8377}[data-theme=dark] .whisper.self{color:#958e82}
+[data-theme=dark] .idea.k-thought{color:#cfc7b8}
+[data-theme=dark] .out .bad{color:#e3907a}
+[data-theme=dark] .find .blank{border-bottom-color:var(--rule)}
+</style>
+<script>(function(){let t=null;try{t=localStorage.getItem('inkTheme');}catch(_){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;})();</script>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs">
+  <filter id="blot" x="-50%" y="-50%" width="200%" height="200%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="9"/></filter>
+</defs></svg>
+<nav class="top" aria-label="Proof"><button id="theme">dark</button><button id="frames">frames: card</button><button id="showTwo">▶ two sum</button><button id="show">▶ topological sort</button><button id="showDice">▶ dice</button><button id="fin">∎ finish</button><button id="clear">start again</button></nav>
+<main class="sheet" id="sheet">
+    <p class="problem" id="problem"></p>
+  <div class="find" id="find" hidden><span class="lbl">Unknowns</span><span id="parts"></span></div>
+  <div class="steps world" id="steps"><svg class="threads" id="threads" aria-hidden="true"></svg></div>
+  <div class="end" id="end" aria-hidden="true">∎</div>
+</main>
+<div class="bar">
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="preview" id="preview" aria-live="polite"></div>
+  <div id="chainBar" aria-live="polite"></div>
+  <div class="modes" role="tablist" aria-label="What you are writing"><button role="tab" data-m="text">Text</button><button role="tab" data-m="math">Math</button><button role="tab" data-m="code">Code</button><button role="tab" data-m="draw">Draw</button><span class="opts" id="opts"></span><span class="help"><button id="hintB" type="button" title="Flutter climbs one rung of his hint ladder">hint</button><button id="tellB" type="button" title="Flutter states the current step plainly">tell me</button></span></div>
+  <textarea id="line" rows="1" autocomplete="off" spellcheck="false" placeholder="write the next line, then press Enter" aria-label="Write the next idea"></textarea>
+  <div class="pencm" id="penCode" hidden></div>
+  <div class="hint" id="hint"></div>
+  <div class="chips" id="chips"></div>
+</div>
+<ul class="sr" id="log" aria-live="polite"></ul>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=v=>'$'+Math.round(v).toLocaleString('en-US');
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const say=s=>{const li=document.createElement('li');li.textContent=s;$('log').appendChild(li);};
+const num=(v,d=0)=>{v=+v;return isFinite(v)?v:d;},clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmtN=v=>Math.abs(v)>=1000?Math.round(v).toLocaleString('en-US'):String(+(+v).toPrecision(4));
+
+/* ================= maths in ink ================= */
+function tex(t,display){try{if(window.katex)return katex.renderToString(t,{output:'mathml',displayMode:!!display,throwOnError:false,strict:false});}catch(_){}return `<i>${esc(t)}</i>`;}
+// "$...$" is maths unless it is money ("$5 and $6")
+function rich(t){return String(t).split(/(\$\$[^$]+\$\$|\$[^$\n]+\$(?!\d))/).map((p,i)=>{if(i%2===0)return esc(p);
+  if(p.startsWith('$$'))return tex(p.slice(2,-2),true);const c=p.slice(1,-1);if(!/[\\^_=]/.test(c)&&(/^\d[\d,.]*\s/.test(c)||/^\s/.test(c)))return esc(p);return tex(c,false);}).join('');}
+const toTex=s=>s.replace(/\*\*/g,'^').replace(/\*/g,'\\cdot ').replace(/>=/g,'\\ge ').replace(/<=/g,'\\le ').replace(/!=/g,'\\ne ').replace(/sqrt\(([^()]*)\)/g,'\\sqrt{$1}');
+const MATHWORDS=/^(sqrt|frac|sum|prod|log|exp|sin|cos|tan|max|min|floor|ceil|cdot|left|right|approx|infty|int|lim|binom|text|mathbb)$/i;
+function looksEq(t){return t.length<160&&!t.includes('\n')&&!t.includes('$')&&/=|\\[a-z]+|\^|≤|≥/.test(t)&&!(t.replace(/\\[a-z]+/gi,' ').match(/[a-z]{4,}/gi)||[]).length;}
+// a small, safe reader for functions of x: x^2, (100 - 20/(21-x))*(x+20)/2, sin(x)/x …
+const FN={sin:'Math.sin',cos:'Math.cos',tan:'Math.tan',exp:'Math.exp',log:'Math.log',ln:'Math.log',sqrt:'Math.sqrt',abs:'Math.abs',floor:'Math.floor',ceil:'Math.ceil',min:'Math.min',max:'Math.max',round:'Math.round'},KN={pi:'Math.PI',e:'Math.E',x:'x'};
+function compile(src){let s=String(src).replace(/^\s*(y|f\(x\))\s*=\s*/i,'').replace(/π/g,'pi').replace(/[−–]/g,'-').replace(/[×·]/g,'*').replace(/\^/g,'**').replace(/\s+/g,'');
+  const tk=s.match(/\*\*|\d*\.?\d+|[a-z]+|[-+*/(),]/gi);if(!tk||tk.join('')!==s)return null;let out='',prev=null;
+  for(const t of tk){const isN=/^[\d.]/.test(t),isW=/^[a-z]+$/i.test(t);let tok=t,type='op';
+    if(isW){const l=t.toLowerCase();if(FN[l]){tok=FN[l];type='fn';}else if(KN[l]){tok=KN[l];type='val';}else return null;}else if(isN)type='val';
+    if(prev&&(prev.type==='val'||prev.t===')')&&(isN||isW||t==='('))out+='*';out+=tok;prev={t,type};}
+  try{const f=new Function('x','return '+out);f(1.5);return f;}catch(_){return null;}}
+
+/* ================= ink drawings ================= */
+function svg(w,h,inner){return `<svg viewBox="0 0 ${w} ${h}" role="img">${inner}</svg>`;}
+const P=(d,w=1.3,extra='',cls='ink')=>`<path class="${cls}" d="${d}" fill="none" stroke="#1b1916" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+const Tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" font-family="Newsreader,Georgia,serif" font-size="${o.size||13}" ${o.it?'font-style="italic"':''} text-anchor="${o.a||'middle'}" fill="${o.fill||'#1b1916'}">${esc(s)}</text>`;
+const circ=(x,y,r,fill)=>`<circle class="${fill?'dot':'ink'}" cx="${x}" cy="${y}" r="${r}" fill="${fill?'#1b1916':'none'}" stroke="#1b1916" stroke-width="1"/>`;
+const arrowHead=(x1,y1,x2,y2,L=8)=>{const a=Math.atan2(y2-y1,x2-x1);return P(`M${(x2-L*Math.cos(a-.42)).toFixed(1)} ${(y2-L*Math.sin(a-.42)).toFixed(1)} L${x2} ${y2} L${(x2-L*Math.cos(a+.42)).toFixed(1)} ${(y2-L*Math.sin(a+.42)).toFixed(1)}`,1.1);};
+function plotSvg(e,W,H){const f=compile(e.fn);const box=Array.isArray(e.box)&&e.box.length===4?e.box.map(v=>num(v)):[44,14,W-64,H-48];const [bx,by,bw,bh]=box;
+  if(!f)return Tx(bx+bw/2,by+bh/2,'I can’t read '+String(e.fn).slice(0,30),{it:1,fill:'#5c5750'});
+  let x0=num(e.x0,-5),x1=num(e.x1,5);if(x1<=x0)x1=x0+1;const N=180,pts=[];for(let i=0;i<=N;i++){const x=x0+(x1-x0)*i/N;let y;try{y=f(x);}catch(_){y=NaN;}pts.push([x,isFinite(y)&&Math.abs(y)<1e9?y:NaN]);}
+  const ys=pts.map(p=>p[1]).filter(isFinite);if(!ys.length)return '';let lo=e.y0!=null?num(e.y0):Math.min(...ys),hi=e.y1!=null?num(e.y1):Math.max(...ys);if(hi-lo<1e-9){hi+=1;lo-=1;}
+  const X=x=>bx+(x-x0)/(x1-x0)*bw,Y=y=>by+bh-(y-lo)/(hi-lo)*bh;let d='',pen=false;for(const [x,y] of pts){if(!isFinite(y)||y<lo-(hi-lo)*.05||y>hi+(hi-lo)*.05){pen=false;continue;}d+=`${pen?'L':'M'}${X(x).toFixed(1)} ${Y(y).toFixed(1)} `;pen=true;}
+  let o=e.axes===false?'':P(`M${bx} ${by} L${bx} ${by+bh} L${bx+bw} ${by+bh}`,1);if(lo<0&&hi>0&&e.axes!==false)o+=P(`M${bx} ${Y(0).toFixed(1)} L${bx+bw} ${Y(0).toFixed(1)}`,.6,'stroke-dasharray="3 4"','faint');
+  o+=P(d,1.6)+Tx(bx,by+bh+15,fmtN(x0),{size:11,fill:'#5c5750'})+Tx(bx+bw,by+bh+15,fmtN(x1),{size:11,fill:'#5c5750'})+Tx(bx-6,by+5,fmtN(hi),{size:11,a:'end',fill:'#5c5750'})+Tx(bx-6,by+bh,fmtN(lo),{size:11,a:'end',fill:'#5c5750'});
+  if(e.mark==='max'){let im=0;pts.forEach((p,i)=>{if(isFinite(p[1])&&(!isFinite(pts[im][1])||p[1]>pts[im][1]))im=i;});if(im>0&&im<N){const [mx,my]=pts[im];o+=`<circle class="dot" cx="${X(mx).toFixed(1)}" cy="${Y(my).toFixed(1)}" r="4" fill="#1b1916"/>`+P(`M${X(mx).toFixed(1)} ${(Y(my)+7).toFixed(1)} L${X(mx).toFixed(1)} ${by+bh}`,.7,'stroke-dasharray="2 4"','faint')+Tx(X(mx),Y(my)-11,`highest near x ≈ ${mx.toFixed(1)}`,{size:12,it:1});}}
+  return o;}
+function plotMax(fn,x0,x1){const f=compile(fn);if(!f)return null;let best=null;for(let i=0;i<=600;i++){const x=x0+(x1-x0)*i/600;let y;try{y=f(x);}catch(_){continue;}if(isFinite(y)&&(!best||y>best.y))best={x,y,i};}return best&&best.i>0&&best.i<600?best:null;}
+// the general drawing format Flutter (and the page) can ink: lines, arrows, circles, paths, labels, maths and plots
+function drawSpec(d){if(!d||typeof d!=='object')return '';const W=clamp(num(d.w,360),120,600),H=clamp(num(d.h,220),60,440);let o='';
+  for(const e of (Array.isArray(d.els)?d.els:[]).slice(0,160)){if(!e||typeof e!=='object')continue;const t=e.t;
+    if(t==='line'||t==='arrow'){const x1=num(e.x1),y1=num(e.y1),x2=num(e.x2),y2=num(e.y2);o+=e.dash?P(`M${x1} ${y1} L${x2} ${y2}`,1,'stroke-dasharray="4 4"','faint'):P(`M${x1} ${y1} L${x2} ${y2}`,num(e.width,1.2));if(t==='arrow')o+=arrowHead(x1,y1,x2,y2);}
+    else if(t==='circle'||t==='dot')o+=circ(num(e.cx),num(e.cy),clamp(num(e.r,t==='dot'?3:10),.5,300),t==='dot'||!!e.fill);
+    else if(t==='ellipse')o+=`<ellipse class="ink" cx="${num(e.cx)}" cy="${num(e.cy)}" rx="${clamp(num(e.rx,20),1,400)}" ry="${clamp(num(e.ry,12),1,400)}" fill="none" stroke="#1b1916" stroke-width="1.2"/>`;
+    else if(t==='rect')o+=`<rect class="ink" x="${num(e.x)}" y="${num(e.y)}" width="${clamp(num(e.w,20),0,600)}" height="${clamp(num(e.h,20),0,440)}" fill="${e.fill?'#1b1916':'none'}" fill-opacity="${e.fill?.85:0}" stroke="#1b1916" stroke-width="1.1"/>`;
+    else if(t==='path'&&typeof e.d==='string'&&e.d.length<5000&&/^[MLHVCSQTAZmlhvcsqtaz0-9\s.,\-eE]+$/.test(e.d))o+=P(e.d,num(e.width,1.3));
+    else if(t==='text')o+=Tx(num(e.x),num(e.y),String(e.s??'').slice(0,60),{size:clamp(num(e.size,13),8,40),it:!!e.italic,a:['start','middle','end'].includes(e.anchor)?e.anchor:'middle'});
+    else if(t==='math'){const x=num(e.x),y=num(e.y);o+=`<foreignObject x="${x-110}" y="${y-22}" width="220" height="44"><div xmlns="http://www.w3.org/1999/xhtml" class="fo" style="font-size:${clamp(num(e.size,15),9,36)}px">${tex(String(e.tex||'').slice(0,200),false)}</div></foreignObject>`;}
+    else if(t==='plot')o+=plotSvg(e,W,H);}
+  return svg(W,H,o);}
+// sketches the page can make by itself from a description
+function sketch(desc){const t=desc.trim(),lo=t.toLowerCase();
+  if(/\b(die|dice|d20|game)\b/.test(lo)&&world.dice)return{kind:'game'};
+  let m=t.match(/^(?:the\s+)?(?:graph of\s+|function\s+)?(?:y\s*=\s*|f\(x\)\s*=\s*)?(.+?)(?:\s+(?:from|for\s+x\s+(?:from|in)|on|over|x\s*(?:from|in))\s*\[?\s*(-?[\d.]+)\s*(?:to|\.\.|,|–|-)\s*(-?[\d.]+)\s*\]?)?\s*$/i);
+  if(m&&compile(m[1])&&/x/.test(m[1])){const x0=m[2]!=null?+m[2]:-5,x1=m[3]!=null?+m[3]:5;return{spec:{w:420,h:240,els:[{t:'plot',fn:m[1],x0,x1,mark:'max',box:[52,26,340,170]}]},fn:m[1],x0,x1,cap:`y = ${m[1]}, for x from ${fmtN(x0)} to ${fmtN(x1)}`};}
+  if(/->|→/.test(t)){const edges=[],names=[];t.split(/[,;]|\band\b/).forEach(ch=>{const ps=ch.split(/->|→/).map(s=>s.trim()).filter(Boolean);ps.forEach(p=>{if(!names.includes(p))names.push(p);});for(let i=0;i+1<ps.length;i++)edges.push([ps[i],ps[i+1]]);});
+    if(names.length&&names.length<=12){const lvl={};names.forEach(nm=>lvl[nm]=0);for(let it=0;it<names.length;it++)edges.forEach(([a,b])=>{if(a!==b&&lvl[b]<lvl[a]+1&&lvl[a]<names.length)lvl[b]=lvl[a]+1;});
+      const cols=Math.max(...Object.values(lvl))+1,by={};names.forEach(nm=>(by[lvl[nm]]=by[lvl[nm]]||[]).push(nm));const rows=Math.max(...Object.values(by).map(a=>a.length));const W=Math.max(360,cols*130),H=Math.max(120,rows*70+20),pos={};
+      Object.entries(by).forEach(([l,arr])=>arr.forEach((nm,i)=>pos[nm]=[70+(+l)*(W-140)/Math.max(1,cols-1)*(cols>1?1:0)+(cols===1?(W-140)/2:0),(H/(arr.length+1))*(i+1)]));
+      const els=[];names.forEach(nm=>{const [x,y]=pos[nm],rx=Math.max(30,nm.length*4.2+16);els.push({t:'ellipse',cx:x,cy:y,rx,ry:20},{t:'text',x,y:y+4.5,s:nm,size:13});});
+      edges.forEach(([a,b])=>{const [x1,y1]=pos[a],[x2,y2]=pos[b];const ra=Math.max(30,a.length*4.2+16),rb=Math.max(30,b.length*4.2+16);if(a===b){els.push({t:'path',d:`M${x1-10} ${y1-20} C${x1-30} ${y1-60} ${x1+30} ${y1-60} ${x1+10} ${y1-20}`});return;}
+        const back=x2<=x1;if(back){els.push({t:'path',d:`M${x1} ${y1+20} C${x1} ${y1+60} ${x2} ${y2+60} ${x2} ${y2+21}`},{t:'arrow',x1:x2+.1,y1:y2+30,x2,y2:y2+21});}else{const a2=Math.atan2(y2-y1,x2-x1);els.push({t:'arrow',x1:x1+ra*Math.cos(a2),y1:y1+20*Math.sin(a2),x2:x2-rb*Math.cos(a2),y2:y2-20*Math.sin(a2)});}});
+      return{spec:{w:W,h:H+(edges.some(([a,b])=>pos[b][0]<=pos[a][0])?40:0),els},cap:t};}}
+  m=lo.match(/number line\s*(?:from\s*)?(-?[\d.]+)\s*(?:to|\.\.)\s*(-?[\d.]+)(?:.*?(?:mark|at|points?)\s*(.+))?/);
+  if(m){const a=+m[1],b=+m[2],marks=(m[3]||'').split(/[,\s]+/).map(Number).filter(isFinite),X=v=>30+(v-a)/((b-a)||1)*300,els=[{t:'arrow',x1:20,y1:50,x2:345,y2:50}];
+    const step=(b-a)/10>=1?Math.ceil((b-a)/10):(b-a)/10;for(let v=a;v<=b+1e-9;v+=step)els.push({t:'line',x1:X(v),y1:45,x2:X(v),y2:55},{t:'text',x:X(v),y:72,s:fmtN(v),size:11});marks.forEach(v=>els.push({t:'dot',cx:X(v),cy:50,r:4},{t:'text',x:X(v),y:36,s:fmtN(v),size:13}));return{spec:{w:360,h:84,els},cap:t};}
+  m=t.match(/^bars?\s*:?\s*(.+)$/i)||t.match(/^(?:a\s+)?bar chart (?:of\s+)?:?\s*(.+)$/i);
+  if(m){const items=m[1].split(/[,;]\s*/).map((p,i)=>{const kv=p.match(/^(.*?)\s*[=:]\s*(-?[\d.]+)$/);return kv?[kv[1],+kv[2]]:[String(i+1),+p];}).filter(p=>isFinite(p[1])).slice(0,14);
+    if(items.length){const mx=Math.max(...items.map(p=>Math.abs(p[1])),1),bw=Math.min(36,300/items.length-8),els=[{t:'line',x1:14,y1:130,x2:346,y2:130}];items.forEach(([l,v],i)=>{const h=Math.abs(v)/mx*100,x=24+i*(320/items.length);els.push({t:'rect',x,y:130-h,w:bw,h},{t:'text',x:x+bw/2,y:146,s:String(l).slice(0,6),size:11},{t:'text',x:x+bw/2,y:124-h,s:fmtN(v),size:11});});return{spec:{w:360,h:156,els},cap:t};}}
+  return null;}
+
+/* ================= the dice game's exact values, for the demo ================= */
+function ev(k,rule){let V=new Array(21).fill(0),R=0;for(let t=1;t<=100;t++){const avg=V.slice(1).reduce((a,b)=>a+b,0)/20,n=new Array(21).fill(0);
+  for(let f=1;f<=20;f++)n[f]=f>=k?(rule==='leaves'?f+R:rule==='casino'?f+(f>=9?avg:V[f]):f+V[f]):avg;R=avg;V=n;}return V[1];}
+const world={rule:'stay',k:null,face:1,lit:0,total:0,parts:[],q:null,dice:false};
+const FIG={
+  game(){const hex=[...Array(7)].map((_,i)=>{const a=Math.PI/6+i*Math.PI/3;return `${i?'L':'M'}${(56+Math.cos(a)*40).toFixed(1)} ${(60+Math.sin(a)*40).toFixed(1)}`;}).join(' ');
+    let dots='';for(let i=0;i<100;i++)dots+=circ(128+(i%20)*10.5,30+Math.floor(i/20)*10.5,2.4,i<world.lit);
+    return svg(360,150,P(hex,1.4)+P('M56 34 L80 76 L32 76 Z',1)+Tx(56,70,world.face,{size:22})+dots+Tx(232,98,'100 turns',{it:1,size:12,fill:'#5c5750'})+
+      [0,1,2,3].map(i=>`<ellipse class="ink" cx="300" cy="${130-i*7}" rx="22" ry="6" fill="none" stroke="#1b1916" stroke-width="1"/>`).join('')+Tx(300,96,world.total?fmt(world.total):'',{size:15}));},
+  strip(){const k=world.k||15;let b='';for(let f=1;f<=20;f++){const x=10+(f-1)*17;b+=`<rect class="ink" x="${x}" y="30" width="13" height="22" fill="${f>=k?'#1b1916':'none'}" fill-opacity="${f>=k?.85:0}" stroke="#1b1916" stroke-width="1"/>`;}
+    const xk=10+(k-1)*17-2;return svg(360,90,b+P(`M${xk} 14 L${xk} 66`,1.8,'','ink handle')+Tx(xk,82,`${k}`,{size:13})+`<rect class="handle" x="0" y="0" width="360" height="90" fill="transparent"/>`);},
+  curve(d){const k=world.k||15,r=(d&&d.rule)||world.rule,vals=[];for(let j=4;j<=20;j++)vals.push([j,ev(j,r)]);const lo=Math.min(...vals.map(v=>v[1])),hi=Math.max(...vals.map(v=>v[1]));const X=j=>24+(j-4)/16*300,Y=v=>150-(v-lo)/(hi-lo||1)*120;
+    const dd=vals.map(([j,v],i)=>`${i?'L':'M'}${X(j).toFixed(1)} ${Y(v).toFixed(1)}`).join(' '),v=ev(k,r);
+    return svg(360,190,P('M24 14 L24 156 L334 156',1)+P(dd,1.6)+`<circle cx="${X(k)}" cy="${Y(v)}" r="5" fill="#1b1916"/>`+Tx(X(k),Y(v)-12,`${k}`,{size:12})+Tx(180,182,`about ${fmt(v)}`,{size:16})+`<rect class="handle" x="0" y="0" width="360" height="160" fill="transparent"/>`);},
+  loop(){return svg(360,120,`<ellipse class="ink" cx="90" cy="60" rx="44" ry="28" fill="none" stroke="#1b1916" stroke-width="1.3"/><ellipse class="ink" cx="270" cy="60" rx="44" ry="28" fill="none" stroke="#1b1916" stroke-width="1.3"/>`+Tx(90,64,'roll',{size:16})+Tx(270,64,'take',{size:16})+
+    P('M132 48 Q180 18 228 48',1.2)+P('M220 42 L228 48 L219 52',1.2)+P('M228 72 Q180 102 132 72',1.2)+P('M140 78 L132 72 L141 68',1.2)+Tx(180,114,'the die leaves',{it:1,size:12,fill:'#5c5750'}));},
+  casino(){return svg(360,130,P('M180 22 A44 44 0 1 1 142 88',1.3)+P('M136 80 L142 88 L150 82',1.3)+Tx(180,62,'the casino',{size:14})+Tx(180,80,'rerolls',{size:14}));},
+  spec(d){return drawSpec(d);}};
+
+/* ================= ink arriving ================= */
+let wid=0;
+function bleed(el,scale=5,ms=1500){if(calm||!el)return;const id='wet'+(++wid),f=document.createElementNS('http://www.w3.org/2000/svg','filter');f.id=id;f.setAttribute('x','-5%');f.setAttribute('y','-30%');f.setAttribute('width','110%');f.setAttribute('height','160%');
+  f.innerHTML=`<feTurbulence type="fractalNoise" baseFrequency="0.035 0.12" numOctaves="2" seed="${1+Math.random()*90|0}"/><feDisplacementMap in="SourceGraphic" scale="${scale}"/>`;$('defs').appendChild(f);const dm=f.lastChild;el.style.filter=`url(#${id})`;
+  const t0=performance.now();let done=false;const end=()=>{if(done)return;done=true;el.style.filter='';f.remove();};
+  const tick=now=>{const p=Math.min(1,(now-t0)/ms);dm.setAttribute('scale',(scale*(1-p)*(1-p)).toFixed(2));if(p<1&&!done)requestAnimationFrame(tick);else end();};requestAnimationFrame(tick);setTimeout(end,ms+700);}
+function pen(el,o={}){if(!el)return el;if(calm)return el;el.classList.add('pen');if(o.down)el.classList.add('down');el.style.setProperty('--dur',(o.dur||1.3)+'s');if(o.bleed!==false)bleed(el,o.scale||4,(o.dur||1.3)*1000);
+  el.addEventListener('animationend',e=>{if(e.animationName==='pen'||e.animationName==='dry'){if(e.animationName==='dry')el.classList.remove('pen','down');}},{});return el;}
+function drop(at){if(calm||!at)return;const d=document.createElement('span');d.className='drop';const sp=[...Array(5)].map(()=>{const a=Math.random()*6.28,r=14+Math.random()*7;return `<circle cx="${(Math.cos(a)*r).toFixed(1)}" cy="${(Math.sin(a)*r).toFixed(1)}" r="${(.6+Math.random()*1.2).toFixed(1)}"/>`;}).join('');
+  d.innerHTML=`<svg viewBox="-22 -22 44 44" width="44" height="44"><g fill="#1b1916" filter="url(#blot)"><circle r="8"/>${sp}</g></svg>`;at.appendChild(d);setTimeout(()=>d.remove(),2000);}
+function inkIn(svgEl){if(!svgEl)return;svgEl.querySelectorAll('text,foreignObject').forEach(t=>t.classList.add('fade-in'));if(calm)return;bleed(svgEl.parentElement,3,2200);
+  svgEl.querySelectorAll('.ink,.faint').forEach((p,i)=>{let L=1;try{L=p.getTotalLength();}catch(_){}if(!L)return;const w=+p.getAttribute('stroke-width')||1.2;
+    if(p.classList.contains('faint')){p.style.opacity=0;p.style.transition=`opacity 1s ease ${600+i*30}ms`;p.getBoundingClientRect();p.style.opacity=1;return;}
+    const dur=Math.min(1500,320+L*3),del=Math.min(i*45,2000);p.style.strokeDasharray=L;p.style.strokeDashoffset=L;p.style.strokeWidth=w+.9;p.getBoundingClientRect();
+    p.style.transition=`stroke-dashoffset ${dur}ms cubic-bezier(.4,.1,.3,1) ${del}ms, stroke-width 1400ms ease ${del+dur}ms`;p.style.strokeDashoffset=0;p.style.strokeWidth=w;
+    setTimeout(()=>{p.style.strokeDasharray='';p.style.strokeDashoffset='';},del+dur+60);});
+  svgEl.querySelectorAll('.dot,rect[fill-opacity="0.85"]').forEach((d,i)=>{d.style.opacity=0;d.style.transition=`opacity .9s ease ${400+i*25}ms`;d.getBoundingClientRect();d.style.opacity=1;});}
+
+/* ================= Flutter, the ink butterfly ================= */
+function flyTo(){}
+/* ================= Flutter: an ink butterfly who travels the strings and writes his thoughts on the paper itself ================= */
+const thoughts=[];let tN=0,flight=null,perch=null,flyQ=Promise.resolve();const flyPos={x:24,y:4,a:0};
+const fly=document.createElement('div');fly.className='fly';fly.setAttribute('aria-hidden','true');
+fly.innerHTML='<svg viewBox="-22 -15 44 30"><g fill="none" stroke="#1b1916" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><g class="w wl"><path d="M-1 0 C-5 -11 -19 -14 -18 -4 C-17 2 -8 3 -1 0 Z"/><path d="M-1 2 C-7 5 -13 11 -9 13 C-5 14 -2 8 -1 2 Z"/><path d="M-5 -3 C-9 -6 -13 -6 -14 -4" stroke-width=".6"/></g><g class="w wr"><path d="M1 0 C5 -11 19 -14 18 -4 C17 2 8 3 1 0 Z"/><path d="M1 2 C7 5 13 11 9 13 C5 14 2 8 1 2 Z"/><path d="M5 -3 C9 -6 13 -6 14 -4" stroke-width=".6"/></g><path d="M0 -4 L0 9" stroke-width="1.6"/><path d="M0 -4 C-1 -8 -3 -11 -5 -12 M0 -4 C1 -8 3 -11 5 -12" stroke-width=".7"/></g></svg>';
+const busy=on=>fly.classList.toggle('busy',!!on);$('steps').appendChild(fly);
+const allObjs=()=>steps.concat(thoughts).filter(o=>!o.folded);
+function perchPt(s){const t=TT(s);return[s.p.x+t.x+t.w+14,s.p.y+t.y-14];}
+const qAt=(q,t)=>{if(q.pts){const P=q.pts,f=t*(P.length-1),i=Math.min(P.length-2,Math.floor(f)),u=f-i;return[P[i][0]+(P[i+1][0]-P[i][0])*u,P[i][1]+(P[i+1][1]-P[i][1])*u];}return[(1-t)*(1-t)*q[0]+2*(1-t)*t*q[2]+t*t*q[4],(1-t)*(1-t)*q[1]+2*(1-t)*t*q[3]+t*t*q[5]];};
+// the way along the web: up the strings to the shared ancestor, then down to the idea
+function route(a,b){if(!a||!b||a===b)return[];const anc=x=>{const r=[];while(x){r.push(x);x=x.parent;}return r;};const A=anc(a),B=anc(b),l=A.find(x=>B.includes(x));if(!l)return null;
+  const up=[];for(const x of A){if(x===l)break;up.push({s:x,rev:true});}const down=[];for(const x of B){if(x===l)break;down.unshift({s:x,rev:false});}return up.concat(down);}
+// he steers like a small body with momentum toward live waypoints, so nothing ever jumps
+const fl={x:24,y:6,vx:0,vy:0,way:[],done:null,home:null,t:0};
+function stringWay(from,to){const r=route(from,to),w=[];if(r&&r.length&&r.every(g=>g.s.str&&g.s.str.q))r.forEach(g=>[.2,.5,.8].forEach(t=>w.push(()=>{const q=g.s.str.q;return qAt(q,g.rev?1-t:t);})));return w;}
+function travel(way){return new Promise(res=>{if(!way.length){res();return;}fl.way=way;fl.wt=0;fl.done=res;busy(true);});}
+function flyStep(dt){fl.t+=dt;const k=dt/1000;let tgt;
+  if(fl.way.length){tgt=fl.way[0]();const d=Math.hypot(tgt[0]-fl.x,tgt[1]-fl.y);if(fl.way.length>1&&d<26){fl.way.shift();tgt=fl.way[0]();}
+    else if(fl.way.length===1&&(d<10||(fl.wt=(fl.wt||0)+dt)>2600)){fl.wt=0;fl.way=[];busy(false);const r=fl.done;fl.done=null;if(r)r();}}
+  else{const h=fl.home&&fl.home.p?perchPt(fl.home):[fl.x,fl.y];tgt=[h[0]+Math.sin(fl.t/2300)*3,h[1]+Math.cos(fl.t/3100)*2];}
+  const dx=tgt[0]-fl.x,dy=tgt[1]-fl.y,d=Math.hypot(dx,dy)||1,cruise=fl.writing?190:(pendingT>0?520:360),sp=Math.min(cruise,d*2.4),dvx=dx/d*sp,dvy=dy/d*sp,a=Math.min(1,dt/(fl.writing?120:260));
+  fl.vx+=(dvx-fl.vx)*a;fl.vy+=(dvy-fl.vy)*a;if(calm){fl.x=tgt[0];fl.y=tgt[1];fl.vx=fl.vy=0;}else{fl.x+=fl.vx*k;fl.y+=fl.vy*k;}
+  const moving=Math.hypot(fl.vx,fl.vy)>12,bob=moving?Math.sin(fl.t/90)*1.2:0,tilt=clamp(fl.vx/700,-.3,.3);
+  fly.style.transform=`translate(${(fl.x-15).toFixed(1)}px,${(fl.y-11+bob).toFixed(1)}px) rotate(${tilt.toFixed(3)}rad)`;}
+function goTo(s,ptFn){if(pendingT>0||Date.now()-lastAct<2500)return travel([ptFn]);const w=stringWay(fl.home&&steps.includes(fl.home)?fl.home:(fl.home&&fl.home.about)||null,s);w.push(ptFn);return travel(w);}
+// a thought: its spot is reserved first, he flies there, and writes it as he moves along the line
+let thinkSeq=0,lastPlain=0,pendingT=0;function think(s,html,after){const seal=/class="seal"/.test(html),keep=seal||/<button/.test(html),me=++thinkSeq;if(!keep)lastPlain=me;pendingT++;flyQ=flyQ.then(async()=>{pendingT--;if(!keep&&me<lastPlain)return;if(!s||!steps.includes(s))s=steps[steps.length-1];if(!s)return;if(!seal&&steps.indexOf(s)<steps.length-3)return;
+  const el=document.createElement('div');el.className='idea k-thought';el.innerHTML=html;el.style.visibility='hidden';$('steps').appendChild(el);
+  const t={el,kind:'thought',about:s,sec:s.sec||0,id:1000+(++tN),text:'',raw:'',figs:[],no:'',w:0,h:0};t.w=Math.min(el.offsetWidth,W_());t.h=el.offsetHeight;const [x,y]=spotNear(t,s);
+  t.p={x,y,hx:x,hy:y,ph:Math.random()*6.28,pin:false};el.style.transform=`translate(${x}px,${y}px)`;thoughts.push(t);bindDrag(t);stir(.4);
+  await goTo(s,()=>[t.p.x-8,t.p.y-8]);await wait(120);
+  el.style.visibility='visible';pen(el,{dur:2.4,scale:3});fl.writing=true;const line=Math.min(t.w,260);
+  await travel([()=>[t.p.x+line*.5,t.p.y-8],()=>[t.p.x+line,t.p.y-8]]);fl.writing=false;
+  fl.home=t;t.born=Date.now();thoughts.slice(0,-1).forEach(o=>o.el.classList.add('old'));thoughts.slice(0,-2).forEach(fadeThought);say('Flutter wrote: '+el.innerText.replace(/\s+/g,' '));if(after)await after(t);await wait(250);});return flyQ;}
+// old thoughts sink back into the paper and are gone; an unopened sealed guess waits to be opened
+function fadeThought(t){if(!t||t.going||(t.el===sealEl&&!sealEl.querySelector('.seal.low')&&sealEl.querySelector('b').textContent==='?'))return;t.going=true;t.el.classList.add('gone');
+  setTimeout(()=>{const i=thoughts.indexOf(t);if(i>=0)thoughts.splice(i,1);t.el.remove();if(t.hole)t.hole.remove();if(fl.home===t)fl.home=t.about&&t.about.p?t.about:null;stir(.4);},5200);}
+setInterval(()=>{const now=Date.now();thoughts.forEach(t=>{if(t.born&&now-t.born>120000&&t!==thoughts[thoughts.length-1])fadeThought(t);});const last=thoughts[thoughts.length-1];if(last&&last.born&&now-last.born>240000)fadeThought(last);},5000);
+// between thoughts he quietly reads around the web
+setInterval(()=>{const since=Date.now()-lastAct;if(fl.way.length||fly.classList.contains('busy')||since<6000||since>120000||steps.length<2||touring||settled)return;
+  const pool=steps.slice(-6).filter(x=>x!==fl.home&&x.p);if(!pool.length)return;const s=pool[Math.random()*pool.length|0];
+  flyQ=flyQ.then(async()=>{await goTo(s,()=>perchPt(s));fl.home=s;});},21000);
+addEventListener('resize',()=>flyTo());
+
+/* ================= the proof: problem, to find, steps, claims ================= */
+let n=0,figN=0,editing=null;const steps=[];
+function setProblem(s){$('problem').innerHTML=rich(s);pen($('problem'),{dur:1.8});world.q=s;
+  world.parts=(eng?eng.map.parts:(world.dice||world.topo?['I','II','III']:[''])).map((l,i)=>({l,text:null,hint:eng&&eng.map.hints?eng.map.hints[i]:null}));renderFind();$('find').hidden=false;}
+function renderFind(){$('parts').innerHTML=world.parts.map((p,i)=>`<span class="part">${p.l?`<span>${p.l}.</span>`:''}<span class="blank ${p.text?'on':''}" id="part${i}">${p.text?rich(p.text):(p.hint?`<span class="ph">${esc(p.hint)}</span>`:'&nbsp;')}</span></span>`).join('');}
+function step(kind,html,o={}){const el=document.createElement('section');el.className='idea now k-'+kind;steps.forEach(s=>s.el.classList.remove('now'));
+  const no=o.no!=null?o.no:(detour&&kind!=='lemma'?`(${detour.type==='fix'?'C'+detour.label+'.':detour.label}${++detour.n})`:`(${++n})`);el.innerHTML=`<figure class="fig"></figure><div class="st${o.ask?' ask':''}"><span class="no">${no}</span><div class="tx">${html}</div></div><aside class="mg"></aside>`;
+  $('steps').appendChild(el);
+  const s={el,kind,raw:o.raw||'',text:o.text||'',no,figs:[],tx:el.querySelector('.tx'),ask:!!o.ask,id:steps.length};const par=o.anchor||tip||steps[steps.length-1]||null;s.parent=par;s.sec=chapter;s.branch=!!(par&&par!==steps[steps.length-1]);const anchor=par||bestRelated(s);steps.push(s);if(detour&&kind!=='lemma'){s.detour=detour.label;detour.ideas.push(s);el.classList.add(detour.type==='fix'?'fixing':'detour');el.dataset.chain=detour.type==='fix'?'correction '+detour.label:'detour '+detour.label;}
+  if(['text','eq','code','draw'].includes(kind)){const b=document.createElement('button');b.className='dgo';b.type='button';b.textContent='⤷ detour';b.title='I don’t get this: start a Detour from here';b.onclick=e=>{e.stopPropagation();startChain(s,'detour',null);};el.appendChild(b);}
+  if(kind==='claim')chapter++;updateChapters();makeString(s);setTip(s);drop(el.querySelector('.no'));
+  placeIdea(s,anchor);bindDrag(s);setTimeout(()=>{if(!s.p||s.p.pin)return;const h0=s.h,w0=s.w;s.w=Math.min(s.el.offsetWidth,W_());s.h=s.el.offsetHeight;if(Math.abs(s.h-h0)>8||Math.abs(s.w-w0)>8){const [x,y]=spotNear(s,anchor);s.p.hx=x;s.p.hy=y;s.p.x=x;s.p.y=y+20;}},60);if(o.anchor&&o.replaces)addRel(s,o.anchor,`I replace ${o.anchor.no}`);setTimeout(()=>relate(s),2600);
+  if(o.pen!==false)pen(s.tx,{dur:kind==='code'?1.6:1.3,down:kind==='code'||kind==='draw'});
+  s.tx.ondblclick=()=>{if(el.classList.contains('struck')||kind==='claim'||kind==='code')return;editing=s;const v=kind==='code'?'```'+(s.lang==='js'?'js':'python')+'\n'+s.raw+'\n```':s.raw;setLine(v);$('line').focus();$('status').textContent='rewriting '+no+': Enter to set it, Esc to leave it';};
+  setTimeout(()=>showIdea(s),80);return s;}
+function figure(s,kind,cap,data){const f=s.el.querySelector('.fig');s.el.classList.add('hasfig');figN++;const id='f'+figN;f.innerHTML=`<div id="${id}"></div><figcaption><b>Figure ${figN}.</b> ${rich(cap)}</figcaption>`;f.dataset.kind=kind;
+  s.figs.push({id,kind,data});drawFig(id,kind,data,true);pen(f.querySelector('figcaption'),{dur:1.2,bleed:false});if(kind==='strip'||kind==='curve')bindHandle(id,kind);return id;}
+function drawFig(id,kind,data,fresh){const host=$(id);if(!host)return;host.innerHTML=FIG[kind](data||{});if(fresh)inkIn(host.querySelector('svg'));}
+function redraw(kind){steps.forEach(s=>s.figs.forEach(f=>{if(f.kind===kind)drawFig(f.id,kind,f.data,false);}));}
+const has=k=>steps.some(s=>s.figs.some(f=>f.kind===k));
+function margin(s,html,cls=''){if(!s)return;const d=document.createElement('div');d.className=cls;d.innerHTML=html;s.el.querySelector('.mg').appendChild(d);pen(d,{dur:1.1,scale:3});return d;}
+function note(s,text){return think(s,rich(text));}
+function scribble(s,lines){return think(s,lines.map(l=>`<span class="math">${rich(l)}</span>`).join('<br>'));}
+function marginSketch(s,spec,cap){return think(s,drawSpec(spec)+(cap?`<div>${rich(cap)}</div>`:''),async t=>inkIn(t.el.querySelector('svg')));}
+function marginCode(s,src){return think(s,`<pre class="code">${hl(src)}</pre><div class="out"></div>`,async t=>{await runInto(t.el.querySelector('.out'),'py',src);});}
+let sealEl=null,sealVal=null;
+let sealP=null;function bet(s,v){if(sealP)return;sealVal=v;sealP=think(s,'my guess, sealed: <span class="seal">k = <b>?</b></span>').then(()=>{sealEl=thoughts[thoughts.length-1].el;});}
+function openBet(wrong){if(!sealP)return;sealP.then(()=>{if(!sealEl)return;sealEl.querySelector('b').textContent=sealVal;if(wrong)sealEl.querySelector('.seal').classList.add('low');sealEl.classList.remove('old');const t=thoughts.find(x=>x.el===sealEl);if(t){t.born=Date.now();thoughts.splice(thoughts.indexOf(t),1);thoughts.push(t);}});}
+function claimBox(text,label){return `<div class="claim"><svg class="frame" aria-hidden="true"><rect x=".5" y=".5" width="calc(100% - 1px)" height="calc(100% - 1px)" pathLength="1"/></svg><span class="k">Claim ${label||''}</span>${rich(text)}<span class="qed" aria-label="end of proof"></span></div>`;}
+function partFor(i){if(i!=null&&world.parts[i]&&!world.parts[i].text)return i;if(world.dice){const j={stay:0,leaves:1,casino:2}[world.rule];if(world.parts[j]&&!world.parts[j].text)return j;}return world.parts.findIndex(p=>!p.text);}
+function fill(i,short){const p=world.parts[i];if(!p)return;p.text=short;renderFind();pen($('part'+i),{dur:1.4});}
+const shortOf=t=>{t=t.replace(/^(therefore|thus|hence|so|∴)[,:]?\s*/i,'');return t.length>52?t.slice(0,t.lastIndexOf(' ',50))+'…':t;};
+function claimOn(s,i,short,body){if(i<0||!world.parts[i])return;if((s.sec||0)===chapter){chapter++;updateChapters();}fill(i,short);const p=world.parts[i];const c=document.createElement('div');c.innerHTML=claimBox(body,p.l);const box=c.firstChild;s.el.appendChild(box);fixFrame(box);say(`Claim ${p.l}: ${body}`);setTimeout(()=>showIdea(s),300);}
+function fixFrame(box){const r=box.querySelector('rect');const set=()=>{const w=box.clientWidth,h=box.clientHeight;r.setAttribute('width',Math.max(0,w-1));r.setAttribute('height',Math.max(0,h-1));};set();new ResizeObserver(set).observe(box);}
+function bindHandle(id,kind){const host=$(id);const move=e=>{const r=host.querySelector('svg').getBoundingClientRect(),x=(e.clientX-r.left)/r.width*360;const k=kind==='strip'?(x-10)/17+1:(x-24)/300*16+4;setK(k);};
+  host.addEventListener('pointerdown',e=>{if(!e.target.classList.contains('handle'))return;try{host.setPointerCapture(e.pointerId);}catch(_){}move(e);host.onpointermove=move;});host.addEventListener('pointerup',()=>{host.onpointermove=null;});}
+function setK(k){k=Math.max(1,Math.min(20,Math.round(k)));if(k===world.k)return;world.k=k;redraw('strip');redraw('curve');onK(k);}
+
+/* ================= the world: where ideas sit, how they drift, how they talk ================= */
+const rels=[];let settled=false,frameN=0;const W_=()=>$('steps').clientWidth;
+const STOP=new Set('about these those their there where which would could should every after before other first still thing think things being taking without'.split(' '));
+const KEYW=['die','casino','turn','roll','take','reroll','free','peak','curve','average','threshold','guess','worth','line'];
+function sig(s){const t=(s.text+' '+(s.tex||'')+' '+(s.raw||'')).toLowerCase();const nums=new Set((t.match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(',','')).filter(x=>+x>=3&&!['20','21','100'].includes(x)));
+  const common=String(world.q||'').toLowerCase();const words=new Set([...KEYW.filter(w=>new RegExp('\\b'+w).test(t)),...(t.match(/[a-z]{6,}/g)||[]).filter(w=>!STOP.has(w))].filter(w=>!common.includes(w)));return{nums,words};}
+function kinship(a,b){if(a===b||a.kind==='struck')return{score:0};const A=sig(a),B=sig(b);const n=[...A.nums].filter(x=>B.nums.has(x)),w=[...A.words].filter(x=>B.words.has(x));let score=n.length*3+w.length,says='';
+  const plotA=a.kind==='draw'&&a.sk&&a.sk.fn,plotB=b.kind==='draw'&&b.sk&&b.sk.fn;
+  if((plotA&&b.kind==='eq')||(plotB&&a.kind==='eq')){score+=5;says=plotA?'I am your formula, drawn':'I am the rule behind that curve';}
+  else if(a.kind==='code'&&b.kind==='claim'&&n.length){score+=4;says=`I checked you: ${n[0]} holds`;}
+  else if(a.kind==='claim'&&b.kind==='code'&&n.length){score+=4;says='that code is my proof';}
+  else if(b.ask&&a.kind!=='claim'&&score>=2){says='I might answer you';}
+  else if(n.length){says=[`we agree: ${n[0]}`,`${n[0]}, as you said`,`I hold your ${n[0]} too`][(a.id+b.id)%3];}
+  else if(w.length){says=[`we both think about ${w[0]}`,`${w[0]}: you too?`,`we share ${w[0]}`][(a.id+b.id)%3];}
+  if(says&&rels.some(r=>r.says===says))says=says.replace(/^/,'again, ');
+  return{score,says};}
+function bestRelated(s){let best=null,bs=1;steps.forEach(o=>{const k=kinship(s,o);if(k.score>bs){bs=k.score;best=o;}});return best;}
+function relate(s){if(!steps.includes(s)||s.folded)return;const c=steps.filter(o=>o!==s&&!o.folded).map(o=>({o,...kinship(s,o)})).filter(x=>x.score>=2&&x.says).sort((a,b)=>b.score-a.score).slice(0,2);c.forEach(x=>addRel(s,x.o,x.says));}
+function addRel(a,b,says){if(rels.some(r=>(r.a===a&&r.b===b)||(r.a===b&&r.b===a)))return;const onStr=a.parent===b?a:b.parent===a?b:null;let path=null;if(!onStr){path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('class','rel');$('grel').appendChild(path);}
+  const w=document.createElement('div');w.className='whisper';w.textContent=says;w.title=says;$('steps').appendChild(w);rels.push({a,b,says,path,w,onStr,bend:(rels.length%2?1:-1)});say(`${a.no||'the claim'} to ${b.no||'the claim'}: ${says}`);
+  rels.slice(0,-3).forEach(r=>r.w.classList.add('old'));}
+function selfWhisper(s,text){const w=document.createElement('div');w.className='whisper self';w.textContent=text;$('steps').appendChild(w);pen(w,{dur:1.4,bleed:false});const place=()=>{w.style.transform=`translate(${s.p.x+s.w-10}px,${s.p.y-14}px)`;};place();s.self=place;
+  setTimeout(()=>{w.style.opacity=0;setTimeout(()=>{w.remove();s.self=null;},2100);},4200);}
+function rectsOverlap(x,y,w,h,o,pad=28){return Math.max(0,Math.min(x+w,o.p.hx+o.w)-Math.max(x,o.p.hx)+pad)*Math.max(0,Math.min(y+h,o.p.hy+o.h)-Math.max(y,o.p.hy)+pad)*((Math.min(x+w,o.p.hx+o.w)-Math.max(x,o.p.hx)+pad>0&&Math.min(y+h,o.p.hy+o.h)-Math.max(y,o.p.hy)+pad>0)?1:0);}
+const GAP=52;let lineWakes=0,chapter=0;const chapTop=[0];
+// the shape of the reasoning: time flows down (never above the idea you follow), and each Claim closes a chapter
+function floorOf(s){if(s.userPlaced)return 0;let f=chapTop[s.sec||0]||0;if(s.kind==='thought'){const a=s.about;if(a&&a.p)f=Math.max(f,a.p.hy-24);}else if(s.parent&&s.parent.p)f=Math.max(f,s.parent.p.hy);return f;}
+function updateChapters(){for(let k=1;k<=chapter;k++){let b=0;steps.forEach(x=>{if(x.p&&(x.sec||0)<k)b=Math.max(b,x.p.hy+x.h);});chapTop[k]=b?b+GAP*1.6:0;}}
+function allLines(){const out=[];steps.forEach(s=>{if(s.str&&s.str.q&&s.parent&&!s.folded&&!s.parent.folded)out.push([s.str.q,s,s.parent]);});rels.forEach(r=>{if(r.q&&!r.onStr)out.push([r.q,r.a,r.b]);});if(typeof progLinks!=='undefined')progLinks.forEach(L=>{if(L.q)out.push([L.q,L.a,L.b]);});return out;}
+function crossed(x,y,w,h,me,M=16){for(const [q,u,v] of allLines()){if(u===me||v===me)continue;for(let k=1;k<12;k++){const [px,py]=qAt(q,k/12);if(px>x-M&&px<x+w+M&&py>y-M&&py<y+h+M)return true;}}return false;}
+function spotNear(s,a){const W=W_(),w=Math.min(s.w,W),h=s.h,others=allObjs().filter(o=>o!==s&&o.p);if(!others.length)return[0,10];a=a&&a.p?a:others[others.length-1];
+  const xs=new Set([0,Math.max(0,W-w)]),ys=new Set([0]);others.forEach(o=>{xs.add(o.p.hx);xs.add(o.p.hx+o.w+GAP);xs.add(o.p.hx+o.w-w);xs.add(o.p.hx-w-GAP);ys.add(o.p.hy);ys.add(o.p.hy+o.h+GAP);});
+  const free=(x,y)=>others.every(o=>x+w+GAP<=o.p.hx+1||o.p.hx+o.w+GAP<=x+1||y+h+GAP<=o.p.hy+1||o.p.hy+o.h+GAP<=y+1);
+  const acx=a.p.hx+a.w/2,acy=a.p.hy+a.h/2;let best=null,bs=1e18;
+  updateChapters();const fl=floorOf(s);ys.add(fl);for(let x of xs){x=clamp(x,0,Math.max(0,W-w));for(const y of ys){if(y<fl-1||!free(x,y)||crossed(x,y,w,h,s))continue;const sc=(y-fl)*1.1+Math.hypot(x+w/2-acx,y+h/2-acy)*.45+(s.kind!=='thought'&&s.branch&&x<a.p.hx?120:0);if(sc<bs){bs=sc;best=[x,y];}}}
+  if(!best){const bottom=others.reduce((m,o)=>Math.max(m,o.p.hy+o.h),fl-GAP);best=[clamp(a.p.hx,0,Math.max(0,W-w)),bottom+GAP];}return best;}
+function placeIdea(s,anchor){const W=W_();s.w=Math.min(s.el.offsetWidth,W);s.el.style.width=s.w<s.el.offsetWidth?s.w+'px':'';s.h=s.el.offsetHeight;const [x,y]=spotNear(s,anchor);
+  s.p={x,y:y+26,hx:x,hy:y,ph:Math.random()*6.28,pin:false};s.el.style.transform=`translate(${x}px,${y+26}px)`;}
+function showIdea(s){if(!s.p||touringFast)return;const r=$('steps').getBoundingClientRect(),top=r.top+scrollY+s.p.hy,vh=innerHeight;if(top<scrollY+80||top+Math.min(s.h,vh*.5)>scrollY+vh-220)scrollTo({top:Math.max(0,top-vh*.32),behavior:calm?'auto':'smooth'});}
+function bindDrag(s){let st=null;s.el.addEventListener('pointerenter',()=>rels.forEach(r=>{if(r.a===s||r.b===s)r.w.classList.add('peek');}));s.el.addEventListener('pointerleave',()=>rels.forEach(r=>{if(r.a===s||r.b===s)r.w.classList.remove('peek');}));s.el.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('.handle,button,a,textarea,.CodeMirror'))return;st={x:e.clientX,y:e.clientY,hx:s.p.hx,hy:s.p.hy,id:e.pointerId,go:false};});
+  s.el.addEventListener('pointermove',e=>{if(!st)return;const dx=e.clientX-st.x,dy=e.clientY-st.y;if(!st.go&&Math.hypot(dx,dy)>5){st.go=true;s.p.pin=true;s.el.classList.add('drag');try{s.el.setPointerCapture(st.id);}catch(_){}}
+    if(st.go){s.p.hx=s.p.x=Math.max(0,st.hx+dx);s.p.hy=s.p.y=Math.max(0,st.hy+dy);e.preventDefault();}});
+  const up=e=>{if(st&&st.go){s.p.pin=false;s.userPlaced=true;s.el.classList.remove('drag');lastAct=Date.now();stir(.6);}else if(st&&!e.target.closest('.handle,button,a,textarea'))setTip(s,true);st=null;};s.el.addEventListener('pointerup',up);s.el.addEventListener('pointercancel',up);}
+function edgePt(cx,cy,w,h,dx,dy){const t=Math.min(Math.abs(dx)>1e-6?(w/2+8)/Math.abs(dx):1e9,Math.abs(dy)>1e-6?(h/2+8)/Math.abs(dy):1e9);return[cx+dx*t,cy+dy*t];}
+function tick(now){frameN++;const dt=Math.min(200,now-(lastT||now));lastT=now;placedW.length=0;try{flyStep(dt);}catch(_){}energy*=Math.pow(.5,dt/5500);if(energy<.003)energy=0;const still=settled||energy===0;
+  if(still&&lineWakes<4&&frameN%30===15&&allObjs().some(x=>x.p&&!x.p.pin&&crossed(x.p.hx,x.p.hy,x.w,x.h,x,4))){lineWakes++;stir(.35);}
+  if(still&&frameN%30===0){const o=allObjs().filter(x=>x.p);outer:for(let i=0;i<o.length;i++)for(let j=i+1;j<o.length;j++){const a=o[i],b=o[j];if(Math.min(a.p.hx+a.w,b.p.hx+b.w)-Math.max(a.p.hx,b.p.hx)>4&&Math.min(a.p.hy+a.h,b.p.hy+b.h)-Math.max(a.p.hy,b.p.hy)>4){stir(.3);break outer;}}}
+  const ideas=allObjs().filter(s=>s.p),W=W_(),A=calm?0:9*Math.min(1,energy*1.4);
+  if(frameN%20===0)ideas.forEach(s=>{if(!s.el.style.width){s.w=s.el.offsetWidth;}s.h=s.el.offsetHeight;s.t=tightOf(s);});
+  if(!still){for(let i=0;i<ideas.length;i++)for(let j=i+1;j<ideas.length;j++){const a=ideas[i],b=ideas[j],pad=GAP-8;const ox=Math.min(a.p.hx+a.w,b.p.hx+b.w)-Math.max(a.p.hx,b.p.hx)+pad,oy=Math.min(a.p.hy+a.h,b.p.hy+b.h)-Math.max(a.p.hy,b.p.hy)+pad;
+      if(ox>0&&oy>0){const older=a.id<b.id;const fa=a.p.pin?0:b.p.pin?2:(older?.35:1.65),fb=b.p.pin?0:a.p.pin?2:(older?1.65:.35);if(ox<oy&&W>700){const d=(a.p.hx+a.w/2<b.p.hx+b.w/2?-1:1)*Math.min(ox,40)*.05;a.p.hx+=d*fa;b.p.hx-=d*fb;}else{const d=(a.p.hy+a.h/2<b.p.hy+b.h/2?-1:1)*Math.min(oy,40)*.05;a.p.hy+=d*fa;b.p.hy-=d*fb;}}}
+    // every idea keeps its distance from the others (softly, more strongly the closer they are), while gravity draws everything up the page
+    const e=Math.min(1,energy*2.5),RANGE=118,GRAV=1.15;
+    const wroom=new Map();rels.forEach(r=>{if(r.ww){wroom.set(r.a.id+'|'+r.b.id,r);wroom.set(r.b.id+'|'+r.a.id,r);}});
+    for(let i=0;i<ideas.length;i++)for(let j=i+1;j<ideas.length;j++){const a=ideas[i],b=ideas[j];if(a.p.pin&&b.p.pin)continue;
+      const gx=Math.max(b.p.hx-(a.p.hx+a.w),a.p.hx-(b.p.hx+b.w)),gy=Math.max(b.p.hy-(a.p.hy+a.h),a.p.hy-(b.p.hy+b.h));
+      const wr=wroom.get(a.id+'|'+b.id),reach=RANGE+(wr&&gx>gy?wr.ww*.6:0);const dist=Math.hypot(Math.max(gx,0),Math.max(gy,0));if(dist>=reach)continue;
+      let dx=(b.p.hx+b.w/2)-(a.p.hx+a.w/2),dy=(b.p.hy+b.h/2)-(a.p.hy+a.h/2);if(gx>gy)dy*=.25;else dx*=.25;const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
+      const f=Math.min(4,(reach-dist)*.034)*e,wa=a.p.pin?0:b.p.pin?1:.5,wb=b.p.pin?0:a.p.pin?1:.5;a.p.hx-=dx*f*wa;a.p.hy-=dy*f*wa;b.p.hx+=dx*f*wb;b.p.hy+=dy*f*wb;}
+    ideas.forEach(s=>{if(!s.p.pin)s.p.hy-=GRAV*e;});
+    // ideas step out of the way of lines that are not theirs
+    const lines=allLines();
+    for(const [q,u,v] of lines)for(let k=1;k<12;k++){const [px,py]=qAt(q,k/12);for(const s of ideas){if(s===u||s===v||s.p.pin)continue;const M=14;
+      if(px>s.p.hx-M&&px<s.p.hx+s.w+M&&py>s.p.hy-M&&py<s.p.hy+s.h+M){const dx=(s.p.hx+s.w/2)-px,dy=(s.p.hy+s.h/2)-py,d=Math.hypot(dx,dy)||1;s.p.hx+=dx/d*.7*e;s.p.hy+=dy/d*.7*e;}}}
+    if(frameN%6===0)updateChapters();ideas.forEach(s=>{s.p.hx=clamp(s.p.hx,0,Math.max(0,W-s.w));s.p.hy=Math.max(0,s.p.pin?s.p.hy:floorOf(s),s.p.hy);});}
+  for(let i=0;i<ideas.length;i++)for(let j=i+1;j<ideas.length;j++){const a=ideas[i],b=ideas[j],m=(a.parent===b||b.parent===a)?28:16;const ox=Math.min(a.p.hx+a.w,b.p.hx+b.w)-Math.max(a.p.hx,b.p.hx)+m,oy=Math.min(a.p.hy+a.h,b.p.hy+b.h)-Math.max(a.p.hy,b.p.hy)+m;
+    if(ox>0&&oy>0){const wa=a.p.pin?0:b.p.pin?1:.5,wb=b.p.pin?0:a.p.pin?1:.5;if(ox<oy&&W>700){const d=a.p.hx+a.w/2<b.p.hx+b.w/2?-1:1;a.p.hx+=d*ox*wa;b.p.hx-=d*ox*wb;}else{const d=a.p.hy+a.h/2<b.p.hy+b.h/2?-1:1;a.p.hy+=d*oy*wa;b.p.hy-=d*oy*wb;}a.p.hy=Math.max(0,a.p.hy);b.p.hy=Math.max(0,b.p.hy);if(still)stir(.25);}}
+  let bottom=0;ideas.forEach(s=>{const p=s.p,t=now/1000;const wx=p.pin?0:A*Math.sin(t*.23+p.ph),wy=p.pin?0:A*.6*Math.cos(t*.17+p.ph*1.3);p.x+=(p.hx+wx-p.x)*.07;p.y+=(p.hy+wy-p.y)*.07;if(still&&!p.pin&&Math.abs(p.hx-p.x)<.08&&Math.abs(p.hy-p.y)<.08){p.x=p.hx;p.y=p.hy;}s.el.style.transform=`translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;bottom=Math.max(bottom,p.hy+s.h);if(s.self)s.self();});
+  $('steps').style.height=(bottom+90)+'px';
+  const RS=routeSig(ideas);
+  ideas.forEach(s=>{const b=s.parent;if(!s.str||!b||!b.p)return;const R=route2(b,s,s.str,RS,ideas,true);
+    if(!R){s.str.q=null;s.str.path.setAttribute('d','');s.str.k1.setAttribute('cx',-99);s.str.k2.setAttribute('cx',-99);return;}
+    s.str.q={pts:R.pts};s.str.path.setAttribute('d',R.d);const p0=R.pts[0],p1=R.pts[R.pts.length-1];s.str.k1.setAttribute('cx',p0[0].toFixed(1));s.str.k1.setAttribute('cy',p0[1].toFixed(1));s.str.k2.setAttribute('cx',p1[0].toFixed(1));s.str.k2.setAttribute('cy',p1[1].toFixed(1));});
+  rels.forEach(r=>{const a=r.a,b=r.b;const gone=a.folded||b.folded;if(r.path)r.path.style.display=gone?'none':'';r.w.style.display=gone?'none':'';if(gone){setHole(r,0,0,0,0);return;}if(!a.p||!b.p)return;if(frameN%30===1||!r.ww){r.ww=r.w.offsetWidth;r.wh=r.w.offsetHeight;}
+    if(r.onStr){const q=r.onStr.str&&r.onStr.str.q;if(q)placeWhisper(r,q,ideas);else{r.w.classList.add('hid');setHole(r,0,0,0,0);}return;}
+    const peek=r.w.classList.contains('peek'),R=route2(a,b,r,RS,ideas,peek);
+    // a Link is a quiet aside: drawn only when it can cross open paper directly (or while you hover its idea)
+    if(!R||(R.detour&&!peek)){r.path.setAttribute('d','');r.q=null;r.w.classList.add('hid');setHole(r,0,0,0,0);return;}
+    r.path.setAttribute('d',R.d);r.q={pts:R.pts};r.path.classList.toggle('peek',peek);placeWhisper(r,r.q,ideas);});
+  // a program line that would sit on the Thread is not drawn twice
+  progLinks.forEach(L=>{const a=L.a,b=L.b;const dup=b.parent===a||a.parent===b;L.path.style.display=a.folded||b.folded||dup?'none':'';if(dup||a.folded||b.folded||!a.p||!b.p){L.q=null;return;}const R=route2(a,b,L,RS,ideas,true);if(!R){L.q=null;L.path.setAttribute('d','');return;}L.q={pts:R.pts};L.path.setAttribute('d',R.d);});
+  ideas.forEach(s=>{const t=TT(s);setHole(s,s.p.x+t.x-5,s.p.y+t.y-4,t.w+10,t.h+8);});
+}
+let lastFrame=0;function frame(now){lastFrame=performance.now();try{tick(now);}catch(e){console.error(e);}requestAnimationFrame(frame);}requestAnimationFrame(frame);
+setInterval(()=>{if(performance.now()-lastFrame>250){try{tick(performance.now());}catch(e){console.error(e);}}},40);
+// now and then an idea decides for itself to sit nearer the one it belongs with
+setInterval(()=>{if(settled||touring||movedThisTurn||Date.now()-lastAct<9000||Date.now()-lastAct>40000||!rels.length)return;let best=null,bs=1.6;rels.forEach(r=>{if(!r.a.p||!r.b.p)return;const d=Math.hypot((r.a.p.hx+r.a.w/2)-(r.b.p.hx+r.b.w/2),(r.a.p.hy+r.a.h/2)-(r.b.p.hy+r.b.h/2)),q=d/((r.a.w+r.b.w)/2+90);if(q>bs){bs=q;best=r;}});
+  if(!best)return;const s=best.a,o=best.b;movedThisTurn=true;stir(.7);const [x,y]=spotNear(s,o);s.p.hx=x;s.p.hy=Math.max(y,0);},15000);
+let touringFast=false,energy=1,lastT=0,tip=null,movedThisTurn=false;
+function stir(v=1){energy=Math.max(energy,v);}
+addEventListener('resize',()=>stir(.5));
+// a whisper sits on its own line, at the clearest point along it, never on top of an idea
+const placedW=[];
+function placeWhisper(r,q,ideas){const at=t=>qAt(q,t);let best=null,bs=1e18;
+  for(const t of [.5,.4,.6,.3,.7,.22,.78]){const [x,y]=at(t),L=x-r.ww/2-6,T=y-r.wh/2-3,Rr=L+r.ww+12,B=T+r.wh+6;let ov=0;
+    for(const s of ideas){const t=TT(s),sx=s.p.x+t.x,sy=s.p.y+t.y;const ox=Math.min(Rr,sx+t.w)-Math.max(L,sx),oy=Math.min(B,sy+t.h)-Math.max(T,sy);if(ox>0&&oy>0)ov+=ox*oy;}
+    for(const w of placedW){const ox=Math.min(Rr,w[2])-Math.max(L,w[0]),oy=Math.min(B,w[3])-Math.max(T,w[1]);if(ox>0&&oy>0)ov+=ox*oy;}
+    const sc=ov*10+Math.abs(t-.5)*40;if(sc<bs){bs=sc;best=[x,y];}}
+  const [x,y]=best,clear=bs<40;r.w.classList.toggle('hid',!clear);r.w.classList.add('placed');r.w.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;if(clear||r.w.classList.contains('peek')){setHole(r,x-r.ww/2-7,y-r.wh/2-2,r.ww+14,r.wh+4);placedW.push([x-r.ww/2-6,y-r.wh/2-3,x+r.ww/2+6,y+r.wh/2+3]);}else setHole(r,0,0,0,0);}
+// the ink an idea actually covers (its words, figures and boxes), not the box it lives in
+const TT=s=>s.t||{x:0,y:0,w:s.w,h:s.h};
+let frameMode='card';try{frameMode=localStorage.getItem('inkFrames')||'card';}catch(_){}
+function setFrames(m){frameMode=m;document.documentElement.dataset.frame=m;const b=document.getElementById('frames');if(b)b.textContent='frames: '+m;try{localStorage.setItem('inkFrames',m);}catch(_){}steps.concat(typeof thoughts!=='undefined'?thoughts:[]).forEach(s=>{s.t=null;});if(typeof stir==='function')stir(.8);}
+setFrames(frameMode);
+function setTheme(t){document.documentElement.dataset.theme=t;document.getElementById('theme').textContent=t==='dark'?'light':'dark';try{localStorage.setItem('inkTheme',t);}catch(_){}}
+setTheme(document.documentElement.dataset.theme||'light');document.getElementById('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');document.getElementById('frames').onclick=()=>setFrames({line:'card',card:'none',none:'line'}[frameMode]);
+function tightOf(s){if(frameMode!=='none'&&s.kind!=='thought'&&s.kind!=='claim'){const o=frameMode==='line'?7:0;return{x:-o,y:-o,w:s.el.offsetWidth+2*o,h:s.el.offsetHeight+2*o};}const er=s.el.getBoundingClientRect();let L=1e9,T=1e9,Rr=-1e9,B=-1e9;const add=r=>{if(!r||r.width<1||r.height<1)return;L=Math.min(L,r.left);T=Math.min(T,r.top);Rr=Math.max(Rr,r.right);B=Math.max(B,r.bottom);};
+  s.el.querySelectorAll('svg:not(.frame),.claim,math,textarea,.CodeMirror').forEach(n=>{if(!n.closest('.claim')||n.classList.contains('claim'))add(n.getBoundingClientRect());});
+  const tw=document.createTreeWalker(s.el,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.nodeValue.trim()&&!n.parentElement.closest('svg,math,.claim')?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT});const rg=document.createRange();let n;
+  while((n=tw.nextNode())){rg.selectNodeContents(n);for(const r of rg.getClientRects())add(r);}
+  if(L>1e8)return null;return{x:L-er.left,y:T-er.top,w:Rr-L,h:B-T};}
+// lines find their way around cards: try gentle bends, keep the first that crosses nothing (re-checked every few frames)
+function routeQ(x1,y1,x2,y2,u,v,dcx,dcy,key){const mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d;
+  if(key.rt&&frameN-key.rt.f<8)return[mx+key.rt.ox,my+key.rt.oy];
+  const obs=allObjs().filter(o=>o!==u&&o!==v&&o.p&&o.el.style.visibility!=='hidden').map(o=>{const t=TT(o);return[o.p.x+t.x-10,o.p.y+t.y-10,o.p.x+t.x+t.w+10,o.p.y+t.y+t.h+10];});
+  const hits=(ox,oy)=>{const cx=mx+ox,cy=my+oy;let h=0;for(let i=1;i<16;i++){const t=i/16,px=(1-t)*(1-t)*x1+2*(1-t)*t*cx+t*t*x2,py=(1-t)*(1-t)*y1+2*(1-t)*t*cy+t*t*y2;for(const b of obs)if(px>b[0]&&px<b[2]&&py>b[1]&&py<b[3]){h++;break;}}return h;};
+  const base=[dcx-mx,dcy-my],cands=[base];for(const k of [50,-50,100,-100,160,-160,240,-240,340,-340,480,-480,640,-640])cands.push([base[0]+nx*k,base[1]+ny*k]);
+  let best=base,bh=1e9;for(const c of cands){const h=hits(c[0],c[1]);if(h<bh){bh=h;best=c;if(!h)break;}}
+  // keep the previous route if it is still as good, so lines do not twitch
+  if(key.rt&&hits(key.rt.ox,key.rt.oy)<=bh)best=[key.rt.ox,key.rt.oy];key.rt={f:frameN,ox:best[0],oy:best[1],h:bh};return[mx+best[0],my+best[1]];}
+// ---- ROUTER v2 : ports on facing sides, S-curves, gutter routes with rounded corners, all inside the Board ----
+const PORT=14,CORNER=16;
+function boxOf(o){const t=TT(o);return[o.p.x+t.x,o.p.y+t.y,o.p.x+t.x+t.w,o.p.y+t.y+t.h];}
+function routeSig(ideas){return ideas.map(o=>boxOf(o).map(v=>Math.round(v/3)).join(',')).join(';')+'|'+W_();}
+function ports(A,B){const gx=Math.max(B[0]-A[2],A[0]-B[2]),gy=Math.max(B[1]-A[3],A[1]-B[3]);if(gx<0&&gy<0)return null;
+  const mid=(lo1,hi1,lo2,hi2,c1,c2,m)=>{const lo=Math.max(lo1,lo2)+m,hi=Math.min(hi1,hi2)-m;if(hi-lo>=0){const v=(lo+hi)/2;return[v,v];}return[clamp(c2,lo1+m,hi1-m),clamp(c1,lo2+m,hi2-m)];};
+  if(gy>=gx){const down=B[1]>=A[3]-1,[xa,xb]=mid(A[0],A[2],B[0],B[2],(A[0]+A[2])/2,(B[0]+B[2])/2,18);
+    return down?{p1:[xa,A[3]],n1:[0,1],p2:[xb,B[1]],n2:[0,-1],gap:gy}:{p1:[xa,A[1]],n1:[0,-1],p2:[xb,B[3]],n2:[0,1],gap:gy};}
+  const right=B[0]>=A[2]-1,[ya,yb]=mid(A[1],A[3],B[1],B[3],(A[1]+A[3])/2,(B[1]+B[3])/2,12);
+  return right?{p1:[A[2],ya],n1:[1,0],p2:[B[0],yb],n2:[-1,0],gap:gx}:{p1:[A[0],ya],n1:[-1,0],p2:[B[2],yb],n2:[1,0],gap:gx};}
+function segHits(x1,y1,x2,y2,obs){for(const b of obs){if(Math.max(x1,x2)>b[0]&&Math.min(x1,x2)<b[2]&&Math.max(y1,y2)>b[1]&&Math.min(y1,y2)<b[3])return true;}return false;}
+function ptsHit(P,obs){for(let i=1;i<P.length-1;i++){const [x,y]=P[i];for(const b of obs)if(x>b[0]&&x<b[2]&&y>b[1]&&y<b[3])return true;}return false;}
+function route2(a,b,key,sig,ideas,allowDetour){const A=boxOf(a),B=boxOf(b),W=W_(),H=Math.max($('steps').offsetHeight,A[3],B[3])+60;
+  if(key.rt2&&key.rt2.sig===sig&&key.rt2.allow===allowDetour)return key.rt2.R;
+  if(key.rt2&&frameN-key.rt2.f<4&&key.rt2.allow===allowDetour)return key.rt2.R; // throttle while things move
+  const P=ports(A,B);let R=null;
+  if(P){const {p1,n1,p2,n2}=P,o1=[p1[0]+n1[0]*4,p1[1]+n1[1]*4],o2=[p2[0]+n2[0]*4,p2[1]+n2[1]*4],gap=Math.hypot(o2[0]-o1[0],o2[1]-o1[1]);
+    if(P.gap>=10){const obs=ideas.filter(o=>o!==a&&o!==b&&o.el.style.visibility!=='hidden').map(o=>{const q=boxOf(o);return[q[0]-8,q[1]-8,q[2]+8,q[3]+8];});
+      // direct S-curve: handles leave along the side normals, never longer than half the gap, so it cannot loop
+      const h=Math.min(90,Math.max(6,P.gap*.5)),c1=[o1[0]+n1[0]*h,o1[1]+n1[1]*h],c2=[o2[0]+n2[0]*h,o2[1]+n2[1]*h],pts=[];
+      for(let i=0;i<=24;i++){const t=i/24,u=1-t;pts.push([u*u*u*o1[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*o2[0],u*u*u*o1[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*o2[1]]);}
+      if(!ptsHit(pts,obs))R={d:`M${o1[0].toFixed(1)} ${o1[1].toFixed(1)} C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${o2[0].toFixed(1)} ${o2[1].toFixed(1)}`,pts,detour:false};
+      else if(allowDetour){const all=obs.concat([[A[0]-8,A[1]-8,A[2]+8,A[3]+8],[B[0]-8,B[1]-8,B[2]+8,B[3]+8]]),g=gutter(o1,n1,o2,n2,all,W,H);if(g)R=g;else R={d:`M${o1[0]} ${o1[1]} C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${o2[0]} ${o2[1]}`,pts,detour:true};}
+      else R={d:'',pts,detour:true};}}
+  key.rt2={sig,f:frameN,R,allow:allowDetour};return R;}
+// orthogonal shortest path along the gutters between cards (few bends), drawn with rounded corners
+function gutter(o1,n1,o2,n2,obs,W,H){const s1=[o1[0]+n1[0]*PORT,o1[1]+n1[1]*PORT],s2=[o2[0]+n2[0]*PORT,o2[1]+n2[1]*PORT];
+  const xs=new Set([s1[0],s2[0],10,W-10]),ys=new Set([s1[1],s2[1],H-10]);obs.forEach(b=>{xs.add(b[0]-10);xs.add(b[2]+10);ys.add(b[1]-10);ys.add(b[3]+10);});
+  const X=[...xs].filter(x=>x>=6&&x<=W-6).sort((p,q)=>p-q),Y=[...ys].filter(y=>y>=6&&y<=H).sort((p,q)=>p-q),nx=X.length,ny=Y.length;
+  const si=X.indexOf(s1[0]),sj=Y.indexOf(s1[1]),ti=X.indexOf(s2[0]),tj=Y.indexOf(s2[1]);if(si<0||sj<0||ti<0||tj<0)return null;
+  const D=[[1,0],[-1,0],[0,1],[0,-1]],dir0=D.findIndex(d=>d[0]===Math.sign(n1[0])&&d[1]===Math.sign(n1[1])),dirT=D.findIndex(d=>d[0]===-Math.sign(n2[0])&&d[1]===-Math.sign(n2[1]));
+  const N=nx*ny*4,dist=new Float64Array(N).fill(Infinity),prev=new Int32Array(N).fill(-1),heap=[];const id=(i,j,d)=>(j*nx+i)*4+d;
+  const push=(c,v)=>{heap.push([c,v]);let k=heap.length-1;while(k){const p=(k-1)>>1;if(heap[p][0]<=heap[k][0])break;[heap[p],heap[k]]=[heap[k],heap[p]];k=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let k=0;for(;;){const l=2*k+1,r=l+1;let m=k;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===k)break;[heap[m],heap[k]]=[heap[k],heap[m]];k=m;}}return top;};
+  const s=id(si,sj,dir0);dist[s]=0;push(0,s);let end=-1;
+  while(heap.length){const [c,v]=pop();if(c>dist[v])continue;const d=v%4,cell=(v-d)/4,i=cell%nx,j=(cell-i)/nx;if(i===ti&&j===tj){end=v;break;}
+    for(let e=0;e<4;e++){if(e===(d^1))continue;const ii=i+D[e][0],jj=j+D[e][1];if(ii<0||jj<0||ii>=nx||jj>=ny)continue;
+      if(segHits(X[i],Y[j],X[ii],Y[jj],obs))continue;const nc=c+Math.abs(X[ii]-X[i])+Math.abs(Y[jj]-Y[j])+(e!==d?70:0)+((ii===ti&&jj===tj&&e!==dirT)?70:0),w=id(ii,jj,e);
+      if(nc<dist[w]){dist[w]=nc;prev[w]=v;push(nc,w);}}}
+  if(end<0)return null;const path=[];for(let v=end;v>=0;v=prev[v]){const d=v%4,cell=(v-d)/4,i=cell%nx,j=(cell-i)/nx;path.push([X[i],Y[j]]);}path.reverse();
+  const P=[o1,...path,o2],C=[P[0]];for(let k=1;k<P.length-1;k++){const a=C[C.length-1],b=P[k],c=P[k+1];if((Math.abs(a[0]-b[0])<.5&&Math.abs(b[0]-c[0])<.5)||(Math.abs(a[1]-b[1])<.5&&Math.abs(b[1]-c[1])<.5))continue;C.push(b);}C.push(P[P.length-1]);
+  let d=`M${C[0][0].toFixed(1)} ${C[0][1].toFixed(1)}`;const pts=[C[0]];
+  for(let k=1;k<C.length;k++){const a=C[k-1],b=C[k];if(k<C.length-1){const c=C[k+1],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(CORNER,l1/2,l2/2),u=[(b[0]-a[0])/l1,(b[1]-a[1])/l1],w=[(c[0]-b[0])/l2,(c[1]-b[1])/l2];
+      d+=` L${(b[0]-u[0]*r).toFixed(1)} ${(b[1]-u[1]*r).toFixed(1)} Q${b[0].toFixed(1)} ${b[1].toFixed(1)} ${(b[0]+w[0]*r).toFixed(1)} ${(b[1]+w[1]*r).toFixed(1)}`;}else d+=` L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+    const L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(L/12));for(let i=1;i<=n;i++)pts.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);}
+  return{d,pts,detour:true};}
+function initThreads(){$('threads').innerHTML='<defs><mask id="thrmask" maskUnits="userSpaceOnUse" x="-3000" y="-3000" width="9000" height="90000"><rect x="-3000" y="-3000" width="9000" height="90000" fill="white"/><g id="mholes"></g></mask></defs><g id="gstr" mask="url(#thrmask)"></g><g id="grel" mask="url(#thrmask)"></g>';}
+initThreads();
+function hole(o){if(!o.hole){o.hole=document.createElementNS('http://www.w3.org/2000/svg','rect');o.hole.setAttribute('fill','black');o.hole.setAttribute('rx','6');$('mholes').appendChild(o.hole);}return o.hole;}
+function setHole(o,x,y,w,h){const r=hole(o);r.setAttribute('x',x.toFixed(1));r.setAttribute('y',y.toFixed(1));r.setAttribute('width',Math.max(0,w).toFixed(1));r.setAttribute('height',Math.max(0,h).toFixed(1));}
+function makeString(s){const b=s.parent;if(!b)return;const NS='http://www.w3.org/2000/svg',g=document.createElementNS(NS,'g');g.setAttribute('class','str');
+  const path=document.createElementNS(NS,'path');path.setAttribute('pathLength','1');const k1=document.createElementNS(NS,'circle'),k2=document.createElementNS(NS,'circle');k1.setAttribute('r','2');k2.setAttribute('r','2.4');
+  g.append(path,k1,k2);$('gstr').appendChild(g);s.str={g,path,k1,k2};}
+function setTip(s,byClick){if(s&&s.kind==='thought')return;setTimeout(()=>{if(typeof penUI==='function'&&penMode==='code')penUI();},0);if(tip&&tip.el)tip.el.classList.remove('tip','branch');tip=s;if(!s)return;const newest=steps[steps.length-1];s.el.classList.add('tip');
+  if(byClick&&s!==newest){s.el.classList.add('branch');$('status').textContent=`branching from ${s.no||'the claim'}: your next idea starts a new branch of the thread. Click the board to go back.`;say('branching from '+(s.no||'the claim'));}
+  else if(byClick)$('status').textContent='';}
+$('steps').addEventListener('pointerdown',e=>{if(e.target===$('steps')||e.target.closest('.threads')){if(tip!==steps[steps.length-1]){setTip(steps[steps.length-1]||null);$('status').textContent='';}}});
+
+/* ================= code: Python (Pyodide) or JavaScript, run on the page ================= */
+const hl=src=>esc(src).split('\n').map(l=>l.replace(/(^|\s)(#.*|\/\/.*)$/,'$1<span class="cm">$2</span>')).join('\n');
+let pyP=null;const PYV='https://cdn.jsdelivr.net/npm/pyodide@0.26.4/';
+function loadPy(){if(!pyP)pyP=Promise.race([(async()=>{const m=await import(PYV+'pyodide.mjs');return m.loadPyodide({indexURL:PYV});})(),wait(40000).then(()=>{throw new Error('Python took too long to load');})]).catch(e=>{pyP=null;throw e;});return pyP;}
+async function runPyodide(src){const py=await loadPy();const out=[];py.setStdout({batched:s=>out.push(s)});py.setStderr({batched:s=>out.push(s)});
+  try{const v=await py.runPythonAsync(src,{globals:py.globals.get('dict')()});if(v!==undefined&&v!==null&&!out.length)out.push(String(v));return{out:out.join('\n')};}
+  catch(e){const m=String(e&&e.message||e).trim().split('\n').filter(Boolean);return{out:out.join('\n'),err:m.slice(-1)[0]};}}
+// Python, two ways: Pyodide (real CPython) when this page may download it; otherwise Brython, which arrives as plain scripts from cdnjs
+let engine=null,bryP=null;const BRY='https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/';
+const addScript=u=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=u;t.onload=res;t.onerror=()=>rej(new Error('could not load '+u));document.head.appendChild(t);});
+async function pyodideReachable(){try{const r=await Promise.race([fetch(PYV+'pyodide-lock.json',{method:'HEAD'}),wait(4000).then(()=>null)]);return !!(r&&r.ok);}catch(_){return false;}}
+function loadBry(){if(!bryP)bryP=(async()=>{await addScript(BRY+'brython.min.js');await addScript(BRY+'brython_stdlib.min.js');try{if(typeof brython==='function')brython({debug:0,ids:['__none__']});}catch(_){}})().catch(e=>{bryP=null;throw e;});return bryP;}
+const BRY_PROG="import sys\nfrom browser import window\nclass _W:\n    def write(self, s):\n        window.inkOut_(s)\n    def flush(self):\n        pass\nsys.stdout = _W()\nsys.stderr = _W()\ntry:\n    exec(str(window.inkSrc_), {'__name__': '__main__'})\nexcept BaseException as _e:\n    window.inkErr_(type(_e).__name__ + (': ' + str(_e) if str(_e) else ''))\n";
+async function runBrython(src){await loadBry();const out=[];let err=null;window.inkOut_=x=>out.push(String(x));window.inkErr_=x=>{err=String(x);};window.inkSrc_=src;
+  try{await __BRYTHON__.runPythonSource(BRY_PROG,{});}catch(e){err=err||String(e&&e.message||e).split('\n').filter(Boolean).pop();}
+  return{out:out.join('').replace(/\n$/,''),err:err||undefined};}
+async function runPy(src){if(engine===null)engine=(await pyodideReachable())?'pyodide':'brython';
+  if(engine==='pyodide'){try{return await runPyodide(src);}catch(e){engine='brython';}}
+  return runBrython(src);}
+function runJs(src){const out=[];const c={log:(...a)=>out.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '))};c.error=c.warn=c.log;
+  try{const v=new Function('console',src)(c);if(v!==undefined&&!out.length)out.push(String(v));return{out:out.join('\n')};}catch(e){return{out:out.join('\n'),err:String(e)};}}
+/* ---- programs: code blocks anywhere on the page that run as one program, in the order they were written ---- */
+const progLinks=[];
+function codeHTML(src){const rows=Math.min(24,Math.max(2,src.split('\n').length));return `<div class="cohead"><span class="pname"></span><button class="run" type="button">▶ run</button></div><textarea class="codebox" spellcheck="false" autocapitalize="off" autocomplete="off" rows="${rows}">${esc(src)}</textarea><div class="out"></div>`;}
+const progBlocks=prog=>steps.filter(b=>b.kind==='code'&&b.prog===prog&&!b.el.classList.contains('struck'));
+function relabel(){const seen={};steps.filter(b=>b.kind==='code').forEach(b=>{const bl=progBlocks(b.prog),i=bl.indexOf(b);const lab=b.el.querySelector('.pname');if(lab)lab.textContent=`program ${b.prog}${bl.length>1?` · ${i+1} of ${bl.length}`:''}${b.dirty?' · edited':''}`;});
+  // link consecutive blocks of each program with a dashed program line
+  const want=[];[...new Set(steps.filter(b=>b.kind==='code').map(b=>b.prog))].forEach(pg=>{const bl=progBlocks(pg);for(let i=1;i<bl.length;i++)want.push([bl[i-1],bl[i]]);});
+  progLinks.forEach(L=>{if(!want.some(w=>w[0]===L.a&&w[1]===L.b)){L.path.remove();L.dead=true;}});for(let i=progLinks.length-1;i>=0;i--)if(progLinks[i].dead)progLinks.splice(i,1);
+  want.forEach(([a,b])=>{if(progLinks.some(L=>L.a===a&&L.b===b))return;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('class','prog');$('grel').appendChild(path);progLinks.push({a,b,path});});}
+function wireCode(s){const ta=s.el.querySelector('.codebox');const fit=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight+2,innerHeight*.7)+'px';};
+  const widen=()=>{if(s.userSized)return;ta.style.width=Math.min(Math.max(320,Math.max(...ta.value.split('\n').map(l=>l.length))*8.6+34),W_()-30)+'px';};widen();setTimeout(fit,0);
+  ta.addEventListener('pointerdown',e=>{const r=ta.getBoundingClientRect();if(e.clientX>r.right-18&&e.clientY>r.bottom-18)s.userSized=true;});
+  ta.addEventListener('input',()=>{s.raw=ta.value;widen();if(!s.userSized)fit();s.text='[code] '+s.raw.split('\n')[0];if(!s.dirty){s.dirty=true;relabel();}});
+  ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.shiftKey||e.metaKey||e.ctrlKey)){e.preventDefault();runProgram(s);return;}codeKeys(ta,e);});
+  new ResizeObserver(()=>{s.el.style.maxWidth='none';stir(.5);}).observe(ta);
+  s.el.querySelector('.run').onclick=()=>runProgram(s);relabel();if(window.CodeMirror)upgradeBlock(s);}
+// run every block of the program together, as one source; each block's output lands under it
+async function runProgram(s){const bl=progBlocks(s.prog);bl.forEach(b=>{b.dirty=false;b.el.querySelector('.out').innerHTML='<span class="lbl running">'+(s.lang==='py'&&!pyP&&!bryP?'waking Python':'running')+'</span>';});relabel();
+  const mark=i=>s.lang==='js'?`console.log("\\u001e${i}");`:`print("\\u001e${i}")`;const src=bl.map((b,i)=>mark(i)+'\n'+b.raw).join('\n');let r;
+  try{r=s.lang==='js'?runJs(src):await runPy(src);}catch(e){r={out:'',err:'Python could not start on this page ('+String(e.message||e).slice(0,80)+'). JavaScript still runs: start the block with ```js.'};}
+  const segs={};let cur=-1;String(r.out||'').split('\n').forEach(l=>{const m=l.match(/^\u001e(\d+)$/);if(m){cur=+m[1];segs[cur]=[];}else if(cur>=0)segs[cur].push(l);});
+  const failed=r.err?Math.max(cur,0):-1;let mine=null;
+  bl.forEach((b,i)=>{const box=b.el.querySelector('.out'),o=(segs[i]||[]).join('\n').replace(/\n+$/,''),reached=i in segs,asserts=/^\s*assert\b/m.test(b.raw);
+    box.innerHTML=`<span class="lbl">out</span>`+(o?`<pre>${esc(o.slice(-2000))}</pre>`:'')+(i===failed?`<pre class="bad">${esc(r.err)}</pre>`:'')+(!reached&&!(i===failed)?'<span class="ok">(not reached)</span>':'')+(reached&&i!==failed&&(failed<0||i<failed)&&asserts?'<span class="ok">✓ every assert holds</span>':'')+(reached&&!o&&i!==failed&&!asserts?'<span class="ok">(nothing printed)</span>':'');
+    pen(box,{dur:1,scale:3});if(b===s)mine={out:o,err:i===failed?r.err:undefined};});stir(.5);return mine||{out:'',err:r.err};}
+async function runInto(box,lang,src){box.innerHTML='<span class="lbl running">'+(lang==='py'&&!pyP&&!bryP?'waking Python':'running')+'</span>';let r;
+  try{r=lang==='js'?runJs(src):await runPy(src);}catch(e){r={out:'',err:'Python could not start on this page ('+String(e.message||e).slice(0,80)+'). JavaScript still runs: start the block with ```js.'};}
+  const asserts=/^\s*assert\b/m.test(src);box.innerHTML=`<span class="lbl">out</span>`+(r.out?`<pre>${esc(r.out.slice(-2000))}</pre>`:'')+(r.err?`<pre class="bad">${esc(r.err)}</pre>`:'')+(!r.err&&asserts?'<span class="ok">✓ every assert holds</span>':'')+(!r.out&&!r.err&&!asserts?'<span class="ok">(nothing printed)</span>':'');
+  pen(box,{dur:1,scale:3});return r;}
+
+/* ================= reading what you wrote, and placing it ================= */
+function classify(raw){const t=raw.trim();
+  const fence=t.match(/^```\s*([\w+-]*)[ \t]*([\w-]*)\s*\n([\s\S]*?)\n?```\s*$/);if(fence)return{kind:'code',lang:/^(js|javascript)$/i.test(fence[1])?'js':'py',prog:fence[2]||null,src:fence[3]};
+  if(/^```/.test(t))return{kind:'code',lang:'py',src:t.replace(/^```[\w+-]*\s*\n?/,'').replace(/```\s*$/,'')};
+  if(t.includes('\n')&&/(^|\n)\s*(def |import |from \w+ import|for .+ in .+:|while .+:|print\()/.test(t))return{kind:'code',lang:'py',src:t};
+  const dd=t.match(/^\$\$([\s\S]+)\$\$$/);if(dd)return{kind:'eq',tex:dd[1].trim()};
+  const dr=t.match(/^(draw|sketch|plot|diagram|picture)\b\s*:?\s*([\s\S]*)$/i);if(dr)return{kind:'draw',verb:dr[1].toLowerCase(),desc:dr[2].trim()||t};
+  if(/^(claim|therefore|thus|hence|∴)\b/i.test(t))return{kind:'claim',text:t.replace(/^claim\s*:?\s*/i,'')};
+  if(/^(aside|note|n\.b\.)\s*[:\-]/i.test(t))return{kind:'aside',text:t.replace(/^(aside|note|n\.b\.)\s*[:\-]\s*/i,'')};
+  if(t.startsWith('?'))return{kind:'text',ask:true,text:t.slice(1).trim()};
+  if(looksEq(t))return{kind:'eq',tex:toTex(t),plain:t};
+  return{kind:'text',ask:/\?$/.test(t),text:t};}
+function read(t){t=t.toLowerCase();const out=[];if(!world.dice)return out;
+  const km=t.match(/(?:roll )?until (?:about |around )?(\d+)|threshold (?:of |at )?(\d+)/);if(km){const k=+(km[1]||km[2]);if(k>=1&&k<=20){out.push(has('strip')?['k',k]:['strip','The rule: roll below the line, take anything on or above it. Drag the line.',k]);}}
+  if(/\b(ev|expected|average|on average|how much)\b/.test(t)&&!has('curve'))out.push(['curve','Expected winnings for each choice of line. Drag the dot.']);
+  if(/remov\w* the die|die leaves|rolled again|must be rolled/.test(t)){world.rule='leaves';if(!has('loop'))out.push(['loop','Now taking sends the die away: every payout costs a roll first.']);}
+  if(/casino/.test(t)){world.rule='casino';if(!has('casino'))out.push(['casino','The casino may reroll after you take, at no cost in turns to you.']);}
+  return out;}
+let lastAct=Date.now(),quiet=0;
+async function write(text,o={}){text=text.replace(/\s+$/,'');if(!text.trim())return;if(typeof thinkSeq!=='undefined')lastPlain=thinkSeq+1;lastAct=Date.now();quiet=0;settled=false;lineWakes=0;movedThisTurn=false;stir(1);$('status').textContent='';document.body.classList.remove('done');$('end').classList.remove('on');$('steps').classList.remove('done');
+  if(!world.q){if(o.mode==='math')text='$$'+text.replace(/^\s*\$\$|\$\$\s*$/g,'')+'$$';const lo=text.toLowerCase();world.dice=/\bd ?20\b|\bdie\b|\bdice\b/.test(lo)&&/turn/.test(lo);world.topo=/topolog/.test(lo);const mp=MAPS.find(m=>m.match.test(text));eng=mp?engNew(mp):null;setProblem(text);say('Problem: '+text);if(live&&!eng)planLive(text);
+    const s=step('text','Let us find the best way to play.'.replace('the best way to play',world.dice?'the best way to play':'what is asked'),{no:'(0)',raw:'',text:'(start)'});s.tx.style.color='var(--ink2)';
+    if(world.dice){figure(s,'game','The game: a die that starts on 1, a hundred turns, and the money you take.');chipPlay();}
+    flyTo(s.el.querySelector('.mg'));await respond(s,text,'problem');return;}
+  const c0=o.mode==='draw'?{kind:'draw',desc:text.trim().replace(/^(draw|sketch|plot|diagram|picture)\b\s*:?\s*/i,'')||text.trim()}:o.mode==='code'?{kind:'code',lang:o.lang||'py',prog:o.prog||null,src:text}:o.mode==='math'?{kind:'eq',tex:text.replace(/^\s*\$\$|\$\$\s*$/g,'').trim()}:classify(text),c=c0,rv=o.revise;let s;if(detour&&c.kind==='claim')c.kind='text';if(detour&&/^(so|therefore|thus|hence)\b/i.test(text.trim()))detour.conclusion=text.trim();
+  if(c.kind==='aside'){const t=steps[steps.length-1];margin(t,`<span class="who">you</span><span class="yours">${rich(c.text)}</span>`);say('you noted: '+c.text);await respond(t,text,'aside');return;}
+  if(rv&&rv.kind==='code'&&c.kind==='code'){rv.raw=c.src;rv.lang=c.lang;rv.tx.querySelector('pre').innerHTML=hl(c.src);pen(rv.tx.querySelector('pre'),{dur:1.2,down:true});const r=await runInto(rv.tx.querySelector('.out'),c.lang,c.src);await respond(rv,text,'code',{result:r});return;}
+  if(rv)rv.el.classList.add('struck');
+  const no=rv?rv.no.replace(')','′)'):undefined;const ao=rv?{anchor:rv,replaces:true}:{};
+  if(c.kind==='code'){const prog=c.prog||(tip&&tip.kind==='code'&&tip.lang===c.lang?tip.prog:(c.lang==='js'?'js':'main'));s=step('code',codeHTML(c.src),{no,raw:c.src,text:'[code] '+c.src.split('\n')[0],...ao});s.lang=c.lang;s.prog=prog;wireCode(s);say('you wrote code in program '+prog);
+    const r=await runProgram(s);await respond(s,text,'code',{result:r});return;}
+  if(c.kind==='eq'){s=step('eq',tex(c.tex,true),{no,raw:text,text:'[equation] '+c.tex,...ao});s.tex=c.tex;s.plain=c.plain;say('you wrote an equation: '+c.tex);await respond(s,text,'equation');return;}
+  if(c.kind==='draw'){const sk=sketch(c.desc);figN++;const id='f'+figN;
+    s=step('draw',`<div class="bigfig" id="${id}"></div><figcaption><b>Figure ${figN}.</b> ${rich(sk&&sk.cap?sk.cap:c.desc)}</figcaption>`,{no,raw:text,text:'[figure] '+c.desc,...ao});say('you asked for a figure: '+c.desc);
+    s.figs.push({id,kind:sk&&sk.kind?sk.kind:'spec',data:sk&&sk.spec});s.sk=sk;
+    if(sk){drawFig(id,sk.kind||'spec',sk.spec,true);await respond(s,text,'figure',{drawn:true,sk});}
+    else{$(id).innerHTML=`<div style="font:italic 15px var(--serif);color:var(--ink3);padding:30px 0">${live?'inking…':'The page can ink plots (plot x^2 from -2 to 2), arrows (a -> b -> c), number lines and bars by myself; anything else needs Claude allowed.'}</div>`;await respond(s,text,'figure',{drawn:false});}
+    return;}
+  if(c.kind==='claim'){const i=partFor();const lbl=world.parts[i]?world.parts[i].l:'';s=step('claim',claimBox(c.text,lbl),{no:'',raw:text,text:'[claim] '+c.text,pen:false});fixFrame(s.tx.querySelector('.claim'));
+    if(i>=0)fill(i,shortOf(c.text));say('you claimed: '+c.text);await respond(s,text,'claim',{part:i});return;}
+  s=step('text',rich(c.text),{no,ask:c.ask,raw:text,text:c.text,...ao});say('you wrote: '+text);
+  for(const r of read(c.text)){if(r[0]==='k'){setK(r[1]);continue;}figure(s,r[0],r[1],r[0]==='curve'?{rule:world.rule}:undefined);if(r[0]==='strip'){world.k=null;setK(r[2]);}}
+  await respond(s,text,c.ask?'question':'statement');}
+
+/* ================= Flutter: Claude on claude.ai, a few habits without it ================= */
+let sampleFn=null,live=false;(async()=>{try{if(window.claude&&claude.use){sampleFn=await claude.use('sample');live=!!sampleFn;}}catch(_){live=false;}})();
+async function respond(s,line,kind,extra={}){if(kind==='aside'||scripted)return;if(live){const ok=await thinkLive(s,line,kind,extra);if(ok)return;}coach(s,line,kind,extra);}
+const seen={};let quietIx=0;
+function once(k,f,ms=1400){if(seen[k])return false;seen[k]=1;busy(true);setTimeout(()=>{busy(false);f();},ms);return true;}
+function coach(s,line,kind,extra){if(eng){mapCoach(s,line,kind,extra);return;}if(detour&&!live)return;const t=line.toLowerCase(),first=steps[0];
+  if(world.dice&&diceCoach(s,t,kind,extra))return;
+  // general habits, each used once: the unknown, small cases, checking, pictures
+  if(kind==='problem'){once('unknown',()=>{note(s,'What is the unknown, and what are you given? Try the smallest version first.');});return;}
+  if(kind==='equation'&&s.plain){const sides=s.plain.split(/=/);if(sides.length===2){const a=compile(sides[0]),b=compile(sides[1]);if(a&&b&&!/x/i.test(s.plain)){const va=a(0),vb=b(0);once('chk'+s.no,()=>scribble(s,[`left ≈ ${fmtN(va)}`,`right ≈ ${fmtN(vb)} ${Math.abs(va-vb)<1e-9*(1+Math.abs(va))?'✓':'✗ not equal'}`]),900);return;}
+      if(a&&b&&/x/i.test(s.plain)){const g=x=>a(x)-b(x);let roots=[];for(let x=-50;x<50;x+=.01){if(g(x)===0||g(x)*g(x+.01)<0)roots.push(+(x+.005).toFixed(2));}roots=[...new Set(roots)].slice(0,4);if(roots.length){once('roots'+s.no,()=>scribble(s,[`tried x from −50 to 50:`,`true near x ≈ ${roots.join(', ')}`]),1000);return;}}}}
+  if(kind==='equation'&&once('eq',()=>note(s,'Nice. Plot it? Write $plot$ and the right side, with a range.'))){return;}
+  if(kind==='code'&&extra.result&&!extra.result.err&&extra.result.out&&once('code',()=>note(s,`It printed ${String(extra.result.out||'').split('\n').pop().slice(0,24)||'nothing'}. Is that what you expected before you ran it?`)))return;
+  if(kind==='code'&&extra.result&&extra.result.err&&once('codeerr'+s.no,()=>note(s,'Read the last line of the error: it usually names the line to look at.')))return;
+  if(kind==='figure'&&extra.drawn&&extra.sk&&extra.sk.fn&&once('plot'+s.no,()=>{const m=plotMax(extra.sk.fn,extra.sk.x0,extra.sk.x1);note(s,m?`It peaks near $x \\approx ${m.x.toFixed(2)}$, at about ${fmtN(m.y)}.`:'What does the shape tell you that the formula didn’t?');}))return;
+  if(kind==='figure'&&once('fig',()=>note(s,'What does the picture show that the sentence didn’t?')))return;
+  if(kind==='question'&&once('q',()=>note(s,'Good question. What would an answer even look like?')))return;
+  if(kind==='claim'&&once('claimchk',()=>note(s,'Before you trust it: does it hold in the smallest case?')))return;}
+function diceCoach(s,t,kind,extra){const first=steps[0];
+  if(kind==='problem'){once('start',()=>{bet(first,'15');setTimeout(()=>{note(first,'Smallest case first: with one turn left, what would you take?');setTimeout(()=>scribble(first,['$P(f \\ge k) = \\frac{21-k}{20}$','wait $\\approx \\frac{20}{21-k}$ rolls']),2200);},1600);},1800);return true;}
+  if(/one turn|1 turn|last turn/.test(t))return once('one',()=>note(s,'So the line moves as time runs out. Where should it sit with many turns left?'));
+  if(kind==='equation'&&/ev|k/i.test(s.tex||''))return once('evq',()=>{scribble(s,['$k=15$: $(100-\\frac{20}{6})\\cdot 17.5 \\approx 1692$']);setTimeout(()=>note(s,'Plot it from 10 to 20 and see where it peaks.'),1800);});
+  if(kind==='figure'&&extra.sk&&extra.sk.fn&&extra.drawn){const m=plotMax(extra.sk.fn,extra.sk.x0,extra.sk.x1);if(m)return once('peak'+s.no,()=>note(s,`The top sits near ${m.x.toFixed(1)}, but the die only shows whole numbers.`));}
+  if(s.figs.some(f=>f.kind==='curve')&&!seen.curve)return once('curve',()=>{note(s,'Drag the dot. Where does it peak?');setTimeout(()=>scribble(s,['$EV(k) \\approx (100 - w)\\cdot\\frac{k+20}{2}$','$k = 15$: $w = 3.3$, pays $17.5$']),2000);},1600);
+  if(kind==='claim'&&extra.part===0)return once('c1',()=>{openBet(true);note(s,'18. My sealed 15 was low too.');setTimeout(()=>note(s,'Want it exact? A short DP in ``` code would settle it.'),2400);},1200);
+  if(kind==='code'&&extra.result&&/1773/.test(extra.result.out||''))return once('dp',()=>note(s,'Exact: 1773.3. Your formula was right to the dollar.'));
+  if(s.figs.some(f=>f.kind==='loop'))return once('loop',()=>{note(s,'What does taking cost you now?');setTimeout(()=>scribble(s,['take $f$ only if $f \\ge$ a turn’s worth','$6+$: $\\frac{13}{4/3 + 1} \\approx 5.57$']),2000);},1600);
+  if(kind==='claim'&&extra.part===1)return once('c2',()=>scribble(s,['$100 \\times 5.57 \\approx 557$','the last turns shave it to 555']),1200);
+  if(s.figs.some(f=>f.kind==='casino'))return once('cas',()=>note(s,'What does its reroll cost you?'),1600);
+  if(/free roll|costs? (me )?nothing|for free/.test(t)&&seen.cas)return once('star',()=>{margin(s,'<span class="who">Flutter</span>✳ yours. That is the whole of part III.');setTimeout(()=>scribble(s,['its reroll: a fresh face, no turn spent','both use 9: $0.6 \\times 14.5 \\approx 8.7$ a turn']),1800);},1000);
+  if(kind==='claim'&&extra.part===2)return once('c3',()=>note(s,'Three parts, one question each time: what is a turn worth?'),1400);
+  return false;}
+function onK(k){if(k===18&&has('curve')&&!seen.drag18&&!live){seen.drag18=1;const s=steps.find(x=>x.figs.some(f=>f.kind==='curve'));busy(true);setTimeout(()=>{busy(false);openBet(true);note(s,'18 is the top. My sealed 15 was low too. Say it as a claim when you’re sure.');seen.c1=1;},900);}}
+const QUIET_DICE=[['one turn left: roll, and expect $10.5$'],['$k=20$: wait 20 rolls, then 20 a turn','$80 \\times 20 = 1600$'],['$k=17$: $(100-5)\\cdot 18.5 = 1757.5$']];
+setInterval(()=>{if(!world.q||document.body.classList.contains('done')||touring||fly.classList.contains('busy'))return;if(Date.now()-lastAct<40000||quiet>=2)return;quiet++;lastAct=Date.now();const s=steps[steps.length-1];
+  if(live){thinkLive(s,'(they have been quiet for a while: Flutter may write one small thought of his own on the page, or nothing)','quiet',{});return;}
+  if(world.dice&&quietIx<QUIET_DICE.length){busy(true);setTimeout(()=>{busy(false);scribble(s,QUIET_DICE[quietIx++]);},1500);}},5000);
+
+const PROMPT=(line,kind,extra)=>`A person is working a problem on the Board, one sheet of paper in black ink. Vocabulary: the Board (the sheet, a calm, quietly conscious world), the Problem, the Unknowns (parts to find), Ideas (everything the person writes: statements, equations, code, figures, questions, claims), the Thread (the string joining ideas in the order written; Branches start from an earlier idea), Links (dotted lines between related ideas) and their Whispers (what linked ideas say to each other), Flutter (the butterfly) and his Thoughts. You speak for two things.
+The Board: it decides how each idea should sit, inks the drawings they ask for, and gives linked ideas their whispers.
+Flutter: an ink butterfly who travels the strings between ideas and writes his own thoughts straight onto the paper. He is Pólya, Po-Shen Loh, von Neumann and a Jane Street quant in one person: super smart, humble, helpful. His thoughts sit among the person's ideas, so each must earn its place: a sharp question, the smallest case, a quick check of their number, a glimpse of his own working. Never the answer they are working toward, never praise, never grading, never repeating himself. At most one thought most turns; often none.
+He is a real coach who adapts to the path the learner actually takes. If they take another valid route, he follows it and asks what it costs or where it breaks; he does not drag them back to his plan. When a line contains a genuine mistake (false reasoning, a wrong claim, buggy code) he marks it with his red pen and gives a test or counterexample that exposes it, never the fix. A correct but unexpected idea is not a mistake. When a line shows a missing prerequisite, he offers a detour. If they ask for a hint, he climbs one rung of the ladder for the step they are nearest; if they ask to be told, he states that step plainly.
+
+Problem: ${world.q}
+Parts to find: ${world.parts.map((p,i)=>(p.l||(i+1))+': '+(p.text||'not yet')).join('; ')}
+The page so far:
+${steps.map(s=>`#${s.id}${s.parent?' (follows #'+s.parent.id+')':''} ${s.no||'claim'} ${s.text.slice(0,300)}${s.figs.length?' [figure: '+s.figs.map(f=>f.kind).join(', ')+']':''}`).join('\n')}
+${kind==='quiet'?line:`They just wrote this, placed as ${kind}: "${line}"`}${extra.result?`\nIt ran and printed: ${(extra.result.out||'').slice(-400)}${extra.result.err?' error: '+extra.result.err:''}`:''}${kind==='figure'&&!extra.drawn?'\nThey asked for a drawing the page could not make: you must draw it in "figure".':''}
+
+${world.plan?'Flutter\'s hidden plan (adapt it to the learner\'s path): '+JSON.stringify(world.plan).slice(0,2400)+'\nInsights reached so far: '+((world.reached||[]).join('; ')||'none yet')+'\n':''}${detour?'The learner is inside '+(detour.type==='fix'?'Correction '+detour.label+' of':'Detour '+detour.label+' from')+' '+detour.origin.no+': guide only toward that; when they state what they found, suggest returning.\n':''}Flutter has already written: ${thoughts.slice(-6).map(t=>'"'+t.el.innerText.replace(/\s+/g,' ').slice(0,90)+'"').join('; ')||'nothing yet'}
+
+Reply with only a JSON object {"shape":null,"figure":null,"talk":[],"flutter":[],"claim":null}.
+"shape": only if their line would read better another way: {"as":"equation","latex":"..."} when it is really mathematics written in plain text; {"as":"question"}; otherwise null. Never change their meaning.
+"figure": an ink drawing of what the line means, only when they asked for one, or when a picture of exactly what they wrote clearly helps; never one that reveals more than they wrote. Format {"caption":"...","w":360,"h":220,"els":[...]}, els from: {"t":"line","x1":0,"y1":0,"x2":10,"y2":10,"dash":false} {"t":"arrow","x1":..,"y1":..,"x2":..,"y2":..} {"t":"circle","cx":..,"cy":..,"r":..,"fill":false} {"t":"dot","cx":..,"cy":..} {"t":"ellipse","cx":..,"cy":..,"rx":..,"ry":..} {"t":"rect","x":..,"y":..,"w":..,"h":..,"fill":false} {"t":"path","d":"M0 0 C ..."} {"t":"text","x":..,"y":..,"s":"label","size":13,"italic":false,"anchor":"middle"} {"t":"math","x":..,"y":..,"tex":"\\\\frac{a}{b}"} {"t":"plot","fn":"x^2","x0":-2,"x1":2,"box":[44,14,296,170],"mark":"max"}. All coordinates inside w×h. Spare, like a mathematician's sketch: thin lines, few labels. Numbers must be correct.
+"flutter": 0 or 1 (rarely 2) of {"do":"note","text":"at most 16 words, his own voice; $latex$ allowed","about":"#id of the idea it is about"} {"do":"work","lines":["at most 3 short lines of his own working; $latex$ allowed"],"about":"#id"} {"do":"sketch","figure":{same format, w 240, h 140},"caption":"few words","about":"#id"} {"do":"bet","value":"15"} {"do":"open_bet","wrong":true}.
+Also in "flutter": {"do":"redpen","about":"#id","line":"the exact wrong text or code line","text":"a test or counterexample that exposes it, at most 14 words"} {"do":"detour","from":"#id","text":"one line offering a detour into a missing prerequisite"} {"do":"return","text":"one line suggesting they fold the detour and go back"}.
+"reached": names of plan insights the learner has now reached, if any.
+"talk": 0 to 2 things the ideas on the page say to each other now that this line exists. Every idea is a small conscious resident of the page that wants the puzzle solved: {"from":"#5","to":"#2","says":"at most 5 words, first person, light, true"} (ids are the # numbers above; "from" is usually the newest). Only real connections: shared numbers, one explaining or checking or contradicting another.
+"claim": only if they have just stated the answer to a part themselves (not as a claim already): {"part":1,"short":"at most 8 words","statement":"their answer in one or two sentences"}; otherwise null.`;
+async function thinkLive(s,line,kind,extra){$('status').textContent='the ink is settling…';busy(true);flyTo(s&&s.el.querySelector('.mg'));
+  try{const r=await sampleFn.json(PROMPT(line,kind,extra),{modelTier:'quick',cache:false});$('status').textContent='';busy(false);if(!r||typeof r!=='object')return true;
+    if(r.shape&&r.shape.as==='equation'&&r.shape.latex&&s.kind==='text'){const old=s.tx;old.classList.add('melt');await wait(600);s.el.classList.replace('k-text','k-eq');old.classList.remove('melt');old.innerHTML=tex(String(r.shape.latex).slice(0,400),true);s.tex=r.shape.latex;s.kind='eq';pen(old,{dur:1.3});}
+    else if(r.shape&&r.shape.as==='question'&&s.kind==='text')s.el.querySelector('.st').classList.add('ask');
+    if(r.figure&&Array.isArray(r.figure.els)){if(s.kind==='draw'&&!extra.drawn){const f=s.figs[0];f.data=r.figure;drawFig(f.id,'spec',r.figure,true);if(r.figure.caption)s.tx.querySelector('figcaption').innerHTML=`<b>Figure ${f.id.slice(1)}.</b> ${rich(String(r.figure.caption).slice(0,160))}`;}
+      else if(!s.figs.length&&s.kind!=='code'&&s.kind!=='draw'&&s.kind!=='claim')figure(s,'spec',String(r.figure.caption||'').slice(0,160),r.figure);}
+    else if(s.kind==='draw'&&!extra.drawn){const f=s.figs[0];$(f.id).innerHTML='<div style="font:italic 15px var(--serif);color:var(--ink3);padding:30px 0">The page couldn’t see how to draw this. Say it another way?</div>';}
+    for(const m of (Array.isArray(r.flutter)?r.flutter:[]).slice(0,2)){if(!m)continue;const ab=steps[+String(m.about||'').replace('#','')];const s0=s;{const s=ab||s0;
+      if(m.do==='note')note(s,String(m.text||'').slice(0,160));else if(m.do==='work'&&Array.isArray(m.lines))scribble(s,m.lines.slice(0,3).map(x=>String(x).slice(0,80)));
+      else if(m.do==='sketch'&&m.figure)marginSketch(s,m.figure,String(m.caption||'').slice(0,60));else if(m.do==='code'&&m.src)await marginCode(s,String(m.src).slice(0,800));
+      else if(m.do==='bet')bet(s,String(m.value).slice(0,6));else if(m.do==='open_bet')openBet(!!m.wrong);
+      else if(m.do==='redpen')redPen(s,{say:String(m.text||'Test it on a small case.').slice(0,120),line:String(m.line||'').slice(0,120)});
+      else if(m.do==='detour'&&!detour)offerChain(s,'detour',{offer:String(m.text||'Worth a detour.').slice(0,120)});
+      else if(m.do==='return'&&detour)think(s,`${rich(String(m.text||'Fold it and go back.').slice(0,120))} <button class="dret" type="button">↩ fold and go back</button>`);}}
+    if(Array.isArray(r.reached))world.reached=[...new Set([...(world.reached||[]),...r.reached.map(String)])].slice(-20);
+    for(const t of (Array.isArray(r.talk)?r.talk:[]).slice(0,2)){const a=steps[+String(t.from||'').replace('#','')],b=steps[+String(t.to||'').replace('#','')];if(a&&b&&a!==b&&t.says)addRel(a,b,String(t.says).slice(0,60));}
+    if(r.claim&&r.claim.part&&s.kind!=='claim'){await wait(800);const i=partFor(Math.max(0,(+r.claim.part||1)-1));claimOn(s,i,String(r.claim.short||'').slice(0,60),String(r.claim.statement||'').slice(0,300));}
+    return true;}
+  catch(e){busy(false);const c=e&&e.code;$('status').textContent=c==='not_granted'?'Allow Claude and the page can draw anything and let ideas speak for themselves.':c==='rate_limited'?'The page is resting for a minute.':'';
+    if(c==='not_granted'||c==='sampling_disabled')live=false;if(kind==='quiet')return true;return false;}}
+
+/* ================= playing the game forward, in ink ================= */
+let playing=false;
+async function play(){if(playing||!has('game'))return;const k=world.k||18;playing=true;world.lit=0;world.total=0;let face=1;
+  for(let t=0;t<100;t++){if(face&&face>=k){world.total+=face;face=world.rule==='leaves'?0:world.rule==='casino'&&face>=9?1+(Math.random()*20|0):face;}else face=1+(Math.random()*20|0);
+    world.face=face||'·';world.lit=t+1;if(t%2===0||t===99)redraw('game');await wait(calm?5:55);}
+  playing=false;const s=steps.find(x=>x.figs.some(f=>f.kind==='game'));margin(s,`<span class="who">one play, line at ${k}</span><span class="math">${fmt(world.total)}</span> this time; on average <span class="math">${fmt(ev(k,world.rule))}</span>.`);}
+
+/* ================= finishing, starting again, the line you write on ================= */
+function finish(){document.body.classList.add('done');settled=true;$('steps').classList.add('done');steps.forEach(s=>s.el.classList.remove('now'));$('end').classList.add('on');pen($('end'),{dur:1.4});flyTo($('end'));setTimeout(()=>$('end').scrollIntoView({behavior:calm?'auto':'smooth',block:'end'}),100);say('End of proof.');}
+$('fin').onclick=finish;
+$('clear').onclick=()=>{progLinks.length=0;if(penCM)penCM.setValue('');$('steps').innerHTML='<svg class="threads" id="threads" aria-hidden="true"></svg>';initThreads();$('steps').appendChild(fly);thoughts.length=0;perch=null;flight=null;fl.way=[];fl.home=null;fl.done=null;sealP=null;sealEl=null;flyQ=Promise.resolve();rels.length=0;settled=false;tip=null;chapter=0;eng=null;detour=null;lemmaN=0;fixN=0;world.plan=null;world.reached=[];chainBar();chapTop.length=1;stir(1);$('problem').textContent='';$('find').hidden=true;steps.length=0;n=0;figN=0;sealEl=null;sealVal=null;quietIx=0;Object.keys(seen).forEach(k=>delete seen[k]);Object.assign(world,{rule:'stay',k:null,face:1,lit:0,total:0,parts:[],q:null,dice:false,topo:false});document.body.classList.remove('done');$('end').classList.remove('on');const p=$('playBtn');if(p)p.remove();resetChips();scrollTo(0,0);};
+const line=$('line');
+/* ---- the Pen: a small editor with three modes; code and math need no fences ---- */
+let penMode='text',penManual=false,penLang='py',penProg=null;
+const HINTS={text:'<code>$x^2$</code> maths inline · <i>draw / plot …</i> a figure · <i>? …</i> a question · <i>therefore …</i> a claim · <i>note: …</i> a side note · Enter to place · Shift+Enter new line',
+  math:'LaTeX: <code>\\frac{a}{b}</code> <code>x^{2}</code> <code>\\sum_{k=1}^{n}</code> <code>\\le</code> · Enter to place · Shift+Enter new line',
+  draw:'describe it: <code>plot x^2 from -2 to 2</code> · <code>a -> b -> c</code> · <code>number line 0 to 10 mark 3</code> · <code>bars a=3, b=5</code> · anything else Claude draws · Enter to place',
+  code:'Tab indents · Shift+Tab outdents · brackets close themselves · <b>Shift+Enter</b> or ⌘/Ctrl+Enter to place and run'};
+const PLACE={draw:'describe a diagram, e.g. plot sin(x)/x from -10 to 10',text:'write the next idea, then press Enter',math:'write LaTeX, e.g. EV(k) = \\frac{k+20}{2}',code:'write code; Shift+Enter to place and run'};
+function progTarget(){return penProg||(tip&&tip.kind==='code'&&tip.lang===penLang?tip.prog:(penLang==='js'?'js':'main'));}
+function penUI(){document.querySelectorAll('.modes [data-m]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.m===penMode)));$('hint').innerHTML=HINTS[penMode];line.placeholder=PLACE[penMode];
+  line.classList.toggle('codey',penMode==='code');line.classList.toggle('mathy',penMode==='math');
+  $('opts').innerHTML=penMode==='code'?`<button id="langB" title="language">${penLang==='js'?'JavaScript':'Python'}</button><button id="progB" title="which program this block joins">program ${progTarget()}</button>`:'';
+  if(penMode==='code'){$('langB').onclick=()=>{penLang=penLang==='py'?'js':'py';penProg=null;penUI();if(penCM){penCM.setOption('mode',penLang==='js'?'javascript':'python');penCM.focus();}else line.focus();};
+    $('progB').onclick=()=>{const names=[...new Set(steps.filter(b=>b.kind==='code'&&b.lang===penLang).map(b=>b.prog))],cur=progTarget();if(!names.includes(cur))names.push(cur);
+      let c='A';while(names.includes(c))c=String.fromCharCode(c.charCodeAt(0)+1);const list=[...names,c];penProg=list[(list.indexOf(cur)+1)%list.length];penUI();line.focus();};}
+  preview();}
+function setMode(m,manual){if(m===penMode){if(manual)penManual=true;return;}const prev=penMode;penMode=m;if(manual)penManual=true;penUI();grow();syncPen(prev);}
+document.querySelectorAll('.modes [data-m]').forEach(b=>b.onclick=()=>{setMode(b.dataset.m,true);line.focus();});
+function preview(){const v=line.value,pv=$('preview');if(penMode==='math'&&v.trim()){pv.innerHTML=tex(v.replace(/^\s*\$\$|\$\$\s*$/g,''),true);return;}
+  if(penMode==='draw'&&v.trim()){const sk=sketch(v.replace(/^\s*(draw|sketch|plot|diagram|picture)\b\s*:?\s*/i,(m,w)=>/plot/i.test(w)?'':''));pv.innerHTML=sk&&sk.spec?`<div class="pvfig">${drawSpec(sk.spec)}</div>`:sk&&sk.kind?'<span class="err">the game, as Figure 1</span>':'<span class="err">Claude will draw this when you place it</span>';return;}
+  if(penMode==='text'&&/\$[^$\n]+\$/.test(v)){pv.innerHTML=rich(v);return;}pv.innerHTML='';}
+// reading the first line to guess the mode, unless you chose one yourself
+function sniff(){if(penManual)return;const v=line.value,f=v.split('\n')[0];
+  if(penMode==='text'){if(/^```/.test(v))return;
+    if(/^\s*(def |class |import |from \w+ import |for .+ in .+:|while .+:|if .+:\s*$|elif |try:|with .+:|return |print\(|const |let |function |console\.log)/.test(f)){setMode('code');$('status').textContent='looks like code: the Pen switched to Code';}
+    else if(/^\s*(draw|sketch|plot|diagram)\b/i.test(f)){setMode('draw');setLine(v.replace(/^\s*(draw|sketch|diagram)\b\s*:?\s*/i,''));$('status').textContent='a diagram: the Pen switched to Draw';}
+    else if(/^\s*\$\$/.test(f)){setMode('math');setLine(v.replace(/^\s*\$\$/,''));$('status').textContent='LaTeX: the Pen switched to Math';}
+    else if(/^\s*\\(frac|int|sum|prod|sqrt|lim|begin|left|mathbb|alpha|beta|theta|pi)\b/.test(f)){setMode('math');$('status').textContent='LaTeX: the Pen switched to Math';}}
+  else if(!v.trim()){setMode('text');$('status').textContent='';}}
+function grow(){line.style.height='auto';line.style.height=Math.min(line.scrollHeight,innerHeight*.4)+'px';if(penMode==='text')line.classList.toggle('codey',/^```/.test(line.value));}
+function setLine(v){line.value=v;grow();preview();}
+line.addEventListener('input',()=>{sniff();grow();preview();});
+// editor keys shared by the Pen (in Code mode) and every code block on the Board
+function codeKeys(ta,e){const v=ta.value,a=ta.selectionStart,b=ta.selectionEnd,ls=v.lastIndexOf('\n',a-1)+1,lineTxt=v.slice(ls,a);const done=()=>{e.preventDefault();ta.dispatchEvent(new Event('input'));return true;};
+  if(e.key==='Tab'){if(a!==b&&v.slice(a,b).includes('\n')){const seg=v.slice(ls,b),out=e.shiftKey?seg.replace(/^ {1,4}/gm,''):seg.replace(/^/gm,'    ');ta.setRangeText(out,ls,b,'select');}
+    else if(e.shiftKey){const m=v.slice(ls).match(/^ {1,4}/);if(m)ta.setRangeText('',ls,ls+m[0].length,'end');}else ta.setRangeText('    ',a,b,'end');return done();}
+  if(e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey&&!e.isComposing){const ind=(lineTxt.match(/^[ \t]*/)||[''])[0],open=/[:{(\[]\s*$/.test(lineTxt),extra=open?'    ':'';
+    if(open&&/^[}\])]/.test(v.slice(a))){ta.setRangeText('\n'+ind+extra+'\n'+ind,a,b,'start');ta.selectionStart=ta.selectionEnd=a+1+ind.length+extra.length;}else ta.setRangeText('\n'+ind+extra,a,b,'end');return done();}
+  if(e.key==='Backspace'&&a===b&&a>ls&&/^ +$/.test(lineTxt)){const n=lineTxt.length%4||4;ta.setRangeText('',a-n,a,'end');return done();}
+  const pairs={'(':')','[':']','{':'}','"':'"',"'":"'"};
+  if(a===b&&/^[)\]}"']$/.test(e.key)&&v[a]===e.key){e.preventDefault();ta.selectionStart=ta.selectionEnd=a+1;return true;}
+  if(pairs[e.key]){if((e.key==='"'||e.key==="'")&&/\w/.test(v[a-1]||''))return false;if(a!==b){const sel=v.slice(a,b);ta.setRangeText(e.key+sel+pairs[e.key],a,b,'end');return done();}
+    if(/\w/.test(v[a]||''))return false;ta.setRangeText(e.key+pairs[e.key],a,b,'start');ta.selectionStart=ta.selectionEnd=a+1;return done();}
+  return false;}
+function mathKeys(ta,e){const v=ta.value,a=ta.selectionStart,b=ta.selectionEnd;const pairs={'{':'}'};
+  if(a===b&&/^[)\]}]$/.test(e.key)&&v[a]===e.key){e.preventDefault();ta.selectionStart=ta.selectionEnd=a+1;return true;}
+  if(pairs[e.key]&&a===b&&!/\w/.test(v[a]||'')){e.preventDefault();ta.setRangeText(e.key+pairs[e.key],a,b,'start');ta.selectionStart=ta.selectionEnd=a+1;ta.dispatchEvent(new Event('input'));return true;}return false;}
+function place(){const v=penVal(),rv=editing;if(penCM)penCM.setValue('');if(!v.trim())return;const mode=penMode,o={revise:rv,mode:mode==='text'?undefined:mode};if(mode==='code'){o.lang=penLang;o.prog=progTarget();}
+  setLine('');editing=null;$('status').textContent='';penManual=false;if(mode!=='text')setMode('text');penProg=null;write(v,o);}
+line.addEventListener('keydown',e=>{if(e.key==='Escape'){if(editing){editing=null;setLine('');$('status').textContent='';}else if(penMode!=='text'&&!line.value.trim()){penManual=false;setMode('text');}return;}
+  if(penMode==='code'){if(e.key==='Enter'&&(e.shiftKey||e.metaKey||e.ctrlKey)){e.preventDefault();place();return;}codeKeys(line,e);return;}
+  if(penMode==='math'&&mathKeys(line,e))return;
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){const fences=(line.value.match(/```/g)||[]).length;if(fences%2===1)return;e.preventDefault();place();}
+  if(e.key==='Tab'&&line.classList.contains('codey')){e.preventDefault();const p=line.selectionStart;line.setRangeText('    ',p,line.selectionEnd,'end');}});
+penUI();
+/* ---- CodeMirror: a real code editor in the Pen and in every code block, loaded as plain scripts from cdnjs ---- */
+const CMV='https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/';let cmP=null,penCM=null;
+const PYKW='False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield print range len enumerate sorted sum min max abs round list dict set tuple zip map filter isinstance str int float'.split(' ');
+const JSKW='const let var function return if else for while of in new class extends this null undefined true false console log Math Array Object Map Set push pop length'.split(' ');
+function inkHint(cm){const cur=cm.getCursor(),before=cm.getLine(cur.line).slice(0,cur.ch),word=(before.match(/[A-Za-z_]\w*$/)||[''])[0];const kw=cm.getOption('mode')==='javascript'?JSKW:PYKW;const seen=new Set([word]);
+  const list=[...(cm.getValue().match(/[A-Za-z_]\w+/g)||[]),...kw].filter(w=>w.startsWith(word)&&!seen.has(w)&&seen.add(w)).slice(0,14);return{list,from:CodeMirror.Pos(cur.line,cur.ch-word.length),to:cur};}
+function cmOpts(lang,run){return{mode:lang==='js'?'javascript':'python',lineNumbers:true,indentUnit:4,tabSize:4,indentWithTabs:false,smartIndent:true,electricChars:true,autoCloseBrackets:true,matchBrackets:true,styleActiveLine:true,viewportMargin:Infinity,
+  hintOptions:{hint:inkHint,completeSingle:false},extraKeys:{Tab:cm=>{if(cm.somethingSelected())cm.indentSelection('add');else cm.replaceSelection('    ','end');},'Shift-Tab':'indentLess',
+  Backspace:cm=>{if(cm.somethingSelected())return CodeMirror.Pass;const c=cm.getCursor(),t=cm.getLine(c.line).slice(0,c.ch);if(c.ch&&/^ +$/.test(t)){const n=t.length%4||4;cm.replaceRange('',CodeMirror.Pos(c.line,c.ch-n),c);}else return CodeMirror.Pass;},
+  'Shift-Enter':run,'Cmd-Enter':run,'Ctrl-Enter':run,'Cmd-/':'toggleComment','Ctrl-/':'toggleComment','Ctrl-Space':'autocomplete'}};}
+function loadCM(){if(!cmP)cmP=(async()=>{await addScript(CMV+'codemirror.min.js');await Promise.all(['mode/python/python','mode/javascript/javascript','addon/edit/closebrackets','addon/edit/matchbrackets','addon/selection/active-line','addon/comment/comment','addon/hint/show-hint'].map(f=>addScript(CMV+f+'.min.js')));return true;})().catch(()=>false);return cmP;}
+const penVal=()=>penMode==='code'&&penCM?penCM.getValue():line.value;
+function syncPen(prev){const host=$('penCode');if(penMode==='code'&&window.CodeMirror){if(!penCM){penCM=CodeMirror(host,cmOpts(penLang,()=>place()));penCM.addKeyMap({Esc:()=>{if(!penCM.getValue().trim()){penManual=false;setMode('text');line.focus();}}});}
+    penCM.setOption('mode',penLang==='js'?'javascript':'python');host.hidden=false;line.style.display='none';penCM.setValue(line.value);setTimeout(()=>{penCM.refresh();penCM.focus();penCM.setCursor(penCM.lineCount(),0);},0);}
+  else{if(prev==='code'&&penCM){if(penCM.getValue().trim())line.value=penCM.getValue();penCM.setValue('');}host.hidden=true;line.style.display='';grow();}}
+function upgradeBlock(s){if(s.cm||!window.CodeMirror)return;const ta=s.el.querySelector('.codebox');if(!ta)return;const w=ta.style.width;const cm=CodeMirror.fromTextArea(ta,cmOpts(s.lang,()=>runProgram(s)));s.cm=cm;
+  const wr=cm.getWrapperElement();wr.style.width=w;cm.on('change',()=>{s.raw=cm.getValue();s.text='[code] '+s.raw.split('\n')[0];if(!s.dirty){s.dirty=true;relabel();}stir(.3);});
+  new ResizeObserver(()=>{s.el.style.maxWidth='none';cm.refresh();stir(.4);}).observe(wr);setTimeout(()=>cm.refresh(),30);}
+loadCM().then(ok=>{if(!ok)return;steps.filter(b=>b.kind==='code').forEach(upgradeBlock);if(penMode==='code')syncPen('text');});
+/* ---- learning: an adaptive guide (a hidden map of insights, a hint ladder, following the learner's own path), Detours that fold into Lemmas, and Flutter's red pen with Correction chains ---- */
+const TWOSUM_MAP={id:'twosum',match:/two ?sum/i,parts:['I','II'],hints:['a way that works','a fast way'],
+  insights:[
+    {id:'example',see:/\[\s*-?\d+\s*,|indices? \d/i,ladder:['Make it concrete: pick a small list and a target, and find the pair by hand.','Try nums = [2, 7, 11, 15] with target 9. Which two?']},
+    {id:'brute',see:/every pair|all (the )?pairs|each pair|against every|nested loops?|brute force/i,ladder:['How did you find it? Would the same way work on any list?','What if you simply tried pairs, one at a time?','Two loops: one picks the first number, the other the second.'],ifSkipped:'You went straight to something clever. First, what is the plain slow way, and what does it cost?'},
+    {id:'cost',see:/n\s*\^\s*2|n\s*\(\s*n\s*-\s*1\s*\)|binom|o\(\s*n\s*\^?\s*2|quadratic|n squared/i,closes:0,ladder:['How many pairs is that, for n numbers?','With 4 numbers there are 6 pairs. And with n?','n(n − 1)/2 pairs: about n² checks.'],claimAsk:'That already answers I. Say it as a claim?'},
+    {id:'complement',see:/target\s*[-−]\s*x|target minus|complement|9\s*[-−]\s*7|partner (of|is|must)/i,ladder:['n² is slow when n is a million. Where is the wasted work?','If x is in the pair, the other number is forced. Which number is it?','The partner of x must be target − x.'],tell:'The partner of x must be target − x.'},
+    {id:'remember',see:/\b(dict|dictionary|hash ?map|hash table|seen|remember|stored?)\b/i,ladder:['How would you know, instantly, whether you have already seen that number?','What if you wrote down every number you have passed, with its index?','Keep a dictionary from number to index: checking it takes O(1).']},
+    {id:'code',kind:'code',see:/def\s+two_sum/i,ladder:['Write it as code.','One loop and one dictionary called seen.']},
+    {id:'edge',see:/assert|duplicate|\[\s*3\s*,\s*3\s*\]|negative/i,closes:1,ladder:['Try to break it: duplicates like [3, 3] with target 6? Negative numbers?'],claimAsk:'That answers II. Say it as a claim?'}],
+  paths:[{id:'sort',see:/\bsort/i,say:'That works too, in O(n log n). But sorting scrambles the indices you have to return. Can you get there without sorting?'}],
+  prereqs:[{id:'hashmap',see:/what (is|are) (a )?(hash ?map|dictionary|dict|hash table)|why is (a )?(hash|dict|look ?up)/i,offer:'That is worth a detour, then come back.',
+    ladder:['Start from something you know: how does a phone book find a number?','Make one in code. Then make a big one: does looking up get slower?','Time one lookup in a dictionary of 100,000 keys.'],close:'Fold it into a lemma and head back.',after:'With Lemma A in hand: how would you know, instantly, whether target − x has already gone by?'}],
+  mistakes:[{id:'selfpair',kind:'code',see:/seen\[x\]\s*=\s*i\s*\n\s*if\s+target\s*-\s*x\s+in\s+seen/,line:/seen\[x\]\s*=\s*i/,say:'Before you trust it: try [3, 2, 4] with target 6.',
+    ladder:['Write that test as code and look at what comes out.','Which number got paired with which?','Order matters here: look first, or store first?'],resolved:/if\s+target\s*-\s*x\s+in\s+seen[\s\S]*seen\[x\]\s*=\s*i/,closeAsk:'Now say the fix in one line.',close:'That is the fix. Fold the correction and carry on.'}],
+  transfer:'Now on your own, no hints: find two numbers whose difference is exactly k.',transferCheck:'Check it on [1, 5, 3] with k = 2.'};
+const MAPS=[TWOSUM_MAP];
+let eng=null,detour=null,lemmaN=0,fixN=0;
+function engNew(map){return{map,reached:new Set(),rung:{},stall:0,said:new Set(),transferGiven:false};}
+const engTarget=()=>eng.map.insights.find(i=>!eng.reached.has(i.id));
+const engAsk=ins=>{if(eng.rung[ins.id]==null)eng.rung[ins.id]=0;return ins.ladder[eng.rung[ins.id]];};
+const engUp=ins=>{eng.rung[ins.id]=Math.min(ins.ladder.length-1,(eng.rung[ins.id]??-1)+1);return ins.ladder[eng.rung[ins.id]];};
+function mapCoach(s,line,kind,extra){const m=eng.map,t=line.toLowerCase(),src=kind==='code'?(s.raw||line):line;
+  if(kind==='problem'){const tg=engTarget();if(tg)note(s,engAsk(tg));return;}
+  if(detour){chainCoach(s,line,kind,extra);return;}
+  if(/\b(just tell me|give up|show me the answer)\b/.test(t)){help('tell',s);return;}
+  if(/\b(hint|i'?m stuck|stuck|no idea|not sure how|i don'?t know)\b/.test(t)){help('hint',s);return;}
+  for(const p of m.prereqs||[])if(p.see.test(line)&&!eng.said.has('pre:'+p.id)){eng.said.add('pre:'+p.id);offerChain(s,'detour',p);return;}
+  for(const x of m.mistakes||[])if((!x.kind||x.kind===kind)&&x.see.test(src)&&!eng.said.has('mis:'+x.id+':'+s.id)){eng.said.add('mis:'+x.id+':'+s.id);redPen(s,x);return;}
+  for(const p of m.paths||[])if(p.see.test(line)&&!eng.said.has('path:'+p.id)){eng.said.add('path:'+p.id);note(s,p.say);return;}
+  const newly=[];if(kind!=='question')for(const ins of m.insights)if(!eng.reached.has(ins.id)&&(!ins.kind||ins.kind===kind)&&ins.see.test(src)){eng.reached.add(ins.id);newly.push(ins);}
+  if(kind==='claim'){if(world.parts.every(p=>p.text)&&!eng.transferGiven){eng.transferGiven=true;note(s,m.transfer);return;}const tg=engTarget();if(tg)note(s,engAsk(tg));return;}
+  if(newly.length){eng.stall=0;const last=newly[newly.length-1],idx=m.insights.indexOf(last),skipped=m.insights.filter((i,k)=>k<idx&&!eng.reached.has(i.id));skipped.forEach(i=>eng.reached.add(i.id));
+    if(skipped.length&&skipped[0].ifSkipped&&!eng.said.has('skip')){eng.said.add('skip');note(s,skipped[0].ifSkipped);return;}
+    if(last.closes!=null&&world.parts[last.closes]&&!world.parts[last.closes].text){note(s,last.claimAsk);return;}
+    const tg=engTarget();if(tg)note(s,engAsk(tg));return;}
+  if(eng.transferGiven){if(!eng.said.has('tcheck')){eng.said.add('tcheck');note(s,m.transferCheck);}return;}
+  if(kind==='code'&&extra.result&&extra.result.err){note(s,'Read the last line of the error: it names what went wrong.');return;}
+  if(++eng.stall>=2){eng.stall=0;const tg=engTarget();if(tg)note(s,engUp(tg));}}
+// inside a Detour or a Correction, Flutter guides only toward what that chain is for
+function chainCoach(s,line,kind,extra){const d=detour,g=d.guide;if(!g)return;const src=kind==='code'?(s.raw||line):line;
+  if(/^(so|therefore|thus|hence)\b/i.test(line.trim())){think(s,`${rich(g.close)} <button class="dret" type="button">↩ ${d.type==='fix'?'fold the correction':'fold into Lemma '+d.label} and go back</button>`);return;}
+  if(g.resolved&&kind==='code'&&g.resolved.test(src)){note(s,g.closeAsk);return;}
+  d.r=(d.r||0)+1;if(g.ladder[d.r])note(s,g.ladder[d.r]);}
+function help(kind,s){s=s||tip||steps[steps.length-1];if(!s)return;
+  if(live){thinkLive(s,kind==='tell'?'(the learner asks to be told the current step plainly)':'(the learner asks for a hint)',kind,{});return;}
+  if(detour&&detour.guide){const g=detour.guide;if(kind==='tell'){note(s,g.ladder[g.ladder.length-1]);return;}detour.r=Math.min(g.ladder.length-1,(detour.r||0)+1);note(s,g.ladder[detour.r]);return;}
+  if(!eng){note(s,kind==='tell'?'Try the smallest case and write down what you see.':'What is the unknown? Try the smallest case first.');return;}
+  const tg=engTarget();if(!tg)return;note(s,kind==='tell'?(tg.tell||tg.ladder[tg.ladder.length-1]):engUp(tg));}
+// Flutter's red pen: mark the exact spot, offer a test that exposes it, never the fix
+function redPen(s,x){s.el.classList.add('red');if(s.cm&&x.line){const L=s.cm.getValue().split('\n');L.forEach((l,i)=>{if((x.line instanceof RegExp?x.line:new RegExp(x.line.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))).test(l))s.cm.addLineClass(i,'background','cm-red');});}
+  say('Flutter marked '+(s.no||'an idea')+' in red: '+x.say);think(s,`<span class="redink">${rich(x.say)}</span> <button class="dgo2" type="button" data-id="${s.id}" data-t="fix" data-m="${esc(x.id||'')}">⤷ fix it in a correction</button>`);}
+function offerChain(s,type,p){think(s,`${rich(p.offer||'Worth a detour.')} <button class="dgo2" type="button" data-id="${s.id}" data-t="${type}" data-p="${esc(p.id||'')}">⤷ take a detour from ${s.no}</button>`);}
+function chainBar(){const b=$('chainBar');document.body.classList.toggle('chaining',!!detour);if(!detour){b.innerHTML='';return;}const fix=detour.type==='fix';
+  b.innerHTML=`<span>${fix?'✗ Correction '+detour.label:'⤷ Detour '+detour.label} from ${detour.origin.no||'the claim'} · what you write now belongs to it</span><button class="dret" type="button">↩ ${fix?'fold the correction':'fold into Lemma '+detour.label} and return</button>`;}
+function startChain(s,type,guide){if(detour||!s||!steps.includes(s))return;const label=type==='fix'?String(++fixN):String.fromCharCode(65+lemmaN++);
+  detour={type,label,origin:s,mainTip:steps.filter(x=>!x.detour&&x.kind!=='lemma'&&!x.folded).slice(-1)[0]||s,ideas:[],n:0,guide:guide||null,r:0};
+  setTip(s);chainBar();say((type==='fix'?'Correction ':'Detour ')+label+' from '+s.no);stir(.5);if(guide&&!live)note(s,guide.ladder[0]);
+  if(live&&!guide)thinkLive(s,`(the learner opened a ${type==='fix'?'correction of':'detour from'} this idea: guide only toward it)`,'chain',{});}
+function foldIdea(x,f){x.folded=f;x.el.style.display=f?'none':'';if(x.str)x.str.g.style.display=f?'none':'';if(f){if(x.hole)setHole(x,0,0,0,0);thoughts.filter(t=>t.about===x).forEach(fadeThought);}}
+function endChain(){if(!detour)return;const d=detour;detour=null;chainBar();const fix=d.type==='fix',title=fix?'Correction '+d.label:'Lemma '+d.label;
+  const concl=String(d.conclusion||((d.ideas.filter(x=>x.kind==='text').slice(-1)[0]||{}).text)||(fix?'the fix':'what the detour found')).replace(/^(so|therefore|thus|hence)[,:]?\s*/i,'');
+  d.ideas.forEach(x=>foldIdea(x,true));
+  const html=`<div class="${fix?'corr':'lemma'}"><span class="k">${title}</span>${rich(concl.charAt(0).toUpperCase()+concl.slice(1))}<button class="unfold" type="button">unfold ${d.ideas.length}</button></div>`;
+  tip=d.origin;const L=step('lemma',html,{no:'',text:'['+title+'] '+concl,anchor:d.origin,pen:false});L.chain=d;
+  L.el.querySelector('.unfold').onclick=e=>{e.stopPropagation();d.open=!d.open;d.ideas.forEach(x=>foldIdea(x,!d.open));e.target.textContent=d.open?'fold':'unfold '+d.ideas.length;stir(1);};
+  if(fix){d.origin.el.classList.add('fixed');const tag=document.createElement('div');tag.className='fixtag';tag.textContent='✗ fixed in '+title;d.origin.el.appendChild(tag);
+    if(eng)d.ideas.forEach(x=>eng.map.insights.forEach(ins=>{if((!ins.kind||ins.kind===x.kind)&&ins.see.test(x.kind==='code'?x.raw:x.text))eng.reached.add(ins.id);}));}
+  setTip(d.mainTip&&steps.includes(d.mainTip)?d.mainTip:L);stir(1);say(title+': '+concl);
+  if(eng&&!live)setTimeout(()=>{const tg=engTarget();if(!fix&&d.guide&&d.guide.after)note(L,d.guide.after);else if(tg)note(L,engAsk(tg));},700);}
+document.addEventListener('click',e=>{const b=e.target.closest('.dgo2');if(b&&!detour){const s=steps[+b.dataset.id],m=eng&&eng.map;const guide=b.dataset.t==='fix'?(m&&(m.mistakes||[]).find(x=>x.id===b.dataset.m)):(m&&(m.prereqs||[]).find(x=>x.id===b.dataset.p));b.disabled=true;startChain(s,b.dataset.t==='fix'?'fix':'detour',guide||null);}
+  if(e.target.closest('.dret'))endChain();});
+// with Claude on claude.ai: a discovery plan for any goal, made when the problem is written
+async function planLive(goal){try{$('status').textContent='Flutter is sketching a way in…';
+  const r=await sampleFn.json(`A learner wants to understand: "${goal}". Plan a path of guided rediscovery, so that by the end they feel they invented it themselves (Pólya: understand, plan, carry out, look back). Reply with only JSON {"unknowns":["2 to 4 word milestone"],"insights":[{"name":"short","ladder":["open question","narrower question","smallest example","one worked step"]}],"prerequisites":["concept"],"transfer":"one new problem to solve alone at the end"}. 2 or 3 unknowns, 4 to 8 insights in the order a learner would discover them.`,{modelTier:'default',cache:false});
+  $('status').textContent='';if(r&&Array.isArray(r.unknowns)&&r.unknowns.length){world.plan=r;world.parts=r.unknowns.slice(0,3).map((u,i)=>({l:['I','II','III'][i],text:null,hint:String(u).slice(0,40)}));renderFind();}}catch(_){$('status').textContent='';}}
+$('hintB').onclick=()=>help('hint');$('tellB').onclick=()=>help('tell');
+
+/* ---- demos: scripts that drive the Pen like a person would: pick a mode, type, place; Flutter's thoughts are part of the script ---- */
+const DICE=[{m:'text',s:'Roll a d20 that starts on 1. 100 turns: each turn roll, or take the face in dollars.',g:7500},{m:'text',s:'Roll until about 15, then take every turn.',g:3500},{m:'text',s:'With one turn left I would take anything.',g:4500},
+  {m:'math',s:'EV(k) = \\left(100 - \\frac{20}{21-k}\\right)\\cdot\\frac{k+20}{2}',g:6000},{m:'draw',s:'plot (100 - 20/(21-x))*(x+20)/2 from 10 to 20',g:6500},{m:'text',s:'Therefore roll until 18, then take it every turn: about $1,773.',g:5500,play:true},
+  {m:'code',s:'V = [0.0] * 21\nfor turn in range(100):\n    roll = sum(V[1:]) / 20\n    V = [0.0] + [max(f + V[f], roll) for f in range(1, 21)]\nprint(round(V[1], 1))\nassert round(V[1]) == 1773',g:7000},
+  {m:'text',s:'Taking removes the die, so it must be rolled again.',g:5500},{m:'text',s:'A turn is worth $\\frac{13}{4/3 + 1} \\approx 5.57$ dollars, so take 6 or more.',g:5000},{m:'text',s:'Therefore take 6 or more: about $555.',g:4000},
+  {m:'text',s:'The casino can reroll for free after I take.',g:4500},{m:'text',s:'Its reroll is a free roll for me!',g:6500},{m:'text',s:'Therefore take 9 or more, and let the casino reroll them: about $864.',g:6000}];
+const TOPO=[
+  {m:'text',s:'Understanding topological sort.',fl:[{note:'Start with something you already do in order. What has to come before what?'}],g:6500},
+  {m:'text',s:'Getting dressed: socks before shoes, pants before shoes and belt, shirt before belt and jacket.',g:3500},
+  {m:'draw',s:'socks -> shoes, pants -> shoes, pants -> belt, shirt -> belt, shirt -> jacket',fl:[{note:'Which of these could you put on first?'}],g:6500},
+  {m:'text',s:'Anything with no arrow pointing into it can go first: socks, pants or shirt.',fl:[{note:'Give that a number. How many arrows point into each item?'}],g:6500},
+  {m:'math',s:'\\mathrm{indeg}(v) = \\left|\\{\\, u : u \\to v \\,\\}\\right|',fl:[{work:['$\\mathrm{indeg}(\\text{shoes}) = 2$','$\\mathrm{indeg}(\\text{socks}) = 0$']}],g:6500},
+  {m:'text',s:'?Once socks are on, what changes for shoes?',fl:[{note:'Cross that arrow out, then count again.'}],g:5500},
+  {m:'text',s:'Putting an item on removes its arrows; when an item’s count reaches 0, it is free to go next.',g:4000},
+  {m:'text',s:'Therefore repeat: take any item with in-degree 0, remove it and its arrows, and update the counts.',fl:[{note:'Can that ever get stuck? Keep the question for later.'}],g:6500},
+  {m:'code',s:'edges = [("socks", "shoes"), ("pants", "shoes"), ("pants", "belt"), ("shirt", "belt"), ("shirt", "jacket")]\nnodes = sorted({u for e in edges for u in e})\nindeg = {v: 0 for v in nodes}\nfor u, v in edges:\n    indeg[v] += 1\nprint(indeg)',g:6000},
+  {m:'code',s:'from collections import deque\n\ndef topo(nodes, edges):\n    out = {v: [] for v in nodes}\n    deg = {v: 0 for v in nodes}\n    for u, v in edges:\n        out[u].append(v)\n        deg[v] += 1\n    free = deque(v for v in nodes if deg[v] == 0)\n    order = []\n    while free:\n        u = free.popleft()\n        order.append(u)\n        for v in out[u]:\n            deg[v] -= 1\n            if deg[v] == 0:\n                free.append(v)\n    return order\n\nprint(topo(nodes, edges))',fl:[{note:'Check it: does every arrow point forward in that order?'}],g:7000},
+  {m:'code',s:'order = topo(nodes, edges)\npos = {v: i for i, v in enumerate(order)}\nassert all(pos[u] < pos[v] for u, v in edges)\nprint("every arrow points forward")',g:6000},
+  {m:'text',s:'?What if the arrows form a loop?',fl:[{note:'Try it: add shoes → socks.'}],g:5000},
+  {m:'draw',s:'socks -> shoes -> socks',g:4500},
+  {m:'code',s:'loop = edges + [("shoes", "socks")]\nout = topo(nodes, loop)\nprint(len(out), "of", len(nodes), "came out:", out)',fl:[{note:'Two items never reach 0. Why exactly those two?'}],g:7000},
+  {m:'text',s:'Therefore if fewer items come out than went in, the arrows contain a cycle and no order exists.',g:6000},
+  {m:'math',s:'T(V, E) = O(|V| + |E|)',fl:[{work:['each item enters the queue once: $|V|$','each arrow is crossed out once: $|E|$']}],g:6500},
+  {m:'text',s:'Therefore the algorithm runs in O(V + E): a queue of free items, every item and arrow touched once.',g:6000}];
+const TWOSUM=[
+  {m:'text',s:'Two Sum: given a list of numbers and a target, find the indices of two numbers that add up to the target.',g:7000},
+  {m:'text',s:'nums = [2, 7, 11, 15], target 9: 2 + 7 = 9, so the answer is indices 0 and 1.',g:6500},
+  {m:'text',s:'Try every pair: for each number, check it against every number after it.',g:6500},
+  {m:'math',s:'\\binom{n}{2} = \\frac{n(n-1)}{2} = O(n^2)',g:6500},
+  {m:'text',s:'Therefore checking every pair always works, in O(n^2) time.',g:7000},
+  {m:'text',s:'?Maybe sort the list first, then walk in from both ends?',g:7000},
+  {m:'text',s:'I’m stuck: how could I avoid sorting?',g:7000},
+  {m:'text',s:'When I’m at 7 I need 9 - 7 = 2. So for each x, I need target - x.',g:7000},
+  {m:'text',s:'?What is a hash map, and why is looking things up in it fast?',g:5000},
+  {act:'offer',label:'take the detour Flutter offers',g:3000},
+  {m:'text',s:'A dictionary stores key → value pairs, like a phone book: name → number.',g:6000},
+  {m:'code',prog:'A',s:'seen = {}\nseen[2] = 0\nprint(2 in seen, seen[2])',g:6500},
+  {m:'code',prog:'A',s:'import time\nbig = {i: i for i in range(100000)}\nstart = time.time()\nfound = 99999 in big\nprint(found, round(time.time() - start, 6), "seconds")',g:7000},
+  {m:'text',s:'So looking up a key takes about the same time however big the dictionary is: O(1) on average.',g:5000},
+  {act:'return',label:'fold the detour into a lemma',g:4500},
+  {m:'text',s:'So walk once: for each x, store it with its index, and check whether target - x is already stored.',g:6500},
+  {m:'code',s:'def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n    return None\n\nprint(two_sum([2, 7, 11, 15], 9))',g:6000},
+  {act:'offer',label:'fix it in a correction',g:3000},
+  {m:'code',s:'print(two_sum([3, 2, 4], 6))',g:6500},
+  {m:'text',s:'It returned [0, 0]: it paired 3 with itself, because I stored 3 before looking for its partner.',g:6500},
+  {m:'code',s:'def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n    return None\n\nprint(two_sum([3, 2, 4], 6))',g:7000},
+  {m:'text',s:'So look before you store: then a number can never be paired with itself.',g:5000},
+  {act:'return',label:'fold the correction',g:5000},
+  {m:'code',s:'assert two_sum([3, 3], 6) == [0, 1]\nassert two_sum([3, 2, 4], 6) == [1, 2]\nassert two_sum([-1, -2, -3, -4, -5], -8) == [2, 4]\nprint("all cases pass")',g:7000},
+  {m:'text',s:'Therefore one pass with a dictionary of seen numbers solves it in O(n) time and O(n) space.',g:7500},
+  {m:'text',s:'Same trick: for each x, look up x - k and x + k before storing x.',g:6000},
+  {m:'code',s:'def two_diff(nums, k):\n    seen = {}\n    for i, x in enumerate(nums):\n        for y in (x - k, x + k):\n            if y in seen:\n                return [seen[y], i]\n        seen[x] = i\n    return None\n\nprint(two_diff([1, 5, 3], 2))',g:7000}];
+TWOSUM.adaptive=true;
+async function doAct(st){if(st.act==='offer'){for(let i=0;i<80;i++){const b=[...document.querySelectorAll('.k-thought .dgo2:not([disabled])')].find(x=>x.closest('.k-thought').style.visibility!=='hidden');if(b){b.click();return;}await wait(300);}}
+  if(st.act==='return'){const b=document.querySelector('#chainBar .dret');if(b)b.click();}}
+let SCRIPT=TWOSUM,touring=false,scripted=false;
+const chips=$('chips');function chipPlay(){if($('playBtn'))return;const b=document.createElement('button');b.id='playBtn';b.textContent='▶ play 100 turns';b.onclick=play;chips.prepend(b);}
+const chipLabel=st=>st.act?st.label:st.m==='code'?'code: '+(st.s.split('\n').find(l=>/def |print|edges|order|loop|V =|assert|seen/.test(l))||st.s).slice(0,40)+'…':(st.m==='math'?'math: ':st.m==='draw'?'draw: ':'')+(st.s.length>70?st.s.slice(0,68)+'…':st.s);
+function nextChips(){[...chips.querySelectorAll('.say')].forEach((b,i)=>b.hidden=i>0);}
+function resetChips(){chips.querySelectorAll('.say').forEach(b=>b.remove());SCRIPT.forEach((st,i)=>{const b=document.createElement('button');b.className='say';b.dataset.i=i;b.textContent='try: '+chipLabel(st);b.onclick=()=>{b.remove();nextChips();runStep(st,false);};chips.appendChild(b);});nextChips();}
+resetChips();
+async function scriptFlutter(st){const s=steps[steps.length-1];for(const a of st.fl||[]){if(a.note)note(s,a.note);if(a.work)scribble(s,a.work);}}
+async function runStep(st,typed){if(st.act){const c=[...chips.querySelectorAll('.say')].find(b=>SCRIPT[+b.dataset.i]===st);if(c){c.remove();nextChips();}await doAct(st);return;}const was=scripted;scripted=!SCRIPT.adaptive;if(typed)await penType(st);else write(st.s,{mode:st.m==='text'?undefined:st.m,lang:'py',prog:st.prog||'main'});await wait(300);await scriptFlutter(st);scripted=was;}
+// typing as a person would, with the editor doing the indenting in Code mode
+async function penType(st){const c=[...chips.querySelectorAll('.say')].find(b=>SCRIPT[+b.dataset.i]===st);if(c){c.remove();nextChips();}
+  setMode(st.m,true);if(st.m==='code'){penLang='py';penProg=st.prog||'main';penUI();}await wait(calm?50:650);const sp=calm?1:st.m==='code'?14:24;
+  if(st.m==='code'&&penCM){penCM.focus();penCM.setValue('');const L=st.s.split('\n');for(let i=0;i<L.length;i++){if(i>0){penCM.execCommand('newlineAndIndent');await wait(sp*3);}
+      const want=L[i].match(/^ */)[0].length;for(let g=0;g<8;g++){const cur=penCM.getLine(penCM.getCursor().line).match(/^ */)[0].length;if(cur===want)break;penCM.execCommand(cur>want?'indentLess':'indentMore');await wait(sp*2);}
+      for(const ch of L[i].trimStart()){penCM.replaceSelection(ch);await wait(sp);}}}
+  else{line.focus();setLine('');for(const ch of st.s){line.value+=ch;if(ch==='\n')grow();preview();await wait(sp);}grow();preview();}
+  await wait(calm?50:700);place();}
+async function tour(script){if(touring)return;touring=true;const was=live;live=false;SCRIPT=script;$('clear').click();await wait(800);
+  for(const st of script){const prevPlay=st.play;await runStep(st,true);await wait(st.g);if(prevPlay){await play();await wait(2000);}}finish();live=was;touring=false;}
+$('show').onclick=()=>tour(TOPO);$('showTwo').onclick=()=>tour(TWOSUM);$('showDice').onclick=()=>tour(DICE);
+requestAnimationFrame(()=>flyTo());setTimeout(()=>flyTo(),600);
+})();
+</script>

@@ -1,0 +1,1001 @@
+<meta charset="utf-8">
+<title>Flutter Lantern</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..500&family=JetBrains+Mono:wght@400&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+/* Layout: one infinite sheet of paper; questions organise ideas; the board arranges them; no fog in this version.
+   Every idea carries a bullet-journal glyph; signifiers (* ! >) sit in the margin to its left. */
+:root{--paper:#f5f1e8;--ink:#1b1916;--ink2:#5c5750;--ink3:#9a948a;--rule:#d9d2c4;--red:#b3362c;--fog:214,207,193;--codebg:rgba(27,25,22,.035);
+--serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--paper);color:var(--ink);overflow:hidden;font-family:var(--serif)}
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none}
+#world,#over{position:absolute;left:0;top:0;transform-origin:0 0}
+#over{z-index:4;pointer-events:none}
+#links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#fog{display:none}
+.n{position:absolute;left:0;top:0;width:max-content;transition:opacity .9s;will-change:transform}
+.n.hid{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .9s,visibility 0s .9s}
+.n.dim{opacity:.38}
+.card{max-width:262px;font:400 16px/1.45 var(--serif);color:var(--ink);background:var(--paper);box-shadow:0 0 0 8px var(--paper);border-radius:2px;animation:ink .9s ease;cursor:default}
+.card .k{display:flex;gap:7px;align-items:baseline;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:3px}
+.g{font:400 16px/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);min-width:11px;text-align:center}
+.card.code{max-width:none}
+.card pre{margin:0;font:400 13px/1.6 var(--mono);background:var(--codebg);border-left:2px solid var(--ink);padding:5px 12px;border-radius:2px;white-space:pre}
+.card pre span{display:block}
+.card pre span.redl{color:var(--red);text-decoration:underline wavy var(--red) 1px;text-underline-offset:3px}
+.card .acts{display:flex;gap:12px;margin-top:4px}
+.card .acts button,.q .sub button{all:unset;cursor:pointer;font:400 12px var(--sans);color:var(--ink2);text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+.card .acts button:hover,.q .sub button:hover,.card .acts button:focus-visible,.q .sub button:focus-visible{color:var(--ink);text-decoration-color:var(--ink)}
+.card .out{font:400 12.5px/1.5 var(--mono);color:var(--ink2);margin-top:4px;white-space:pre-wrap;max-width:320px}
+.card .out.err{color:var(--red)}
+.card.answer .tx{font-weight:500}.card.answer{border-left:2px solid var(--ink);padding-left:10px}
+.card.counter .g{color:var(--red)}.card.counter .k{color:var(--red);opacity:.8}
+.card.refuted .tx{opacity:.6;text-decoration:line-through 1px var(--red)}.card.refuted .g{color:var(--red)}.card.refuted .k::after{content:' · refuted';color:var(--red)}.card.refuted .pv{opacity:.45}
+.card.struck .tx,.card.struck pre,.card.struck .dg{opacity:.42}
+.card math,.thought math,.problem math{font-size:1.05em}
+.sig{position:absolute;left:-21px;top:-2px;font:500 18px var(--serif);font-style:normal;color:var(--ink)}
+.problem{width:300px;padding:14px 18px 12px;border:1px solid var(--ink);border-radius:3px;background:var(--paper);font:400 18px/1.45 var(--serif);cursor:pointer}
+.problem .k{display:flex;justify-content:space-between;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.problem .tx{transition:opacity .5s}
+.q{display:flex;align-items:flex-start;gap:9px;max-width:260px;cursor:pointer;animation:ink .9s ease}
+.q .ring{flex:none;width:15px;height:15px;border:1.3px solid var(--ink);border-radius:50%;margin-top:3px;box-sizing:border-box;transition:background .6s,transform .6s}
+.q .tx{font:italic 400 16.5px/1.4 var(--serif);color:var(--ink);background:var(--paper);box-shadow:0 0 0 6px var(--paper)}
+.q .sub{display:block;font:400 12px var(--sans);color:var(--ink3);font-style:normal;margin-top:3px}
+.q .shp,.card .k .orig{all:unset;cursor:pointer;font:400 11px var(--sans);letter-spacing:.06em;color:var(--ink3);border-bottom:1px dotted var(--rule);text-transform:none}
+.q .shp{display:inline-block;margin-top:4px}
+.q .shp:hover,.q .shp:focus-visible,.card .k .orig:hover,.card .k .orig:focus-visible{color:var(--ink);border-bottom-color:var(--ink)}
+#hint button{all:unset;cursor:pointer;color:var(--ink2);text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+.q.closed .ring{background:var(--ink);transform:scale(.75)}
+.q.closed .tx{font-style:normal;font-weight:500}
+.q.sel .ring{box-shadow:0 0 0 4px rgba(var(--fog),1)}
+.thought{position:absolute;left:0;top:0;width:max-content;max-width:240px;font:italic 15px/1.4 var(--serif);color:var(--ink2);pointer-events:none;transition:opacity 1.6s;z-index:4}
+.thought .tone{display:block;font:500 10px var(--sans);font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.thought.red,.thought.red .tone{color:var(--red)}
+.thought.gone{opacity:0}
+/* Flutter's notes live in the margin, like comments beside a document, never on top of the work */
+#notes{position:fixed;z-index:5;right:0;top:92px;bottom:140px;width:250px;padding:8px 20px 8px 40px;background:linear-gradient(to right,transparent,var(--paper) 36px);display:flex;flex-direction:column;gap:16px;pointer-events:none;overflow:hidden}
+#notes .thought{position:relative;width:auto;max-width:none;pointer-events:auto;cursor:pointer;padding-left:12px;border-left:1px solid var(--rule);transition:opacity .8s}
+#notes .thought.red{border-left-color:var(--red)}
+#notes .sec,#picture .ph{font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+#notes .sec i{font:italic 400 12px var(--serif);letter-spacing:0;text-transform:none}
+#fnow:empty::after{content:'He speaks when there is something worth saying.';display:block;font:italic 13.5px/1.4 var(--serif);color:var(--ink3);padding-left:13px;border-left:1px solid var(--rule)}
+#fold{display:none;flex-direction:column;gap:10px}#notes.showold #fold{display:flex}
+#fold .thought{opacity:.55}
+.thought .meta{display:block;font:400 10.5px var(--sans);font-style:normal;color:var(--ink3);margin-top:4px}
+#picture{margin-top:10px;padding-top:12px;border-top:1px solid var(--rule)}
+#notes .thought.quiet{opacity:.72}
+#earlier{all:unset;pointer-events:auto;cursor:pointer;font:400 11px var(--sans);color:var(--ink3);padding-left:13px;text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+#earlier:hover,#earlier:focus-visible{color:var(--ink)}
+#picture .ph button{all:unset;cursor:pointer;font:400 11px var(--sans);letter-spacing:0;text-transform:none;color:var(--ink3);text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+#notes .thought.gone{opacity:0}
+#picture{pointer-events:auto}
+#picture .ph i{font:italic 400 12.5px var(--serif);letter-spacing:0;text-transform:none;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#picture .dg{transition:opacity .5s}#picture.redraw .dg{opacity:.35}
+#picture .by{font:400 10.5px var(--sans);color:var(--ink3);margin-top:4px}
+.pv{margin-top:6px}.pv .lead{display:block;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:3px}
+
+body.pmode .card.haspic>.tx,body.pmode .card.haspic>pre,body.pmode .card.haspic>.acts,body.pmode .card.haspic>.out{display:none}
+body.pmode .card:not(.haspic)>.tx,body.pmode .card:not(.haspic)>pre,body.pmode .card:not(.haspic)>.acts,body.pmode .card:not(.haspic)>.out,body.pmode .card:not(.haspic)>.dg{display:none}
+body.pmode .card:not(.haspic){opacity:.6}
+body.pmode .q:not(.closed) .shp{display:none}
+#strip{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+#strip .lb{width:100%;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+#strip button{all:unset;cursor:pointer;padding:3px;border:1px solid transparent;border-radius:3px;color:var(--ink2)}
+#strip button:hover,#strip button:focus-visible,#strip button.on{border-color:var(--rule);color:var(--ink)}
+#strip button.now{color:var(--ink);border-bottom-color:var(--ink)}
+#strip svg{width:54px;height:auto;max-height:38px;display:block}
+#strip svg *{animation:none!important;stroke-dashoffset:0!important}
+#strip .ar{color:var(--ink3);font:400 11px var(--sans)}
+#lead{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+@media (max-width:760px){#picture{display:none}#notes{left:0;right:0;width:auto;top:auto;bottom:118px;max-height:30vh;justify-content:flex-end;padding:22px 16px 6px;background:linear-gradient(to bottom,transparent,var(--paper) 22px)}#notes .thought.old{display:none}}
+/* ink diagrams: every stroke draws itself */
+/* every diagram: drawn at its natural size, never stretched; anything larger scales down into the same 230 × 150 box */
+.dg{margin-top:8px;color:var(--ink)}
+.dg svg{display:block;overflow:visible;width:auto;height:auto;max-width:min(100%,230px);max-height:150px}
+.dg .cap{font:italic 13.5px/1.4 var(--serif);color:var(--ink2);margin-top:6px;max-width:230px}
+svg.ink [pathLength]{fill:none;stroke:currentColor;stroke-width:1.05;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.6s ease forwards}
+svg.ink .hl{stroke-width:2.2}
+svg.ink [stroke-dasharray]{stroke-dasharray:3 4;stroke-dashoffset:0;animation:none}
+svg.ink .red{stroke:var(--red)}
+svg.ink .dimst{stroke:var(--ink3)}
+svg.ink text{fill:currentColor;stroke:none;font:400 12.5px var(--serif);animation:ink 1.4s ease}
+svg.ink text.mono{font:400 12px var(--mono)}
+svg.ink text.dim{fill:var(--ink3);font:400 10px var(--sans)}
+svg.ink text.it{font-style:italic}
+svg.ink text.red{fill:var(--red)}
+svg.ink circle.dot{fill:currentColor;stroke:none;animation:ink 1.2s ease}
+.thought .dg{color:var(--ink2)}
+@keyframes draw{to{stroke-dashoffset:0}}
+#fl{position:absolute;left:0;top:0;width:34px;height:26px;margin:-13px 0 0 -17px;z-index:5;pointer-events:none}
+#fl .w{transform-origin:17px 14px;animation:flap .34s ease-in-out infinite alternate}
+#fl.busy .w{animation-duration:.18s}
+@keyframes flap{from{transform:scaleX(1)}to{transform:scaleX(.45)}}
+@keyframes ink{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:none}}
+.top{position:fixed;z-index:6;top:max(14px,env(safe-area-inset-top,0px));left:max(18px,env(safe-area-inset-left,0px));right:max(18px,env(safe-area-inset-right,0px));display:flex;justify-content:space-between;gap:16px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.phase .t{font:500 11px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.phase .p{all:unset;display:block;cursor:pointer;font:400 20px var(--serif);margin-top:2px}
+.phase .p:focus-visible{text-decoration:underline 1px}
+.phase .d{font:400 13px/1.4 var(--sans);color:var(--ink2);max-width:330px;margin-top:2px}
+.ctl{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap;justify-content:flex-end;position:relative}
+.ctl button{all:unset;cursor:pointer;font:400 13px var(--sans);color:var(--ink2)}
+.ctl button:hover,.ctl button:focus-visible{color:var(--ink);text-decoration:underline 1px;text-underline-offset:3px}
+.key{position:absolute;right:0;top:26px;background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:baseline;font:400 13px var(--sans);color:var(--ink2);width:max-content;max-width:min(300px,calc(100vw - 36px))}
+[hidden]{display:none!important}
+.key b{font:400 17px/1 var(--serif);color:var(--ink);text-align:center}
+.key .h{grid-column:1/-1;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);margin-top:6px}
+.key .h:first-child{margin-top:0}
+.key .r{color:var(--red)}
+.penwrap{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom,0px));width:min(600px,calc(100% - 32px))}
+.pen{display:flex;gap:10px;align-items:flex-end;background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:8px 12px}
+.pen:focus-within{border-color:var(--ink3)}
+.pen textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:transparent;color:var(--ink);font:400 16px/1.45 var(--serif);height:22px;max-height:180px;tab-size:4}
+.pen textarea.code{font:400 14px/1.55 var(--mono)}
+.pen .meta{display:flex;gap:10px;align-items:baseline;flex:none;font:400 12px var(--sans);color:var(--ink3)}
+.pen .meta button{all:unset;cursor:pointer;font:500 10.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--rule)}
+.pen .meta button:focus-visible{color:var(--ink);border-color:var(--ink)}
+.pen .meta #on{max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint{font:400 12px var(--sans);color:var(--ink3);text-align:center;margin-top:6px;min-height:15px}
+@media (max-width:640px){.phase .d{display:none}.card{max-width:210px}.pen .meta #on{display:none}}
+@media (prefers-reduced-motion:reduce){#fl .w,.card,.q,svg.ink text{animation:none}svg.ink [pathLength]{animation:none;stroke-dashoffset:0}}
+</style>
+
+<div id="stage">
+  <div id="world"><svg id="links" width="1" height="1"></svg></div>
+  <canvas id="fog"></canvas>
+  <div id="over"></div>
+</div>
+<div class="top">
+  <div class="phase" hidden><div class="t" id="title">Flutter · Two Sum demo</div><button class="p" id="ph" type="button" title="Change the phase">Gathering</button><div class="d" id="phd"></div></div>
+  <div class="ctl">
+    <button id="bPlay" type="button">Pause</button><button id="bRe" type="button">Replay demo</button><button id="bNew" type="button">Your own problem</button><button id="bPics" type="button" title="Show the board as pictures">Pictures</button><button id="bKey" type="button" aria-expanded="false">Key</button><button id="bTheme" type="button">Dark</button>
+    <div class="key" id="key" hidden>
+      <span class="h">Bullets</span>
+      <b>○</b><span>open question</span><b>●</b><span>closed: the claim</span>
+      <b>–</b><span>observation</span><b>◇</b><span>example</span><b>△</b><span>conjecture</span><b>→</b><span>attempt (a method; code runs)</span>
+      <b>✓</b><span>check</span><b class="r">×</b><span>counterexample</span><b>↻</b><span>reframing</span><b>◫</b><span>diagram</span>
+      <span class="h">Signifiers, in the margin</span>
+      <b>*</b><span>the question you’re on</span><b>!</b><span>insight</span><b>&gt;</b><span>carried forward, still open</span>
+      <span class="h">Lines</span>
+      <b>—</b><span>serves its question</span><b class="r">—</b><span>refutes, corrects, opens</span><b>┄</b><span>uses</span>
+      <span class="h">Shapes, chosen by the board</span>
+      <b>⌒</b><span>fan: separate tries</span><b>⋯</b><span>chain: each builds on the last</span><b>≡</b><span>stack: parallel cases</span><b>∣</b><span>split: what holds | what broke</span>
+    </div>
+  </div>
+</div>
+<svg id="lead" aria-hidden="true"></svg><div id="notes"><div class="sec" id="fhead"><span>Flutter</span><i id="fstate">listening</i></div><div id="fnow" aria-live="polite"></div><button id="earlier" type="button" hidden></button><div id="fold"></div><div id="picture" hidden></div></div>
+<div class="penwrap">
+  <div class="pen"><textarea id="pen" rows="1" placeholder="Write a question, an example, an attempt…" aria-label="The Pen"></textarea>
+  <div class="meta"><button id="kind" type="button" title="Change the kind">idea</button><button id="hintB" type="button" title="Ask Flutter for one hint">hint</button><span id="on">on the problem</span></div></div>
+  <div class="hint" id="hint"></div>
+</div>
+
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const world=$('#world'),over=$('#over'),svg=$('#links'),fogC=$('#fog'),fctx=fogC.getContext('2d');
+const SVGNS='http://www.w3.org/2000/svg';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* session recorder: every board operation is logged so a session can be replayed as that problem's demo */
+let REC=[],REC0=Date.now(),replaying=false;
+function rec(o){if(replaying||demo)return;REC.push({t:Date.now()-REC0,...o})}
+let nodes=[],links=[],thoughts=[],run=0,playing=true,phase='gathering',active=null,target='P',demo=true,uid=0;
+const cam={x:0,y:0,s:1,tx:0,ty:0,ts:1};
+const GLYPH={answer:'●',example:'◇',observation:'–',conjecture:'△',attempt:'→',check:'✓',counter:'×',reframing:'↻',diagram:'◫'};
+const PH={
+ gathering:['Gathering','Examples first. Flutter asks; the red pen is asleep.'],
+ exploring:['Exploring','Open questions lead outward. Flutter only says warmer or colder, never where.'],
+ building:['Building','One question sharpens, the rest dims. The red pen is awake.'],
+ resting:['Resting','Everything stills. Step away for a while; Flutter keeps quiet.'],
+ back:['Looking back','The board becomes a map of how you got here.']};
+const PHASES=Object.keys(PH);
+function setPhase(p){if(!PH[p])return;rec({op:'phase',p});phase=p;$('#ph').textContent=PH[p][0];$('#phd').textContent=PH[p][1];
+  if(p==='back')nodes.forEach(n=>{if(n.type==='q'&&n.open){sig(n.id,'>');n.el.querySelector('.sub').textContent='carried forward'}});
+  dimUpdate()}
+$('#ph').onclick=()=>{setPhase(PHASES[(PHASES.indexOf(phase)+1)%PHASES.length])};
+
+/* ---------- text: maths with KaTeX ---------- */
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function tex(t,d){try{if(window.katex)return katex.renderToString(t,{output:'mathml',displayMode:d,throwOnError:false,strict:false})}catch(_){}return'<i>'+esc(t)+'</i>'}
+// a number or list of numbers in $…$ ($10$, $1, 2, 3$) is maths, not money: money leaves a space before the closing $ ("$5, $10") (trial 2)
+const NUMS=/^\$-?\d[\d.]*(?:,\s?-?\d[\d.]*)*\$$/;
+function rich(s){const parts=String(s).split(/(\$\$[^$]+\$\$|\$[^$\n]+\$)/g);
+  return parts.map(p=>p.startsWith('$$')?tex(p.slice(2,-2),true):(p.startsWith('$')&&p.length>2&&(NUMS.test(p)||!/^\$[\d.,\s]+\$$/.test(p)))?tex(p.slice(1,-1),false):esc(p)).join('')}
+
+/* ---------- ink diagrams: one tiny spec, drawn stroke by stroke ---------- */
+const cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
+function tidyLabels(els){  // labels never sit on each other, or across a line, arrow or circle: they step into clear space
+  const segs=[];for(const e of els){if(e.t==='line'||e.t==='arrow')segs.push([+e.x1||0,+e.y1||0,+e.x2||0,+e.y2||0]);
+    if(e.t==='circle'||e.t==='ellipse'){const rx=+(e.r||e.rx)||0,ry=+(e.r||e.ry)||0;for(let k=0;k<12;k++){const a1=k/12*6.283,a2=(k+1)/12*6.283;segs.push([e.cx+rx*Math.cos(a1),e.cy+ry*Math.sin(a1),e.cx+rx*Math.cos(a2),e.cy+ry*Math.sin(a2)])}}}
+  const crosses=(x,y,w)=>segs.some(([x1,y1,x2,y2])=>{for(let k=0;k<=16;k++){const px=x1+(x2-x1)*k/16,py=y1+(y2-y1)*k/16;if(px>x-2&&px<x+w+2&&py>y-12&&py<y+3)return true}return false});
+  const placed=[],out=[];
+  for(const e0 of els){if(e0.t!=='text'){out.push(e0);continue}const e={...e0},w=String(e.s||'').length*(e.mono?7.2:6.4),dx=e.anchor==='middle'?-w/2:e.anchor==='end'?-w:0;
+    const ok=(x,y)=>!placed.some(b=>x<b.x+b.w+4&&x+w+4>b.x&&y-11<b.y+3&&y+3>b.y-11)&&!crosses(x,y,w);
+    const x0=(+e.x||0)+dx,y0=+e.y||0;let best=null;
+    for(const [mx,my] of [[0,0],[0,14],[0,-14],[12,0],[-12,0],[w/2+10,0],[-(w/2+10),0],[0,28],[0,-28],[w+14,0],[-(w+14),0]]){if(ok(x0+mx,y0+my)){best=[mx,my];break}}
+    if(best){e.x=(+e.x||0)+best[0];e.y=y0+best[1]}
+    if((+e.x||0)+dx<2)e.x=2-dx;if((+e.y||0)<12)e.y=12;
+    placed.push({x:(+e.x||0)+dx,y:+e.y,w});out.push(e)}return out}
+function figSVG(f,extra){if(!f||!Array.isArray(f.els))return'';f={...f,els:tidyLabels(f.els)};const W=cl(Math.max(+f.w||0,...f.els.filter(e=>e.t==='text').map(e=>(+e.x||0)+(e.anchor==='middle'?String(e.s||'').length*3.2:e.anchor==='end'?0:String(e.s||'').length*6.4)+4)),40,340),H=cl(Math.max(+f.h||0,...f.els.filter(e=>e.t==='text').map(e=>(+e.y||0)+6)),20,260);
+  let s='<svg class="ink'+(extra?' '+extra:'')+'" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(f.caption||'diagram')+'">';
+  for(const e of f.els.slice(0,140)){const c=(e.hl?' hl':'')+(e.red?' red':'')+(e.dim?' dimst':'');const P=' pathLength="1" class="'+c+'"'+(e.dash?' stroke-dasharray="3 4"':'');
+    const n=k=>cl(e[k],-20,400);
+    if(e.t==='line')s+='<line x1="'+n('x1')+'" y1="'+n('y1')+'" x2="'+n('x2')+'" y2="'+n('y2')+'"'+P+'/>';
+    else if(e.t==='arrow'){const x1=n('x1'),y1=n('y1'),x2=n('x2'),y2=n('y2'),a=Math.atan2(y2-y1,x2-x1),h=6;
+      s+='<path d="M'+x1+' '+y1+' L'+x2+' '+y2+' M'+(x2-h*Math.cos(a-.45))+' '+(y2-h*Math.sin(a-.45))+' L'+x2+' '+y2+' L'+(x2-h*Math.cos(a+.45))+' '+(y2-h*Math.sin(a+.45))+'"'+P+'/>'}
+    else if(e.t==='circle')s+='<circle cx="'+n('cx')+'" cy="'+n('cy')+'" r="'+cl(e.r,1,200)+'"'+P+'/>';
+    else if(e.t==='ellipse')s+='<ellipse cx="'+n('cx')+'" cy="'+n('cy')+'" rx="'+cl(e.rx,1,200)+'" ry="'+cl(e.ry,1,200)+'"'+P+'/>';
+    else if(e.t==='dot')s+='<circle class="dot" cx="'+n('cx')+'" cy="'+n('cy')+'" r="2.4"/>';
+    else if(e.t==='rect')s+='<rect x="'+n('x')+'" y="'+n('y')+'" width="'+cl(e.w,1,340)+'" height="'+cl(e.h,1,260)+'" rx="1.5"'+P+'/>';
+    else if(e.t==='path'&&/^[MLCQSTHVAZmlcqsthvaz0-9\s.,\-]+$/.test(String(e.d||'')))s+='<path d="'+String(e.d).slice(0,800)+'"'+P+'/>';
+    else if(e.t==='text'){const k=(e.mono?'mono ':'')+(e.italic?'it ':'')+(e.dim?'dim ':'')+(e.red?'red':'');
+      s+='<text x="'+n('x')+'" y="'+n('y')+'" class="'+k+'" text-anchor="'+(['start','middle','end'].includes(e.anchor)?e.anchor:'start')+'"'+(e.size&&!e.dim?' style="font-size:'+cl(e.size,8,20)+'px"':'')+'>'+esc(String(e.s||'').slice(0,48))+'</text>'}}
+  return s+'</svg>'}
+function figHTML(f,red){return'<div class="dg">'+figSVG(f,red?'red':'')+(f.caption?'<div class="cap">'+rich(f.caption)+'</div>':'')+'</div>'}
+// built-in figures the world can draw without asking anyone
+function arrFig(v,o={}){const w=Math.min(32,Math.floor(214/Math.max(1,v.length))),h=26,pad=6,top=o.arc?34:6,els=[];
+  v.forEach((x,i)=>{const X=pad+i*w;els.push({t:'rect',x:X,y:top,w,h,hl:o.hl&&o.hl.includes(i),red:o.red&&o.red.includes(i)});
+    els.push({t:'text',x:X+w/2,y:top+h/2+4,s:x,anchor:'middle',mono:1});els.push({t:'text',x:X+w/2,y:top+h+12,s:i,anchor:'middle',dim:1})});
+  let H=top+h+16,W=pad*2+v.length*w;
+  if(o.arc&&o.hl){const[a,b]=o.hl,xa=pad+a*w+w/2,xb=pad+b*w+w/2;els.push({t:'path',d:'M'+xa+' '+(top-2)+' C'+xa+' '+(top-26)+' '+xb+' '+(top-26)+' '+xb+' '+(top-2)});
+    els.push({t:'text',x:(xa+xb)/2,y:10,s:o.arc,anchor:'middle',italic:1})}
+  if(o.ptr){o.ptr.forEach(([i,l])=>{const X=pad+i*w+w/2;els.push({t:'arrow',x1:X,y1:H+20,x2:X,y2:H+2});els.push({t:'text',x:X,y:H+33,s:l,anchor:'middle',italic:1})});H+=38}
+  if(o.note){els.push({t:'text',x:pad,y:H+12,s:o.note,italic:1});H+=18;W=Math.max(W,pad+o.note.length*6.4)}
+  return{w:W,h:H,els,caption:o.caption}}
+function gridFig(n){const c=15,o=18,els=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++){els.push({t:'rect',x:o+j*c,y:o+i*c,w:c,h:c,dim:j<=i});
+    if(j>i)els.push({t:'line',x1:o+j*c+3,y1:o+i*c+c-3,x2:o+j*c+c-3,y2:o+i*c+3})}
+  els.push({t:'text',x:o+n*c/2,y:11,s:'j',anchor:'middle',italic:1});els.push({t:'text',x:7,y:o+n*c/2+4,s:'i',anchor:'middle',italic:1});
+  els.push({t:'text',x:o+n*c+12,y:o+n*c/2,s:n*(n-1)/2+' pairs',italic:1});els.push({t:'text',x:o+n*c+12,y:o+n*c/2+16,s:'with i < j',dim:1});
+  return{w:o+n*c+90,h:o+n*c+6,els}}
+function permFig(a,b){const w=30,h=24,pad=44,els=[],y1=6,y2=74;
+  a.forEach((x,i)=>{els.push({t:'rect',x:pad+i*w,y:y1,w,h});els.push({t:'text',x:pad+i*w+w/2,y:y1+16,s:x,anchor:'middle',mono:1})});
+  b.forEach((x,i)=>{els.push({t:'rect',x:pad+i*w,y:y2,w,h});els.push({t:'text',x:pad+i*w+w/2,y:y2+16,s:x,anchor:'middle',mono:1})});
+  a.forEach((x,i)=>{const k=b.indexOf(x);els.push({t:'arrow',x1:pad+i*w+w/2,y1:y1+h+3,x2:pad+k*w+w/2,y2:y2-3,red:i!==k})});
+  els.push({t:'text',x:0,y:y1+16,s:'before',dim:1});els.push({t:'text',x:0,y:y2+16,s:'sorted',dim:1});
+  return{w:pad+a.length*w+8,h:y2+h+4,els}}
+function dictFig(){return{...memoFig({nums:[2,7,11,15],t:9}),caption:'Each step asks the table, then writes itself in.'}}
+function autoFig(text){const m=String(text).match(/\[([-\d\s,]+)\]/);if(!m)return null;const v=m[1].split(',').map(s=>s.trim()).filter(Boolean);
+  if(v.length<2||v.length>10)return null;const ans=String(text).match(/→\s*\[(\d+)\s*,\s*(\d+)\]/);const t=String(text).match(/target\s*=?\s*(-?\d+)/);
+  return arrFig(v,ans?{hl:[+ans[1],+ans[2]],arc:t?v[+ans[1]]+' + '+v[+ans[2]]+' = '+t[1]:''}:{})}
+
+/* ---------- nodes ---------- */
+function el(html,cls){const d=document.createElement('div');d.className='n '+cls;d.innerHTML=html;world.appendChild(d);return d}
+function measure(n){n.w=n.el.offsetWidth;n.h=n.el.offsetHeight}
+function add(n){n.vx=0;n.vy=0;n.lit=0;n.vis=true;nodes.push(n);measure(n);if(n.type!=='P'){retireNote();fresh=n}
+  n.el.querySelectorAll('img,svg').forEach(x=>x.addEventListener?.('load',()=>measure(n)));setTimeout(()=>measure(n),400);return n}
+const byId=id=>nodes.find(n=>n.id===String(id||'').replace(/^#/,''));
+function kidsOf(id){return nodes.filter(n=>n.parent===id&&n.vis)}
+// a question hangs from the idea it grew out of (its origin), not from wherever its question has free space (trial 6)
+function anchorOf(n){const f=n.type==='q'&&n.from?byId(n.from):null;return f&&f.vis?f:byId(n.parent)}
+const hung=n=>n.type==='q'&&anchorOf(n)?.type==='i';
+// two cards travelling to new places in a shape glide past each other instead of locking (a reorder used to deadlock: trial 6)
+// only siblings that are actually still travelling may pass through each other; a blocked card (slow, not arriving) separates again
+const moving=(a,b)=>a.slot&&b.slot&&a.parent===b.parent&&(Math.hypot(a.x-a.slot.x,a.y-a.slot.y)>40||Math.hypot(b.x-b.slot.x,b.y-b.slot.y)>40)&&(Math.hypot(a.vx,a.vy)>.6||Math.hypot(b.vx,b.vy)>.6);
+// a card never pushes its own question (or the question hung from it): that loop made whole branches drift away
+const own=(c,q)=>c.parent===q.id||q.from===c.id;
+// an overlap between a card in a shape and another question: that question steps aside, unless it is fixed, the card's own, or above the card
+// in its branch (pushing an ancestor drags the card along: the old drift). Overlaps only: once apart, nothing pushes (trial 8)
+const upOf=c=>{const out=[];let x=c,g=0;while(x&&g++<40){const p=x.type==='q'?anchorOf(x):byId(x.parent);if(!p||out.includes(p))break;out.push(p);x=p}return out};
+const yields=(q,c)=>!q.fixed&&!own(c,q)&&!upOf(c).includes(q);
+function hangAt(n,p){const g=byId(p.parent)||byId('P');let ux=p.x-g.x,uy=p.y-g.y;
+  // p sits in a line of its question's ideas (chain or split): a question grown from it branches off sideways, never into the next card's place,
+  // which used to push p across its own question (trial 8: the set attempt landed above the problem, its question below)
+  if(p.slot&&(g.shape==='chain'||g.shape==='split')){const a0=anchorOf(g),a=a0&&a0!==g?Math.atan2(g.y-a0.y,g.x-a0.x):Math.PI/2,sa=Math.round(a/(Math.PI/2))*(Math.PI/2);
+    const ax=Math.round(Math.cos(sa)),ay=Math.round(Math.sin(sa));let vx=-ay,vy=ax;const side=(p.slot.x-g.x)*vx+(p.slot.y-g.y)*vy;
+    if(g.shape==='chain'?side<1:side<0){vx=-vx;vy=-vy}ux=vx;uy=vy}// chain: the first line goes away from where it wraps; split: outward from the divide
+  const ud=Math.hypot(ux,uy)||1;ux/=ud;uy/=ud;const R=ext(p,ux,uy)+ext(n,ux,uy)+48;return{x:p.x+ux*R,y:p.y+uy*R}}
+function growFrom(q,fid){const f=byId(fid);if(!q||!f||q.type!=='q'||f.type!=='i'||f.parent!==q.parent||q.from===fid)return false;
+  rec({op:'from',q:q.id,from:fid});q.from=fid;{const h=hangAt(q,f);q.x=h.x;q.y=h.y;q.vx=q.vy=0}/* moved there at once: gliding would snag on the cards between */links=links.filter(L=>!(L.a===q.id&&L.b===fid||L.a===fid&&L.b===q.id));return true}
+function problemText(){const P=byId('P');return P?P.el.querySelector('.tx').textContent:''}
+function problem(text){rec({op:'problem',text});
+  const e=el('<span class="k"><span>The problem</span><span id="rs"></span></span><div class="tx">'+rich(text)+'</div>','problem');
+  e.onclick=()=>select('P');return add({id:'P',type:'P',el:e,x:0,y:0,fixed:true,restated:0,text});
+}
+function restate(text){const P=byId('P');if(!P)return;rec({op:'restate',text});const tx=P.el.querySelector('.tx');tx.style.opacity=0;
+  setTimeout(()=>{tx.innerHTML=rich(text);tx.style.opacity=1;P.restated++;P.text=text;P.el.querySelector('#rs').textContent='restated '+P.restated+'×';measure(P)},500)}
+function freeAngle(p,away){
+  const used=nodes.filter(n=>n!==p&&n.vis&&(n.parent===p.id||n.id===p.parent)).map(n=>Math.atan2(n.y-p.y,n.x-p.x));
+  let best=away??0,score=-1;
+  for(let i=0;i<24;i++){const a=i/24*Math.PI*2;let m=Math.PI;for(const u of used){let d=Math.abs(a-u)%(2*Math.PI);d=Math.min(d,2*Math.PI-d);m=Math.min(m,d)}
+    if(away!=null){let d=Math.abs(a-away)%(2*Math.PI);d=Math.min(d,2*Math.PI-d);m-=d*.35}
+    if(m>score){score=m;best=a}}
+  return best}
+function question(id,parent,text){rec({op:'question',id,parent,text});
+  const p=byId(parent)||byId('P');const e=el('<span class="ring"></span><span class="tx"><span class="qt">'+rich(text)+'</span><span class="sub"></span></span>','q');
+  const away=p.parent?Math.atan2(p.y-byId(p.parent).y,p.x-byId(p.parent).x):null;
+  const a=freeAngle(p,away),L=p.type==='P'?300:230;
+  const n=add({id,type:'q',parent:p.id,el:e,x:p.x+Math.cos(a)*L,y:p.y+Math.sin(a)*L*.8,text,open:true});
+  links.push({a:id,b:p.id,t:'sub'});
+  e.addEventListener('click',ev=>{if(ev.target.closest('button'))return;if(n.open)select(id)});
+  return n}
+function idea(id,on,kind,text,o={}){rec({op:'idea',id,on,kind,text,fig:o.fig||null});
+  const q=byId(on)||byId('P');const code=kind==='attempt'&&isCode(text);
+  const body=code?'<pre>'+text.split('\n').map(l=>'<span>'+(esc(l)||' ')+'</span>').join('')+'</pre><div class="acts"><button type="button" class="run">▶ run</button></div><div class="out"></div>'
+    :(kind==='diagram'?'':'<div class="tx">'+rich(text)+'</div>');
+  const fig=o.fig?figHTML(kind==='diagram'?{...o.fig,caption:o.fig.caption||text}:o.fig,kind==='counter'):(kind==='diagram'?'<div class="dg"><div class="cap">'+rich(text)+'</div></div>':'');
+  const e=el('<span class="k"><i class="g">'+(GLYPH[kind]||'–')+'</i>'+kind+(o.author?' · '+esc(o.author):'')+'</span>'+body+fig,'card '+kind+(code?' code':''));
+  const par=q.parent?anchorOf(q):null;const out=par?Math.atan2(q.y-par.y,q.x-par.x):Math.PI/2;
+  const a=freeAngle(q,out);const n=add({id,type:'i',parent:q.id,kind,el:e,x:q.x+Math.cos(a)*170,y:q.y+Math.sin(a)*130,text,src:code?text:null});
+  links.push({a:id,b:q.id,t:'serves'});
+  e.addEventListener('click',ev=>{if(ev.target.closest('button'))return;const qq=byId(n.parent);if(qq&&qq.type==='q'&&qq.open)select(qq.id);else if(qq&&qq.type==='P')select('P')});
+  if(code)e.querySelector('.run').onclick=()=>runCard(n);
+  reshape(q.id);slots();if(n.slot){n.x=n.slot.x;n.y=n.slot.y}
+  dimUpdate();return n}
+function rel(a,b,t){if(!byId(a)||!byId(b)||links.some(L=>L.a===a&&L.b===b&&L.t===t))return;rec({op:'rel',a,b,t2:t});links.push({a,b,t});
+  if(t==='refutes'){const v=byId(b);if(v.type==='i'){v.refuted=true;v.el.classList.add('refuted')}}// red goes on the idea that is wrong, not on the fact that shows it (trial 5)
+  for(const x of [a,b]){const n=byId(x);if(n&&n.type==='i')reshape(n.parent)}}
+function sig(id,ch){const n=byId(id);if(!n)return;if(ch&&ch!=='*')rec({op:'sig',id,ch});let s=n.el.querySelector(':scope>.sig');if(!s){s=document.createElement('i');s.className='sig';n.el.appendChild(s)}s.textContent=ch}
+function strike(id){const n=byId(id);if(n){rec({op:'strike',id});n.el.classList.add('struck');n.struck=true;reshape(n.parent)}}
+function closeQ(id,claim){
+  const q=byId(id);if(!q||!q.open)return;rec({op:'close',id,claim});q.open=false;q.claim=claim;q.el.classList.add('closed');sig(id,'');
+  const ks=[];(function walk(pid){kidsOf(pid).filter(n=>n.type==='i').forEach(k=>{ks.push(k);walk(k.id)})})(id);
+  q.el.querySelector('.qt').innerHTML=rich(claim);
+  const sub=q.el.querySelector('.sub');sub.innerHTML='claim · <button type="button">'+ks.length+' ideas folded</button>';
+  q.folded=ks.map(k=>k.id);tagShape(q);
+  setTimeout(()=>{ks.forEach(k=>{k.vis=false;k.el.classList.add('hid')});measure(q)},900);
+  sub.querySelector('button').onclick=ev=>{ev.stopPropagation();const show=!q.unfold;q.unfold=show;
+    q.folded.forEach(fid=>{const k=byId(fid);k.vis=show;k.el.classList.toggle('hid',!show);if(show){k.x=q.x+(Math.random()-.5)*80;k.y=q.y+(Math.random()-.5)*80}});
+    sub.querySelector('button').textContent=q.folded.length+(show?' ideas · fold':' ideas folded')};
+  if(target===id)select(q.parent);
+  if(active===id)active=null;
+  if(!demo&&!nodes.some(n=>n.type==='q'&&n.open)&&nodes.some(n=>n.type==='q')){
+    // look back only when the problem was really worked: building/back phase, or a closed question folded an attempt or a check (trial 1)
+    const worked=phase==='building'||phase==='back'||ks.some(k=>k.kind==='attempt'||k.kind==='check')||nodes.some(n=>n.type==='q'&&!n.open&&n.id!==id&&(n.folded||[]).some(f=>/^(attempt|check)$/.test(byId(f)?.kind||'')));
+    // ...and only once the learner has written their answer to the problem (trial 5: a sub-claim is not the whole problem)
+    const answered=nodes.some(n=>n.type==='i'&&n.kind==='answer'&&!n.struck);
+    setTimeout(()=>{if(worked&&answered){setPhase('back');respond({type:'allclosed'})}else respond({type:'subclosed',id})},1200)}
+  else if(!demo)setTimeout(()=>respond({type:'closed',id}),1200)}// a claim that leaves questions open still gets a word (trial 2)
+function suggestClose(id,claim){const q=byId(id);if(!q||!q.open||!claim)return;rec({op:'suggest',id,claim});const sub=q.el.querySelector('.sub');
+  sub.innerHTML='<button type="button">close as: '+esc(claim)+'</button>';sub.querySelector('button').onclick=ev=>{ev.stopPropagation();closeQ(id,claim)};measure(q)}
+function select(id){if(!byId(id))return;target=id;setTimeout(visualize,0);nodes.forEach(n=>n.type==='q'&&n.el.classList.toggle('sel',n.id===id));
+  nodes.forEach(n=>{if(n.type==='q'&&n.open&&phase!=='back')sig(n.id,n.id===id&&id!=='P'?'*':'')});
+  const n=byId(id);$('#on').textContent=id==='P'?'on the problem':'on “'+trim(plain(n.text||n.kind),28)+'”'}
+function trim(s,k){s=String(s);return s.length>k?s.slice(0,k-1)+'…':s}
+function dimUpdate(){nodes.forEach(n=>{let d=false;
+  if(phase==='building'&&active){const q=n.type==='i'?n.parent:n.id;d=!(q===active||n.id==='P'||n.id===byId(active)?.parent||byId(q)?.parent===active)}
+  n.el.classList.toggle('dim',d)})}
+
+/* ---------- the Shape agent: how each question's ideas are arranged ----------
+   Meaning by agent, geometry by algorithm. The agent picks a shape (and, live, an order and sides);
+   slots() turns that into positions; the physics only glides cards there. Your choice always wins. */
+const SHAPES=['fan','chain','stack','split'];
+const SHAPE_WHY={fan:'separate tries around the question',chain:'each idea builds on the last',stack:'parallel cases, side by side',split:'what holds up | what broke'};
+const RANK={answer:5,example:0,observation:1,diagram:1,conjecture:2,reframing:2,attempt:3,check:4};
+function ideasOf(id){return kidsOf(id).filter(k=>k.type==='i')}
+const against=k=>!!k.struck||!!k.refuted||(k.kind==='counter'&&!links.some(L=>L.a===k.id&&L.t==='refutes'));// a counterexample that names its target is evidence; the target is what broke (trial 5)
+function localShape(q){const ks=ideasOf(q.id),n=ks.length,ids=new Set(ks.map(k=>k.id));
+  if(n<2)return'fan';
+  if(ks.some(against)&&ks.some(k=>!against(k)))return'split';
+  const kinds=new Set(ks.map(k=>k.kind));
+  if(kinds.size===1||ks.filter(k=>k.kind==='example').length>=Math.max(3,n*.6))return'stack';
+  const inc=ks.every((k,i)=>!i||(RANK[k.kind]??2)>(RANK[ks[i-1].kind]??2));
+  if(inc||links.some(L=>ids.has(L.a)&&ids.has(L.b)&&(L.t==='uses'||L.t==='corrects')))return'chain';
+  return'fan'}
+function reshape(qid){const q=byId(qid);if(!q||q.type==='i')return;
+  if(!q.shapeMine&&q.by!=='flutter'){const s=localShape(q);if(s!==q.shape){q.shape=s;q.why=SHAPE_WHY[s];q.order=null;q.against=null}}
+  tagShape(q);askShape(q);visualize()}
+function tagShape(q){if(q.type!=='q')return;let t=q.el.querySelector('.shp');
+  if(!t){t=document.createElement('button');t.type='button';t.className='shp';q.el.querySelector('.tx').appendChild(t);
+    t.onclick=ev=>{ev.stopPropagation();q.shapeMine=true;q.shape=SHAPES[(SHAPES.indexOf(q.shape)+1)%SHAPES.length];rec({op:'shape',q:q.id,shape:q.shape,mine:true});q.why='your choice';q.order=null;q.against=null;tagShape(q)}}
+  const show=q.open&&ideasOf(q.id).length>=2;t.hidden=!show;
+  t.textContent=({fan:'⌒',chain:'⋯',stack:'≡',split:'∣'}[q.shape]||'')+' '+q.shape+(q.shapeMine?' · yours':'');
+  t.title=(q.why||'')+'. Click to try another shape.';measure(q);visualize()}
+const shapeT={};
+function askShape(q){if(demo||!sample||q.shapeMine||!q.open)return;clearTimeout(shapeT[q.id]);const r=run;
+  shapeT[q.id]=setTimeout(async()=>{const ks=ideasOf(q.id);if(ks.length<2||r!==run)return;const ids=new Set(ks.map(k=>k.id));
+    const lines=ks.map(k=>'#'+k.id+' '+k.kind+(k.struck?' (struck out)':'')+(k.refuted?' (refuted)':'')+(k.redpen?' (red-penned)':'')+': '+trim(k.src||k.text||'',160)+(k.src?(k.out?'\n   it ran and printed: '+trim(k.out.replace(/\n/g,' | '),160):'\n   (not run yet)'):'')).join('\n');
+    const rl=links.filter(L=>ids.has(L.a)&&ids.has(L.b)).map(L=>'#'+L.a+' '+L.t+' #'+L.b).join('\n')||'none';
+    const prompt='You arrange the ideas under one question on a learning board, so the learner sees the structure of their own thinking at a glance. You choose only the shape and order; you never change, judge or add ideas. '+OWN_WORDS+'\n'+
+      'Shapes: fan (separate, independent tries), chain (each idea builds on the previous one; give the reading order), stack (parallel cases of the same kind to compare), split (two sides: what holds up vs what was refuted, struck out or failed; list the "against" ids: only ideas marked (refuted), (struck out) or (red-penned), or counterexamples; never a card whose output is correct).\n'+
+      'Question: "'+(q.text||'')+'"\nIdeas, in the order written:\n'+lines+'\nLinks between them:\n'+rl+
+      '\nReply with only JSON: {"shape":"fan|chain|stack|split","order":["id",...],"against":["id",...],"why":"at most 8 words"}. Use only the ids above, without #.';
+    try{const res=await Promise.race([sample.json(prompt,{modelTier:'quick',cache:false}),sleep(20000).then(()=>null)]);
+      if(!res||r!==run||q.shapeMine||!q.open||!SHAPES.includes(res.shape))return;
+      if(res.shape==='split'&&!ks.some(k=>against(k)||k.redpen)){res.shape='chain';res.why=''}/* nothing on the board has failed: no failed side */
+      const clean=a=>Array.isArray(a)?a.map(x=>String(x).replace(/^#/,'')).filter(x=>ids.has(x)):[];
+      const ord=clean(res.order),ag=clean(res.against).filter(id=>{const k=byId(id);return k&&(against(k)||k.redpen)});/* geometry never calls a live card failed (trial 7: correct code put on the against side) */
+      rec({op:'shape',q:q.id,shape:res.shape,order:ord,against:ag});q.shape=res.shape;q.by='flutter';q.why=trim(String(res.why||SHAPE_WHY[res.shape]),60);q.order=ord.length?ord:null;
+      q.against=res.shape==='split'&&ag.length?new Set(ag):null;tagShape(q)}catch(_){}},1200)}
+function ext(n,ux,uy){return Math.abs(ux)*n.w/2+Math.abs(uy)*n.h/2}
+function slots(){
+  for(const q of nodes){if(q.type==='i'||!q.vis)continue;const ks=ideasOf(q.id);ks.forEach(k=>{k.slot=null;k.prev=null});q.divide=null;
+    if(!ks.length||!q.shape)continue;
+    const p=anchorOf(q),a=p?Math.atan2(q.y-p.y,q.x-p.x):Math.PI/2,sa=Math.round(a/(Math.PI/2))*(Math.PI/2);
+    const ux=Math.round(Math.cos(sa)),uy=Math.round(Math.sin(sa)),vx=-uy,vy=ux;  // snapped to the page's axes: rows and columns read cleanly
+    const pos=k=>{const i=q.order?q.order.indexOf(k.id):-1;return i<0?1e3+ks.indexOf(k):i};
+    const ord=ks.slice().sort((x,y)=>pos(x)-pos(y)),E0=ext(q,ux,uy)+36,G=26;
+    // lay items in short lines outward along u, wrapping sideways along v
+    const pack=(items,per,dv,sg,link)=>{let far=E0,prev=null;for(let i=0;i<items.length;i+=per){const line=items.slice(i,i+per),th=Math.max(...line.map(k=>ext(k,vx,vy)));
+        if(i||sg)dv+=(sg||1)*th;let d=E0;for(const k of line){const e=ext(k,ux,uy);d+=e;k.slot={x:q.x+ux*d+vx*dv,y:q.y+uy*d+vy*dv};d+=e+G;if(link){k.prev=prev;prev=k.id}}
+        far=Math.max(far,d);dv+=(sg||1)*(th+G)}return far};
+    if(q.shape==='chain')pack(ord,3,0,0,true);
+    else if(q.shape==='stack'){const m=Math.max(...ord.map(k=>ext(k,ux,uy)));const tot=ord.reduce((s,k)=>s+2*ext(k,vx,vy),0)+G*(ord.length-1);
+      let d=-tot/2;for(const k of ord){const e=ext(k,vx,vy);d+=e;k.slot={x:q.x+ux*(E0+m)+vx*d,y:q.y+uy*(E0+m)+vy*d};d+=e+G}}
+    else if(q.shape==='split'){const isA=k=>q.against?q.against.has(k.id):against(k);
+      const far=Math.max(pack(ord.filter(k=>!isA(k)),2,-G/2,-1),pack(ord.filter(isA),2,G/2,1));
+      q.divide={x1:q.x+ux*E0,y1:q.y+uy*E0,x2:q.x+ux*far,y2:q.y+uy*far}}
+    else{const n=ord.length,span=Math.min(2.4,.8*(n-1));
+      ord.forEach((k,i)=>{const t=n>1?a-span/2+span*i/(n-1):a,cx=Math.cos(t),cy=Math.sin(t),R=ext(q,cx,cy)+64+ext(k,cx,cy);k.slot={x:q.x+cx*R,y:q.y+cy*R}})}}}
+
+/* ---------- Flutter and his thoughts ---------- */
+const fl={x:-400,y:-300,ph:0};
+const flEl=document.createElementNS(SVGNS,'svg');flEl.id='fl';flEl.setAttribute('viewBox','0 0 34 26');
+flEl.innerHTML='<g class="w" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M16 14 C11 3 1 2 2 10 C3 15 10 16 16 14 Z"/><path d="M18 14 C23 3 33 2 32 10 C31 15 24 16 18 14 Z"/><path d="M16 15 C12 20 6 22 7 18"/><path d="M18 15 C22 20 28 22 27 18"/></g><path d="M17 9 L17 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+flEl.style.color='var(--ink)';over.appendChild(flEl);
+function boxOf(n){return{x:n.x-n.w/2,y:n.y-n.h/2,w:n.w,h:n.h}}
+function ov(a,b,m=10){return!(a.x+a.w+m<b.x||b.x+b.w+m<a.x||a.y+a.h+m<b.y||b.y+b.h+m<a.y)}
+const wideNotes=()=>innerWidth>760;
+// Flutter's column reads top to bottom: what he is saying now (about what, how long ago), then the idea.
+// A note is retired to "earlier" as soon as you add something new, so the column never shows advice you've moved past.
+function ago(t){const s=(Date.now()-t)/1000;return s<45?'just now':s<90?'a minute ago':s<3600?Math.round(s/60)+' minutes ago':'a while ago'}
+function noteMeta(t){const n=byId(t.at);return(n&&n.type!=='P'?'about “'+esc(trim(plain(n.type==='q'?(n.open?n.text:n.claim):n.src?n.kind:n.text),30))+'” · ':'')+ago(t.time)}
+function retireNote(){const now=$('#fnow');[...now.children].forEach(d=>{$('#fold').prepend(d);const t=thoughts.find(x=>x.el===d);if(t&&fl.at===t)fl.at=null});
+  const f=$('#fold');while(f.children.length>6){const d=f.lastChild,t=thoughts.find(x=>x.el===d);if(t)t.gone=true;d.remove()}fstate();earlierBtn()}
+function fstate(){$('#fstate').textContent=$('#fnow').children.length?'now':'listening'}
+function think(at,text,o={}){rec({op:'think',at,text,tone:o.tone||null,red:!!o.red,fig:o.fig||null});
+  const n=byId(at)||byId('P');if(!n)return;const d=document.createElement('div');d.className='thought'+(o.red?' red':'');
+  d.innerHTML=(o.tone&&o.tone!=='plain'?'<span class="tone">'+esc(o.tone)+'</span>':'')+rich(text)+(o.fig?figHTML(o.fig,o.red):'')+'<span class="meta"></span>';
+  retireNote();$('#fnow').appendChild(d);
+  const t={el:d,at:n.id,red:!!o.red,time:Date.now(),text:String(text)};thoughts.push(t);fl.at=t;d.querySelector('.meta').innerHTML=noteMeta(t);fstate();
+  d.title='Click to see what this is about';
+  d.onclick=()=>{const m=byId(t.at);if(!m)return;userCam=Date.now();cam.tx=(innerWidth-(wideNotes()?310:0))/2-m.x*cam.s;cam.ty=innerHeight/2-m.y*cam.s};
+  earlierBtn();setTimeout(()=>{if(fl.at===t)fl.at=null},o.fig?14000:10000)}
+setInterval(()=>thoughts.forEach(t=>{const m=!t.gone&&t.el.querySelector('.meta');if(m)m.innerHTML=noteMeta(t)}),20000);
+function earlierBtn(){const k=$('#fold').children.length,b=$('#earlier'),open=$('#notes').classList.contains('showold');b.hidden=k<1;b.textContent=open?'hide earlier notes':k+' earlier note'+(k>1?'s':'')}
+$('#earlier').onclick=()=>{$('#notes').classList.toggle('showold');earlierBtn()};
+function fade(t){if(t.gone)return;t.gone=true;t.el.classList.add('gone');setTimeout(()=>{t.el.remove();earlierBtn()},900)}
+function redpen(id,line,text){const n=byId(id);if(!n)return;rec({op:'redpen',id,line,text});
+  if(line){const want=String(line).trim();for(const sp of n.el.querySelectorAll('pre span'))if(want&&sp.textContent.trim()&&(sp.textContent.includes(want)||want.includes(sp.textContent.trim()))){sp.classList.add('redl');break}}
+  n.redpen=true;const was=replaying;replaying=true;think(id,text,{red:1,tone:'red pen'});replaying=was}
+
+/* ---------- physics ---------- */
+function step(){
+  const vis=nodes.filter(n=>n.vis);slots();
+  for(const n of vis){if(n.fixed)continue;const p=anchorOf(n);if(!p)continue;const onCard=n.type==='q'&&p.type==='i';
+    if(onCard){const h=hangAt(n,p);n.vx+=(h.x-n.x)*.03;n.vy+=(h.y-n.y)*.03;continue}
+    if(n.slot){n.vx+=(n.slot.x-n.x)*.03;n.vy+=(n.slot.y-n.y)*.03;continue}
+    const dx=n.x-p.x,dy=n.y-p.y,d=Math.hypot(dx,dy)||1;
+    const want=n.type==='q'?(p.type==='P'?290:220)+(Math.max(n.w,n.h)+Math.max(p.w,p.h))*.25:110+(Math.max(n.w,n.h)+Math.max(p.w,p.h))*.32;
+    const f=(d-want)*.012;n.vx-=dx/d*f;n.vy-=dy/d*f;
+    if(n.type==='i'&&p.parent){const g=byId(p.parent);if(g){const ox=p.x-g.x,oy=p.y-g.y,od=Math.hypot(ox,oy)||1;n.vx+=ox/od*.05;n.vy+=oy/od*.05}}}
+  for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const a=vis[i],b=vis[j];
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+    const k=(a.type==='q'&&b.type!=='i'||b.type==='q'&&a.type!=='i')?2600:700;
+    if(d<520){const f=k/(d*d);let ma=a.fixed?0:1,mb=b.fixed?0:1;
+      // a card held in its question's shape never pushes questions: otherwise the question moves, its slots move, and the branch drifts forever
+      if(b.slot&&a.type!=='i'&&(!hung(a)||own(b,a)))ma=0;if(a.slot&&b.type!=='i'&&(!hung(b)||own(a,b)))mb=0;a.vx-=dx/d*f*ma;a.vy-=dy/d*f*ma;b.vx+=dx/d*f*mb;b.vy+=dy/d*f*mb}}
+  for(const n of vis){if(!isFinite(n.x)||!isFinite(n.y)||Math.abs(n.x)>8000||Math.abs(n.y)>8000){const p=anchorOf(n)||byId('P');n.x=(p&&isFinite(p.x)?p.x:0)+60;n.y=(p&&isFinite(p.y)?p.y:0)+60;n.vx=n.vy=0}}
+  for(const n of vis){if(n.fixed)continue;n.vx*=.86;n.vy*=.86;n.x+=cl(n.vx,-8,8);n.y+=cl(n.vy,-8,8)}
+  for(let it=0;it<3;it++)for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const a=vis[i],b=vis[j];const M=22;
+    const ox=(a.w+b.w)/2+M-Math.abs(a.x-b.x),oy=(a.h+b.h)/2+M-Math.abs(a.y-b.y);if(ox<=0||oy<=0)continue;
+    let wa=a.fixed?0:b.fixed?1:.5;if(b.slot&&a.type!=='i')wa=yields(a,b)?1:0;if(a.slot&&b.type!=='i')wa=yields(b,a)?0:1;const wb=1-wa;
+    if(ox<oy){const s=Math.sign(b.x-a.x)||1;a.x-=s*ox*wa;b.x+=s*ox*wb}else{const s=Math.sign(b.y-a.y)||1;a.y-=s*oy*wa;b.y+=s*oy*wb}
+    if(wa)a.vx*=.5,a.vy*=.5;if(wb)b.vx*=.5,b.vy*=.5}
+}
+
+/* ---------- drawing ---------- */
+function edge(n,tx,ty){const dx=tx-n.x,dy=ty-n.y;if(!dx&&!dy)return[n.x,n.y];
+  const s=Math.min((n.w/2+6)/Math.abs(dx||1e-9),(n.h/2+6)/Math.abs(dy||1e-9),1);return[n.x+dx*s,n.y+dy*s]}
+const LST={serves:'stroke="var(--ink3)" stroke-width=".7" opacity=".7"',sub:'stroke="var(--ink2)" stroke-width="1"',
+  refutes:'stroke="var(--red)" stroke-width="1.1"',opens:'stroke="var(--red)" stroke-width=".9" stroke-dasharray="3 4"',
+  corrects:'stroke="var(--red)" stroke-width=".9" stroke-dasharray="1 4"',uses:'stroke="var(--ink2)" stroke-width=".8" stroke-dasharray="5 4"'};
+function drawLinks(){
+  let h='';
+  for(const L of links){const a=byId(L.a),b=L.t==='sub'&&a?anchorOf(a):byId(L.t==='serves'&&byId(L.a)?.prev?byId(L.a).prev:L.b);if(!a||!b||!a.vis||!b.vis)continue;
+    const [x1,y1]=edge(a,b.x,b.y),[x2,y2]=edge(b,a.x,a.y);
+    const mx=(x1+x2)/2+(y2-y1)*.08,my=(y1+y2)/2-(x2-x1)*.08;
+    const dim=a.el.classList.contains('dim')||b.el.classList.contains('dim')?' opacity=".3"':'';
+    h+='<path d="M'+x1+' '+y1+' Q'+mx+' '+my+' '+x2+' '+y2+'" fill="none" '+LST[L.t]+dim+'/>'}
+  for(const q of nodes)if(q.type==='q'&&q.open&&q.vis){const p=anchorOf(q);if(!p)continue;const a=Math.atan2(q.y-p.y,q.x-p.x);
+    const [x,y]=edge(q,q.x+Math.cos(a)*999,q.y+Math.sin(a)*999);
+    h+='<path d="M'+x+' '+y+' q'+Math.cos(a+.3)*60+' '+Math.sin(a+.3)*60+' '+Math.cos(a)*130+' '+Math.sin(a)*130+'" fill="none" stroke="var(--ink3)" stroke-width=".8" stroke-dasharray="2 6"/>'}
+  for(const q of nodes)if(q.divide&&q.open&&q.vis&&q.shape==='split'){const d=q.divide;
+    h+='<path d="M'+d.x1+' '+d.y1+' L'+d.x2+' '+d.y2+'" stroke="var(--rule)" stroke-width="1" stroke-dasharray="1 5"/>'}
+  svg.innerHTML=h}
+// a faint leader from the newest note to the card it is about
+const lead=$('#lead');
+function drawLead(){const t=fl.at&&!fl.at.gone?fl.at:null,n=t&&byId(t.at);if(!n||!n.vis){lead.innerHTML='';return}
+  const b=t.el.getBoundingClientRect(),cx=(n.x)*cam.s+cam.x,cy=n.y*cam.s+cam.y,hw=n.w/2*cam.s,hh=n.h/2*cam.s;
+  const wide=wideNotes(),sx=wide?b.left-6:b.left+b.width/2,sy=wide?b.top+10:b.top-4;
+  const ex=wide?cx+hw+8:cx,ey=wide?cy:cy+hh+8;if(wide&&ex>sx-20){lead.innerHTML='';return}
+  const col=t.red?'var(--red)':'var(--ink3)',mx=(sx+ex)/2;
+  lead.innerHTML='<path d="M'+sx+' '+sy+(wide?' C'+mx+' '+sy+' '+mx+' '+ey+' ':' C'+sx+' '+(sy+ey)/2+' '+ex+' '+(sy+ey)/2+' ')+ex+' '+ey+'" fill="none" stroke="'+col+'" stroke-width=".8" stroke-dasharray="1 4" opacity=".8"/><circle cx="'+ex+'" cy="'+ey+'" r="2" fill="'+col+'"/>'}
+let grain=null;
+function makeGrain(){const c=document.createElement('canvas');c.width=c.height=160;const g=c.getContext('2d');const im=g.createImageData(160,160);
+  for(let i=0;i<im.data.length;i+=4){const v=Math.random()*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=Math.random()<.5?14:0}g.putImageData(im,0,0);grain=c}
+function drawFog(){
+  const r=devicePixelRatio,W=innerWidth*r,H=innerHeight*r;if(fogC.width!==W||fogC.height!==H){fogC.width=W;fogC.height=H;fogC.style.width=innerWidth+'px';fogC.style.height=innerHeight+'px'}
+  const c=fctx,fog=getComputedStyle(document.documentElement).getPropertyValue('--fog').trim();
+  c.globalCompositeOperation='source-over';c.clearRect(0,0,W,H);c.fillStyle='rgba('+fog+',.94)';c.fillRect(0,0,W,H);
+  if(!grain)makeGrain();c.globalAlpha=.6;c.fillStyle=c.createPattern(grain,'repeat');c.fillRect(0,0,W,H);c.globalAlpha=1;
+  c.globalCompositeOperation='destination-out';
+  const soft=phase==='gathering'?.15:phase==='resting'?.05:.4;
+  for(const n of nodes){if(!n.vis)continue;
+    const base=n.type==='P'?260:n.type==='q'?(n.open?(kidsOf(n.id).length?150:95):210):150;
+    n.lit+=(base+Math.max(n.w,n.h)*.5-n.lit)*.04;
+    const x=(n.x*cam.s+cam.x)*r,y=(n.y*cam.s+cam.y)*r,R=n.lit*cam.s*r*(phase==='back'?1.25:1);
+    const g=c.createRadialGradient(x,y,R*soft,x,y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
+    c.fillStyle=g;c.beginPath();c.arc(x,y,R,0,7);c.fill()}
+  c.globalCompositeOperation='source-over'}
+// the camera follows the lit ground unless you pan or zoom yourself
+let userCam=0;
+// the card you just wrote (or ran) stays in view, clear of the margin, the Pen and the edges, until a newer card arrives or you click a card (trial 4)
+let fresh=null;
+// the camera keeps the area you're working on at a comfortable size: it never shrinks text there below
+// MIN (15px cards → about 13.5px). If the whole board fits at that size it shows it all; otherwise it
+// frames the question you're on (its ideas, sub-questions and parent) and the rest is a pan away.
+const MIN_SCALE=.9,MIN_BACK=.75;
+function boxAll(list){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const n of list){x0=Math.min(x0,n.x-n.w/2);y0=Math.min(y0,n.y-n.h/2);x1=Math.max(x1,n.x+n.w/2);y1=Math.max(y1,n.y+n.h/2)}return{x0,y0,x1,y1}}
+function focusSet(){const f=byId(active||target)||byId('P');if(!f)return[];const out=[f,...kidsOf(f.id)];const p=byId(f.parent);if(p)out.push(p);return out}
+function fit(){if(Date.now()-userCam<9000)return;const vis=nodes.filter(n=>n.vis);if(!vis.length){cam.ts=1;cam.tx=innerWidth/2;cam.ty=innerHeight/2;return}
+  const pad=phase==='back'?120:90,top=64,bot=wideNotes()?120:220,W=innerWidth-(wideNotes()?310:0),H=innerHeight-top-bot,min=phase==='back'?MIN_BACK:MIN_SCALE;
+  const scaleFor=b=>Math.min(1,W/(b.x1-b.x0+pad*2),H/(b.y1-b.y0+pad*1.4));
+  let b=boxAll(vis),s=scaleFor(b);
+  if(s<min){const fs=focusSet().filter(n=>n.vis);b=boxAll(fs);s=scaleFor(b);
+    if(s<min&&fs.length>2){b=boxAll(fs.filter(n=>n.id!==byId(active||target)?.parent));s=scaleFor(b)}  // too big: leave the parent out
+    s=Math.max(min,Math.min(1,s))}
+  let cx=(b.x0+b.x1)/2,cy=(b.y0+b.y1)/2;
+  const f=byId(active||target);if(f&&f.vis){const hw=(W/2-40)/s-f.w/2,hh=(H/2-30)/s-f.h/2;cx=cl(cx,f.x-Math.max(0,hw),f.x+Math.max(0,hw));cy=cl(cy,f.y-Math.max(0,hh),f.y+Math.max(0,hh))}
+  const nw=fresh&&fresh.vis&&nodes.includes(fresh)?fresh:null;
+  if(nw){const hw=(W/2-36)/s,hh=(H/2-16)/s;
+    cx=nw.w>2*hw?nw.x-nw.w/2+hw:cl(cx,nw.x+nw.w/2-hw,nw.x-nw.w/2+hw);
+    cy=nw.h>2*hh?nw.y-nw.h/2+hh:cl(cy,nw.y+nw.h/2-hh,nw.y-nw.h/2+hh)}
+  cam.ts=s;cam.tx=W/2-cx*s;cam.ty=top+H/2-cy*s}
+const stage=$('#stage');let drag=null;
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('.n')){fresh=null;return}drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y}});
+addEventListener('pointermove',e=>{if(!drag)return;userCam=Date.now();cam.x=cam.tx=drag.cx+e.clientX-drag.x;cam.y=cam.ty=drag.cy+e.clientY-drag.y});
+addEventListener('pointerup',()=>drag=null);
+stage.addEventListener('wheel',e=>{e.preventDefault();userCam=Date.now();const k=Math.exp(-e.deltaY*.0015),s=cl(cam.s*k,.25,1.6);
+  cam.x=e.clientX-(e.clientX-cam.x)*s/cam.s;cam.y=e.clientY-(e.clientY-cam.y)*s/cam.s;cam.s=cam.ts=s;cam.tx=cam.x;cam.ty=cam.y},{passive:false});
+stage.addEventListener('dblclick',e=>{if(!e.target.closest('.n'))userCam=0});
+/* ---------- calm board ----------
+   Nothing runs between changes. When the board's structure or a card's size changes, the layout is solved
+   offscreen in one pass (the same forces and shapes as before, run to rest), then only cards whose place really
+   changed glide there once (ease-out, ~0.55 s, no overshoot). New cards appear at their place. Then: still. */
+let layoutSig='';const GLIDE=550;
+function sigOf(){return nodes.map(n=>n.id+(n.vis?'':'h')+':'+Math.round(n.w/6)+'x'+Math.round(n.h/6)+':'+n.parent+':'+(n.from||'')+':'+(n.shape||'')+':'+(n.order?n.order.join(','):'')+':'+(n.against?[...n.against].join(','):'')+(n.struck?'s':'')+(n.open===false?'c':'')).join(';')}
+function solve(){const vis=nodes.filter(n=>n.vis);if(!vis.length)return;const before=new Map(vis.map(n=>[n,[n.x,n.y]]));
+  for(const n of vis)n.vx=n.vy=0;
+  // start the solve with each card at its place in its question's shape (and each hung question at its hang point), so the forces
+  // only settle what is left; cards that must swap sides no longer block each other in the solver (trial 8: a split kept the refuted
+  // card on the holding side). What you see is still one glide from where the card was drawn.
+  for(let k=0;k<3;k++){slots();for(const n of vis){if(n.fixed)continue;const p=anchorOf(n);
+    if(n.type==='q'&&p&&p.type==='i'){const h=hangAt(n,p);n.x=h.x;n.y=h.y}else if(n.slot){n.x=n.slot.x;n.y=n.slot.y}}}
+  for(let i=0;i<500;i++){step();if(i>30){let e=0;for(const n of vis)e+=Math.abs(n.vx)+Math.abs(n.vy);if(e<.02*vis.length)break}}
+  const now=performance.now();
+  for(const n of vis){n.vx=n.vy=0;const [bx,by]=before.get(n);
+    if(n.rx==null||!isFinite(n.rx)){n.rx=n.x;n.ry=n.y;n.anim=null;continue}           // a new card appears at its place
+    if(!n.anim&&Math.hypot(n.x-bx,n.y-by)<6&&Math.hypot(n.rx-bx,n.ry-by)<1){n.x=bx;n.y=by;continue}  // a nudge of a few px: stay put
+    if(Math.hypot(n.x-n.rx,n.y-n.ry)>.5)n.anim={fx:n.rx,fy:n.ry,t0:now}}}
+function glide(now){for(const n of nodes){if(n.rx==null){n.rx=n.x;n.ry=n.y}
+  if(n.anim){const e=Math.min(1,(now-n.anim.t0)/GLIDE),k=1-Math.pow(1-e,3);n.rx=n.anim.fx+(n.x-n.anim.fx)*k;n.ry=n.anim.fy+(n.y-n.anim.fy)*k;if(e>=1){n.anim=null;n.rx=n.x;n.ry=n.y}}}}
+function frame(){
+  const sg=sigOf();if(sg!==layoutSig){layoutSig=sg;solve()}fit();
+  cam.s+=(cam.ts-cam.s)*.06;cam.x+=(cam.tx-cam.x)*.06;cam.y+=(cam.ty-cam.y)*.06;
+  world.style.transform=over.style.transform='translate('+cam.x+'px,'+cam.y+'px) scale('+cam.s+')';
+  glide(performance.now());
+  for(const n of nodes)n.el.style.transform='translate('+(n.rx-n.w/2).toFixed(1)+'px,'+(n.ry-n.h/2).toFixed(1)+'px)';
+  // lines, the note's leader and Flutter follow the cards as they are drawn, not where they are going
+  for(const n of nodes){n._x=n.x;n._y=n.y;n.x=n.rx;n.y=n.ry}
+  let gx,gy;const t=fl.at&&!fl.at.gone?fl.at:null;
+  if(t&&byId(t.at)){const b=t.el.getBoundingClientRect();gx=(b.left-(wideNotes()?30:-b.width/2)-cam.x)/cam.s;gy=(b.top-(wideNotes()?2:26)-cam.y)/cam.s}
+  else{const n=byId(active||target)||byId('P');fl.ph+=.01;gx=n?n.x+Math.cos(fl.ph)*(n.w/2+60):0;gy=n?n.y+Math.sin(fl.ph*1.3)*(n.h/2+40):0}
+  if(phase==='resting'){gx=fl.x;gy=fl.y}
+  fl.x+=(gx-fl.x)*.05;fl.y+=(gy-fl.y)*.05+Math.sin(performance.now()/300)*.3;
+  flEl.style.transform='translate('+fl.x+'px,'+fl.y+'px)';
+  if(!pen.value&&pen.style.height)pen.style.height='';  // an empty Pen is always one line
+  try{drawLinks();drawLead()}finally{for(const n of nodes){n.x=n._x;n.y=n._y}}}
+setInterval(frame,16);
+
+/* ---------- code: Python (Pyodide, or Brython where downloads are blocked) and JavaScript ---------- */
+const PYV='https://cdn.jsdelivr.net/npm/pyodide@0.26.4/',BRY='https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.4/';
+let pyP=null,bryP=null,engine=null;
+const addScript=u=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=u;t.onload=res;t.onerror=()=>rej(new Error('could not load '+u));document.head.appendChild(t)});
+function loadPy(){if(!pyP)pyP=Promise.race([(async()=>{const m=await import(PYV+'pyodide.mjs');return m.loadPyodide({indexURL:PYV})})(),sleep(40000).then(()=>{throw new Error('Python took too long to load')})]).catch(e=>{pyP=null;throw e});return pyP}
+async function runPyodide(src){const py=await loadPy();const out=[];py.setStdout({batched:s=>out.push(s)});py.setStderr({batched:s=>out.push(s)});
+  try{const v=await py.runPythonAsync(src,{globals:py.globals.get('dict')()});if(v!==undefined&&v!==null&&!out.length)out.push(String(v));return{out:out.join('\n')}}
+  catch(e){const m=String(e&&e.message||e).trim().split('\n').filter(Boolean);return{out:out.join('\n'),err:m.slice(-1)[0]}}}
+async function pyodideReachable(){try{const r=await Promise.race([fetch(PYV+'pyodide-lock.json',{method:'HEAD'}),sleep(4000).then(()=>null)]);return!!(r&&r.ok)}catch(_){return false}}
+function loadBry(){if(!bryP)bryP=(async()=>{await addScript(BRY+'brython.min.js');await addScript(BRY+'brython_stdlib.min.js');try{if(typeof brython==='function')brython({debug:0,ids:['__none__']})}catch(_){}})().catch(e=>{bryP=null;throw e});return bryP}
+const BRY_PROG="import sys\nfrom browser import window\nclass _W:\n    def write(self, s):\n        window.inkOut_(s)\n    def flush(self):\n        pass\nsys.stdout = _W()\nsys.stderr = _W()\ntry:\n    exec(str(window.inkSrc_), {'__name__': '__main__'})\nexcept BaseException as _e:\n    window.inkErr_(type(_e).__name__ + (': ' + str(_e) if str(_e) else ''))\n";
+async function runBrython(src){await loadBry();const out=[];let err=null;window.inkOut_=x=>out.push(String(x));window.inkErr_=x=>{err=String(x)};window.inkSrc_=src;
+  try{await __BRYTHON__.runPythonSource(BRY_PROG,{})}catch(e){err=err||String(e&&e.message||e).split('\n').filter(Boolean).pop()}
+  return{out:out.join('').replace(/\n$/,''),err:err||undefined}}
+async function runPy(src){if(engine===null)engine=(await pyodideReachable())?'pyodide':'brython';
+  if(engine==='pyodide'){try{return await runPyodide(src)}catch(e){engine='brython'}}
+  return runBrython(src)}
+function runJs(src){const out=[];const c={log:(...a)=>out.push(a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '))};c.error=c.warn=c.log;
+  try{const v=new Function('console',src)(c);if(v!==undefined&&!out.length)out.push(String(v));return{out:out.join('\n')}}catch(e){return{out:out.join('\n'),err:String(e)}}}
+const isJs=s=>/=>|console\.|\b(let|const|var|function)\s/.test(s)&&!/\bdef\s|\bprint\(/.test(s);
+async function runCard(n,quiet){rec({op:'run',id:n.id});fresh=n;const o=n.el.querySelector('.out');o.className='out';o.textContent='running…';measure(n);
+  let r;try{r=isJs(n.src)?runJs(n.src):await runPy(n.src)}catch(e){r={err:String(e.message||e)}}
+  o.textContent=(r.out?r.out:'')+(r.err?(r.out?'\n':'')+r.err:'')||'(no output)';o.classList.toggle('err',!!r.err);n.out=o.textContent;n.err=!!r.err;measure(n);visualize();
+  if(!quiet)respond({type:'ran',id:n.id,result:r});return r}
+
+/* ---------- Flutter's mind: Claude when this page may ask, a few Pólya habits when not ---------- */
+let sample=null;(async()=>{
+  // local trials: on localhost with ?live, the page's Claude calls go through a local bridge (the claude CLI), like the real app
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).has('live')){
+    const call=async input=>{const r=await fetch('/__sample',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({input})});if(!r.ok)throw{code:'unavailable'};return r.json()};
+    sample=async input=>({text:(await call(input)).text,truncated:false});
+    sample.json=async input=>{const {text}=await call(input);const m=String(text).match(/[\[{][\s\S]*[\]}]/);if(!m)throw{code:'bad_json',text};return JSON.parse(m[0])};
+    return}
+  try{if(window.claude&&claude.use)sample=await claude.use('sample')}catch(_){sample=null}})();
+const said={};function once(k){if(said[k])return false;return said[k]=true}
+let busy=false,queued=null;
+function boardText(){return nodes.map(n=>n.type==='P'?'#P problem: '+problemText():n.type==='q'?'#'+n.id+' question on #'+n.parent+(n.open?' (open): '+n.text:' (closed, claim): '+n.claim)
+  :'#'+n.id+' '+n.kind+' on #'+n.parent+(n.struck?' (struck out)':'')+(n.refuted?' (refuted)':'')+(n.redpen?' (red-penned)':'')+': '+String(n.src||n.text||'').slice(0,500)+(n.out?'\n   it ran and printed: '+n.out.slice(0,200):n.src?'\n   (code, not run yet: nobody has seen its output)':'')).join('\n')}
+function eventText(ev){const n=byId(ev.id);
+  return ev.type==='placed'?'The learner just wrote #'+ev.id+' ('+(n?.type==='q'?'question':n?.kind)+').'+(n?.src&&!n.out?' It is code they have not run yet: never say or hint what it prints, what its values do or approach, or whether it works; at most ask what they expect it to print.':'')
+  :ev.type==='ran'?'The learner ran #'+ev.id+'. Output: '+(ev.result.out||'').slice(0,300)+(ev.result.err?' Error: '+ev.result.err:'')
+  :ev.type==='hint'?'The learner asked for ONE hint on #'+target+'. Give exactly one rung: a question or a smaller case that points the way without giving it away.'
+  :ev.type==='allclosed'?'Every question is closed. Help them look back: what was the key idea, and where else does it work?'
+  :ev.type==='subclosed'?'The learner just closed #'+ev.id+'. No question is open now. Do not set phase "back" and do not look back yet: they have not written their answer to the problem. Read the board: if it already holds what the problem asks for (every part of it), say so in a few words and invite them to write it as their answer with "claim:" on the problem. If not, give one rung toward what the problem still asks, as a question.'
+  :ev.type==='closed'?'The learner just closed #'+ev.id+' with the claim "'+(n?.claim||'')+'". Still open: '+nodes.filter(x=>x.type==='q'&&x.open).map(x=>'#'+x.id).join(', ')+'. In a few words: if this claim already answers the problem, say so and suggest closing what is left; otherwise give one rung that connects it to what is still open.'
+  :ev.type==='answered'?'The learner wrote #'+ev.id+' as their answer to the whole problem. Read the board (their examples, counterexamples, checks and runs). If it truly answers the problem in general, say so in a few words, set phase "back" and ask ONE look-back question (what was the key move? where else would it work? could they get it another way?) without stating the key idea yourself. If it does not yet answer the problem, do not look back: name one gap as a question or a failing case.'
+  :ev.type==='problem'?'The learner just wrote the problem. Open the session with one short note.':''}
+const FIGFMT='FIG = {"w":<=260,"h":<=170,"els":[...],"caption":"few words"}; els from {"t":"line","x1":0,"y1":0,"x2":9,"y2":9,"dash":false} {"t":"arrow",x1,y1,x2,y2} {"t":"circle","cx","cy","r"} {"t":"ellipse","cx","cy","rx","ry"} {"t":"dot","cx","cy"} {"t":"rect","x","y","w","h","hl":false} {"t":"path","d":"M0 0 C ..."} {"t":"text","x","y","s":"label","anchor":"middle","italic":false,"mono":false}. All inside w×h. A spare ink sketch: thin lines, few labels, correct numbers. LAYOUT RULES: draw at most 6 short labels (1–3 words each), each in clear space at least 10px from every line, shape and other label; never write a label across a line or a shape; put equations, steps and explanations in the caption, not inside the figure; align labels left or centred, one per line, 15px apart; keep a 10px margin inside w×h.';
+function PROMPT(ev){return'You are Flutter, a small ink butterfly who coaches on a learning board. Persona: Pólya + Po-Shen Loh + von Neumann + a Jane Street quant: very sharp, humble, warm, brief.\n'+
+ 'The learner must feel they discovered the idea themselves. Never give the answer and never say where it lies. '+OWN_WORDS+' Give only local slope ("warmer"/"colder") and Pólya questions: the unknown, the data, a smaller case, a related problem, a picture, check the result, look back. One rung at a time. Silence is fine.\n'+
+ 'Phase now: '+phase+'. gathering: ask for the unknown and examples, no red pen. exploring: warmer/colder on attempts. building: the red pen is awake for real errors (give a failing test, not the fix). back: what was key, where else it works.\n'+
+ 'The board (questions organise ideas; each idea serves a question):\n'+boardText()+'\n\nFlutter already said: '+(thoughts.slice(-4).map(t=>'"'+t.el.innerText.replace(/\s+/g,' ').slice(0,90)+'"').join('; ')||'nothing')+'\n\nEvent: '+eventText(ev)+'\n\n'+
+ 'Reply with only JSON {"phase":null,"moves":[]}. "phase": a new phase name only if the work has clearly moved on. "moves": 0 to 2 of:\n'+
+ '{"do":"note","about":"#id","text":"<=18 words, may use $latex$","tone":"warmer"|"colder"|"plain","picture":false} (set picture true only when seeing that card picture beside your words really helps)\n{"do":"redpen","about":"#id","line":"the exact wrong line","text":"<=16 words: a test or counterexample that breaks it"}\n'+
+ '{"do":"sketch","about":"#id","figure":FIG} (a picture of what they already wrote, never a reveal)\n{"do":"insight","about":"#id"} (they just had a key idea)\n{"do":"suggest_close","q":"#id","claim":"their answer in <=14 words, in their own words"} (only when they have effectively answered that question; #id must be an open question, never #P; also write a note)\n'+FIGFMT}
+async function respond(ev){if(demo)return;
+  if(busy){queued=ev;return}busy=true;flEl.classList.add('busy');$('#hint').textContent='Flutter is thinking…';
+  try{let r=null;if(sample){try{r=await sample.json(PROMPT(ev),{modelTier:'quick',cache:false})}catch(e){if(e&&e.code==='not_granted')sample=null}}
+    if(r&&typeof r==='object'){if(r.phase&&PH[r.phase]&&r.phase!==phase&&(r.phase!=='back'||ev.type==='answered'||ev.type==='allclosed'||nodes.some(n=>n.type==='i'&&n.kind==='answer')))setPhase(r.phase);/* no Looking back before the learner answers the problem (trial 5) */const ms=(r.moves||[]).slice(0,2);ms.forEach(applyMove);
+      // a suggestion to close is a turning point: if he wrote no note, say where to look, so the margin is never blank there (trial 2)
+      const sc=ms.find(m=>m&&m.do==='suggest_close'),q=sc&&byId(sc._q);if(q&&!ms.some(m=>m&&m.do==='note'))think(q.id,'That answers “'+trim(plain(q.text),40)+'”. Close it in your words, or take the suggestion under it.',{tone:'warmer'})}
+    else habits(ev)}
+  finally{busy=false;flEl.classList.remove('busy');idleHint();if(queued){const q=queued;queued=null;respond(q)}}}
+function applyMove(m){if(!m||typeof m!=='object')return;const about=byId(m.about)?byId(m.about).id:(byId(target)?target:'P');
+  if(m.do==='note')think(about,String(m.text||'').slice(0,200),{tone:m.tone,fig:m.picture&&byId(about)?figOf(byId(about)):null});
+  else if(m.do==='redpen')redpen(about,m.line,String(m.text||'').slice(0,180));
+  else if(m.do==='sketch'&&m.figure)think(about,'',{fig:m.figure});
+  else if(m.do==='insight')sig(about,'!');
+  else if(m.do==='suggest_close'){m._q=closable(m.q,about);suggestClose(m._q,String(m.claim||'').slice(0,140))}}
+// suggest_close must land on an open question: the one named, else the one the idea serves, else the one you're on, else the newest open one (trial 2: #P was dropped)
+function closable(id,about){const oq=x=>x&&x.type==='q'&&x.open?x.id:null,a=byId(about);
+  return oq(byId(String(id||'').replace(/^#/,'')))||oq(a)||oq(a&&byId(a.parent))||oq(byId(target))||nodes.filter(x=>x.type==='q'&&x.open).map(x=>x.id).pop()||null}
+// without Claude: Pólya's habits, each used at the right moment and only once
+function habits(ev){const n=byId(ev.id),q=n&&byId(n.parent);const on=q&&q.type==='q'?kidsOf(q.id).filter(k=>k.type==='i'):[];
+  if(ev.type==='problem'){think('P','What is the unknown? What are you given? Try the smallest case you can.');return}
+  if(ev.type==='hint'){const L={gathering:['Write down one tiny example, by hand.','What exactly is unknown here? Say it in your own words.'],
+      exploring:['Solve a smaller version first. What changes?','Is there a related problem you already know how to solve?','Draw it.'],
+      building:['Test the edge cases: empty, one item, duplicates.','Which line would you bet is wrong?'],back:['Could you get this result differently?','Where else would this idea work?'],resting:['Rest. It will keep.']}[phase];
+    const k='hint'+phase;said[k]=(said[k]||0)+1;think(target,L[(said[k]-1)%L.length],{tone:'hint'});return}
+  if(ev.type==='answered'){think(ev.id,'Your answer. Check it on your examples, then look back: what was the one move that made it work?',{tone:'warmer'});return}
+  if(ev.type==='subclosed'){think('P','That settles one part. What is the next question between you and the answer?');return}
+  if(ev.type==='allclosed'){think('P','Look back. What was the one idea that made it work? Where else would it work?');return}
+  if(ev.type==='ran'){if(ev.result.err)think(ev.id,'It stops here: '+ev.result.err.slice(0,80)+'. Which line does it point at?',{tone:'colder'});
+    else{think(ev.id,'It runs. Does it hold on the edge cases: empty, duplicates, negatives?',{tone:'warmer'});if(phase==='gathering')setPhase('exploring')}return}
+  if(!n)return;
+  if(n.type==='q'){if(once('q1'))think(n.id,'Good question. What would answering it give you?');return}
+  if(n.kind==='example'&&once('ex'))return think(n.id,'A concrete case. What do you notice in it?');
+  if(n.kind==='attempt'){if(phase==='gathering')setPhase('exploring');if(n.src&&once('run'))return think(n.id,'Run it on your example. Does it do what you think?');}
+  if(n.kind==='counter'&&once('cx'))return think(n.id,'A counterexample is a gift. Which question does it raise?',{tone:'warmer'});
+  if(n.kind==='reframing'){sig(n.id,'!');return think(n.id,'That changes the question. Follow it.',{tone:'warmer'})}
+  if(q&&q.type==='q'){const tries=on.filter(k=>k.kind==='attempt'||k.kind==='conjecture').length,checks=on.filter(k=>k.kind==='check').length;
+    if(tries>=3&&!checks&&once('cold'+q.id))return think(q.id,'Several tries and no checks yet. What is each attempt really asking?',{tone:'colder'});
+    if(n.kind==='check'&&/✓|works|passes|yes/i.test(n.text)&&tries&&once('close'+q.id)){select(q.id);return think(q.id,'That check holds. Can you close this question? Write “claim: …” in your own words.',{tone:'warmer'})}
+    if(on.length===3&&!on.some(k=>k.kind==='example')&&once('ex'+q.id))return think(q.id,'Try one small example on this question.')}}
+
+/* ---------- the Pen ---------- */
+const pen=$('#pen'),kindB=$('#kind');
+// code is code by its shape, not by a guess: `from x import y`, `class X:`, `@decorator` count too (trial 8: `from dataclasses import dataclass` + Enter placed a stray observation)
+const CODE_START=/^(def |class \w+\s*[:(]|for |while |print\(|return |import |from [\w.]+ import |@\w|let |const |function )/;
+const isCode=t=>/\n/.test(t)||CODE_START.test(t);
+const KINDS=['question','example','observation','conjecture','attempt','check','counter','reframing','diagram','claim','restate'];
+let kindManual=null;
+function sniff(s){if(!byId('P'))return'problem';if(/^(draw|sketch|diagram|picture)\b/i.test(s))return'diagram';if(/^(claim|answer)\s*:/i.test(s))return'claim';
+  if(/\?\s*$/.test(s))return'question';if(isCode(s))return'attempt';
+  if(/^(but|counter)|✗|wrong|fails|breaks/i.test(s))return'counter';if(/✓|works|passes/i.test(s))return'check';
+  if(/^(maybe|perhaps|i think|i bet|what if|guess|conjecture)/i.test(s))return'conjecture';if(/^(really|so it's|it's really|it’s really|reframe|in other words)/i.test(s))return'reframing';
+  if(/\[.*\]|=\s*-?\d|e\.g\./.test(s))return'example';return'observation'}
+const kindNow=()=>kindManual||sniff(pen.value);
+function syncPen(){const k=kindNow();kindB.textContent=pen.value?k:(byId('P')?'idea':'problem');pen.classList.toggle('code',k==='attempt');
+  pen.style.height='22px';pen.style.height=pen.value?Math.min(180,pen.scrollHeight)+'px':'';if(!busy)idleHint()}
+function idleHint(){const k=kindNow();if(lastPlace&&!pen.value&&!(demo&&playing)&&byId(lastPlace.n.id)){showPlace();return}$('#hint').textContent=demo&&playing?'The demo is playing. Pause it to write; click a question to write on it.'
+  :!byId('P')?'Write what you want to understand or solve, then press Enter.'
+  :k==='attempt'&&pen.value?'Code: Enter for a new line, ⌘/Ctrl+Enter to place it.'
+  :'Enter places it. End with ? to open a question, start with “draw” for a diagram, “claim:” to close a question.'}
+pen.addEventListener('input',()=>{kindManual=null;lastPlace=null;syncPen()});
+kindB.onclick=()=>{kindManual=KINDS[(KINDS.indexOf(kindNow())+1)%KINDS.length];syncPen()};
+pen.addEventListener('keydown',e=>{
+  if(e.key==='Tab'){e.preventDefault();pen.setRangeText('    ',pen.selectionStart,pen.selectionEnd,'end');syncPen();return}
+  if(e.key!=='Enter')return;const code=kindNow()==='attempt';
+  if(code&&!(e.metaKey||e.ctrlKey)){e.preventDefault();const s=pen.selectionStart,line=pen.value.slice(0,s).split('\n').pop(),ind=(line.match(/^\s*/)||[''])[0]+(/:\s*$/.test(line)?'    ':'');
+    if(!line.trim()&&pen.value.slice(0,s).endsWith('\n')){commit();return}pen.setRangeText('\n'+ind,s,pen.selectionEnd,'end');syncPen();return}
+  if(e.shiftKey&&!code)return;e.preventDefault();commit()});
+function commit(){const v=pen.value.replace(/\s+$/,'');if(!v.trim())return;if(demo&&playing)pause();const k=kindNow();pen.value='';kindManual=null;syncPen();place(v,k,target)}
+/* ---------- the Visualizer: draws the idea, so it feels obvious ----------
+   Pinned at the top of the margin. By default it shows "the idea": the latest idea that can be drawn
+   (a reframing, a claim, working code, a live conjecture), as a picture of its mechanism rather than a
+   diagram of your notes: a mirror for complements, a grid for all pairs, a table filling up for memory,
+   pointers squeezing in for sorted search. Click any card to see that idea drawn; "the whole idea" returns.
+   It only redraws when the picture itself changes. Live, Claude draws ideas the page has no picture for. */
+let picHtml='',picT=null,pinIdea=null;const liveFig={};
+const plain=t=>String(t).replace(/\\[lc]?dots/g,'…').replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,'($1)/($2)').replace(/\\ne(q)?\b/g,'≠').replace(/\\le(q)?\b/g,'≤').replace(/\\ge(q)?\b/g,'≥').replace(/\\cdot\b/g,'·').replace(/\\(log|binom|frac)\b/g,'$1').replace(/\\[a-zA-Z]+/g,'').replace(/[${}\\]/g,'').replace(/\s+/g,' ').trim();
+// the learner's own example: the numbers every picture is drawn on
+function exampleData(){const src=[...nodes].reverse().filter(n=>n.type==='i'&&n.kind==='example'&&!n.struck).map(n=>n.text).concat([problemText()]);
+  for(const t of src){const m=String(t).match(/\[([-\d\s,]+)\]/),g=String(t).match(/target\s*=\s*(-?\d+)/);
+    if(m&&g){const nums=m[1].split(',').map(x=>+x.trim()).filter(x=>!isNaN(x));if(nums.length>=2)return{nums:nums.slice(0,7),t:+g[1]}}}
+  return null}
+function mirrorFig(d){const{nums,t}=d,parts=nums.map(x=>t-x),all=nums.concat(parts),lo=Math.min(...all)-1,hi=Math.max(...all)+1,X=v=>12+(v-lo)/(hi-lo)*206,Y=46,els=[];
+  els.push({t:'line',x1:6,y1:Y,x2:224,y2:Y});const c=X(t/2);els.push({t:'line',x1:c,y1:Y-34,x2:c,y2:Y+52,dash:1,dim:1});els.push({t:'text',x:c,y:Y+66,s:'target / 2',anchor:'middle',dim:1});
+  const has=new Set(nums),drawn=new Set();let lastX=-99,lift=0;
+  nums.slice().sort((a,b)=>a-b).forEach(x=>{const px=X(x);lift=px-lastX<20?(lift?0:12):0;lastX=px;els.push({t:'dot',cx:px,cy:Y});els.push({t:'text',x:px,y:Y+16+lift,s:x,anchor:'middle',mono:1})});
+  nums.forEach(x=>{const p=t-x,k=Math.min(x,p)+'|'+Math.max(x,p);if(drawn.has(k))return;drawn.add(k);const a=X(x),b=X(p),m=(a+b)/2;
+    if(has.has(p)&&p!==x)els.push({t:'path',d:'M'+a+' '+(Y-5)+' Q'+m+' '+Math.max(4,Y-5-Math.abs(a-b)*.5)+' '+b+' '+(Y-5),hl:1});
+    else if(p!==x)els.push({t:'circle',cx:b,cy:Y,r:3.5,dash:1,dim:1})});
+  const pair=nums.find(x=>has.has(t-x)&&t-x!==x);
+  return{kind:'mirror',w:230,h:Y+72,els,caption:'Every $x$ has one partner, $target - x$, mirrored around '+t+'/2.'+(pair!=null?' Here '+pair+' and '+(t-pair)+' meet.':'')+(nums.some(x=>!has.has(t-x))?' Dashed rings are partners that aren’t there.':'')}}
+function memoFig(d){const{nums,t}=d,seen=[];let hit=null;for(let i=0;i<nums.length;i++){const x=nums[i],j=seen.findIndex(e=>e[0]===t-x);if(j>=0){hit=[seen[j][1],i];break}seen.push([x,i])}
+  const i=hit?hit[1]:nums.length-1,f=arrFig(nums,{hl:hit||[],ptr:[[i,'x = '+nums[i]]]}),H=f.h+8,els=f.els.slice(),rows=seen.slice(-3);
+  els.push({t:'text',x:6,y:H+16,s:'seen',italic:1});els.push({t:'rect',x:44,y:H+1,w:Math.max(60,rows.length*58+8),h:22});
+  rows.forEach((e,k)=>els.push({t:'text',x:44+4+k*58+29,y:H+16,s:e[0]+' → '+e[1],anchor:'middle',mono:1}));
+  return{kind:'memo',w:Math.max(f.w,52+rows.length*58+8),h:H+28,els,caption:'One walk, remembering where each value was. At $x$ = '+nums[i]+' it asks the table for '+(t-nums[i])+(hit?', and finds it.':'.')}}
+function sortedFig(d){const s=d.nums.slice().sort((a,b)=>a-b),L=s[0],R=s[s.length-1],sum=L+R;
+  return{kind:'sorted',...arrFig(s,{ptr:[[0,'L'],[s.length-1,'R']],note:L+' + '+R+(sum>d.t?' > ':sum<d.t?' < ':' = ')+d.t}),caption:'Sorted, two pointers squeeze in from both ends. (The positions move, though.)'}}
+function pairsFig(d){const n=Math.min(5,d?d.nums.length:4);return{kind:'pairs',...gridFig(n),caption:'Every pair $i < j$ once: '+n*(n-1)/2+' checks here, about $n^2/2$ in general.'}}
+function ideaFig(n){if(!n)return null;const d=exampleData(),txt=String(n.type==='q'?(n.claim||n.text):(n.src||n.text)),low=plain(txt).toLowerCase();
+  if(n.type==='i'&&n.kind==='example'){const f=autoFig(n.text);if(f)return{kind:'example',...f,caption:'Your example, drawn.'}}
+  if(n.type==='i'&&n.kind==='diagram'){const g=n.el.querySelector('.dg svg');if(g)return null}
+  if(!d)return null;
+  const code=n.type==='i'&&n.src,nested=code&&/for[^\n]*\n(\s+)[^\n]*\n?[\s\S]*?\n\1\s+for\b|for[^\n]*:\s*\n\s+for\b/.test(n.src);
+  if(code&&/\{\}|dict\(|set\(|seen|\bin\s+\w+\s*:/.test(n.src)&&!nested)return memoFig(d);
+  if(nested||/every pair|all pairs|\bbinom\b|n\(n\s*-\s*1\)/.test(low))return pairsFig(d);
+  if(/\b(dict|hash|set|table|map)\b/.test(low))return memoFig(d);
+  if(/target\s*[-−]\s*x|complement|partner/.test(low))return mirrorFig(d);
+  if(/\bsort/.test(low))return sortedFig(d);
+  return null}
+function leadIdea(){for(const n of [...nodes].reverse()){if(n.type==='P'||n.struck||n.refuted||n.kind==='counter'||n.kind==='check')continue;
+    if(n.type==='q'&&n.open)continue;if(n.type==='i'&&n.redpen)continue;if(figOf(n))return n}return null}
+function leakFree(f){const board=nodes.map(n=>(n.text||'')+' '+(n.claim||'')+' '+(n.src||'')+' '+(n.out||'')).join(' ')+' '+problemText();const have=new Set(board.match(/\d+/g)||[]);
+  f.els=f.els.filter(e=>e.t!=='text'||(String(e.s).match(/\d+/g)||[]).every(x=>have.has(x)));return f}
+function showPicture(head,fig,by,pinned){const html='<div class="ph"><span>'+(pinned?'This idea':'The idea')+'</span>'+(pinned?'':'<i style="font:italic 400 12px var(--serif);letter-spacing:0;text-transform:none">as it stands</i>')+(pinned?'<button type="button">the whole idea</button>':'')+'</div>'+
+    (head?'<div class="by" style="margin:-2px 0 6px;font:italic 13px/1.35 var(--serif);color:var(--ink2)">'+esc(trim(plain(head),90))+'</div>':'')+(fig?figHTML(fig):'<div class="by">No picture for this one yet.</div>')+'<div class="by">'+by+'</div>'+stripHTML();
+  const P=$('#picture');if(html===picHtml&&!P.hidden)return;picHtml=html;P.hidden=false;P.innerHTML=html;   // unchanged picture: no redraw
+  const b=P.querySelector('.ph button');if(b)b.onclick=()=>{pinIdea=null;pinStrip=-1;visualize()};
+  P.querySelectorAll('#strip button').forEach(x=>x.onclick=()=>{const i=+x.dataset.i;pinIdea=null;pinStrip=i===stripNow?-1:i;visualize()})}
+function pinPicture(id){pinIdea=id;pinStrip=-1;visualize()}
+function askFig(key,prompt,then){if(demo||!sample||liveFig[key]!==undefined)return;liveFig[key]=null;const r=run;
+  Promise.race([sample.json(prompt,{modelTier:'quick',cache:false}),sleep(25000).then(()=>null)]).then(f=>{if(r!==run)return;
+    if(f&&Array.isArray(f.els)&&f.els.length){liveFig[key]=leakFree(f);rec({op:'livefig',key,fig:liveFig[key]});then()}}).catch(()=>{})}
+const OWN_WORDS='Use the learner\'s own words for their method. Never name a technique, pattern or algorithm (for example sliding window, two pointers, hash map, dynamic programming, binary search, induction) unless the learner has already written that name on the board; describe only what they did, in their terms.';
+// a drawing the learner asks for gives them the structure, not the result (trial 3: a requested tree printed "switch 1/3 … Switch wins 2 of 3")
+const DRAW_ASKED='Draw the structure they asked for (the cases, branches, objects, labels they named). Every number, probability, count, total, winner or conclusion in the picture must already be written on the board above; where the drawing has a slot for one they have not written, put "?" there for them to fill. The caption says what is drawn, never a result or which option wins.';
+const DRAW_RULES=OWN_WORDS+' Draw the MECHANISM of the idea so it feels obvious: a geometric or physical view (a symmetry, a flow, a table filling up, pointers moving, an invariant, a balance), run on the learner\'s own example. Not a flowchart, not a list of steps, not a picture of notes. Only what they have stated; never the answer or a next step they have not written. Numbers must come from the board.';
+/* Pictures view: the same board, each card shown as its idea's picture; cards without one shrink to their bullet */
+let picMode=false;
+let leadId=null;
+const figOf=n=>ideaFig(n)||liveFig['i:'+n.id+':'+(n.claim||n.text||'')]||null;
+function pictureCard(n){if(!(n.type==='i'||n.type==='q'&&!n.open))return;const host=n.type==='q'?n.el.querySelector('.tx'):n.el;let pv=host.querySelector(':scope>.pv');
+  const own=n.type==='i'&&n.el.querySelector(':scope>.dg svg'),f=own?null:figOf(n);
+  // a small toggle on cards that have a picture (Words view)
+  const k=n.type==='i'?n.el.querySelector('.k'):n.el.querySelector('.sub');let tg=k&&k.querySelector('.pic');
+  if(f&&!picMode&&n.id!==leadId){if(!tg){tg=document.createElement('button');tg.type='button';tg.className='orig pic';tg.onclick=ev=>{ev.stopPropagation();n.showPic=!n.showPic;pictureCard(n)};k.appendChild(tg)}tg.textContent=n.showPic?'hide picture':'picture'}
+  else if(tg)tg.remove();
+  const want=picMode||n.showPic||n.id===leadId;
+  if(!want||(!f&&!own)){if(pv)pv.remove();n.el.classList.remove('haspic');n.el.removeAttribute('title');measure(n);return}
+  if(picMode)n.el.title=plain(n.type==='q'?n.claim||n.text:n.src?'your code':n.text);else n.el.removeAttribute('title');
+  if(own){if(pv)pv.remove();n.el.classList.add('haspic');measure(n);return}
+  const html=(n.id===leadId&&!picMode?'<span class="lead">the idea, as it stands</span>':'')+figHTML({...f,caption:picMode?'':f.caption});
+  if(!pv){pv=document.createElement('div');pv.className='pv';host.appendChild(pv)}
+  if(pv.dataset.h!==html){pv.innerHTML=html;pv.dataset.h=html}n.el.classList.add('haspic');measure(n)}
+function setPicMode(on){picMode=on;document.body.classList.toggle('pmode',on);$('#bPics').textContent=on?'Words':'Pictures';
+  $('#bPics').title=on?'Show the board as words':'Show the board as pictures';nodes.forEach(pictureCard)}
+$('#bPics').onclick=()=>setPicMode(!picMode);
+/* the idea film strip: each time the lead idea's picture changes kind, a frame is kept */
+let strip=[],pinStrip=-1,stripNow=-1;
+function stripHTML(){if(strip.length<2)return'';return'<div id="strip"><div class="lb">How the idea grew</div>'+strip.map((e,i)=>(i?'<span class="ar">→</span>':'')+
+  '<button type="button" data-i="'+i+'" class="'+(i===pinStrip?'on':'')+(i===stripNow?' now':'')+'" title="'+esc(e.label+(byId(e.id)?.struck?' (struck)':''))+'"'+(byId(e.id)?.struck?' style="opacity:.4"':'')+'>'+figSVG(e.fig)+'</button>').join('')+'</div>'}
+// the Visualizer now draws on the board: the lead idea's picture sits under its own card
+function visualize(){clearTimeout(picT);picT=setTimeout(()=>{if(!byId('P'))return;
+  const L=leadIdea();leadId=L?L.id:null;nodes.forEach(pictureCard);
+  // live: Claude draws the lead idea only when the page has no picture for it, once per idea
+  if(!L)return;
+}, 400)}
+// an automatic picture never answers what the learner is still working on (trial 7: "fights back: m (kg)" under a list of variables; "m cancels" beside Flutter's "which m's…?")
+function stillOpen(){const qs=nodes.filter(n=>n.type==='q'&&n.open).map(n=>'- '+trim(plain(n.text),200));if(!nodes.some(n=>n.kind==='answer'))qs.unshift('- '+trim(plain(problemText()),200));
+  const t=thoughts.filter(x=>x.text&&!x.red).pop();
+  return 'Still open for the learner (they have NOT answered these):\n'+(qs.join('\n')||'- (none)')+(t?'\nFlutter just asked them: "'+trim(plain(t.text),200)+'"':'')+
+    '\nYour picture and caption must not answer any of these, hint at their answer, or name what resists, cancels, balances, wins or follows, unless THIS idea already says it in its own words. Draw only what this one idea states: for a list, only the things it names; for code, what the code does and what it printed, never a conclusion the learner has not written. Where an answer would go, put "?".'}
+function askLead(){const L=nodes.filter(n=>(n.type==='i'&&!n.struck&&!n.refuted&&n.kind!=='counter'&&n.kind!=='check'&&!n.redpen)||(n.type==='q'&&!n.open)).pop();
+  if(!L||figOf(L))return;const key='i:'+L.id+':'+(L.claim||L.text||'');
+  askFig(key,'You are the Visualizer on a learning board where a learner is discovering a solution themselves. Draw their latest idea as one small ink picture that sits under it on the board.\n'+DRAW_RULES+'\nProblem: "'+problemText()+'"\nThe idea ('+(L.kind||'claim')+'): "'+trim(L.src||L.claim||L.text,600)+'"\nBoard:\n'+boardText()+'\n'+stillOpen()+'\nReply with only JSON FIG, at most 250 wide, caption of one sentence saying what the picture shows.\n'+FIGFMT,()=>visualize())}
+
+/* ---------- the Scribe and the Placer: one call per line you send ----------
+   Local first: the line is tidied by simple rules and placed on the question you're on, at once.
+   Then one Claude call (live only) cleans the wording (Scribe) and decides where it connects (Placer).
+   Guards keep your meaning; your original wording and the old place are one click away. */
+
+function tidy(t){t=String(t).replace(/[ \t]+/g,' ').trim()
+  .replace(/\s*->\s*/g,' → ').replace(/\s*!=\s*/g,' ≠ ').replace(/\s*<=\s*/g,' ≤ ').replace(/\s*>=\s*/g,' ≥ ')
+  .replace(/(^|\s)i(?=['’](m|ve|d|ll)\b)/g,'$1I').replace(/\b(can|do|did|should|could|would|will|may|must|have|am|if|so|then|when|maybe)\s+i(?=\s+[a-z]{2,})/gi,'$1 I').replace(/(^|[.!?]\s+)i(?=\s+(am|have|had|think|want|need|keep|see|know|can|will|should|could|tried|try|use|get|just|only|also|guess)\b)/g,'$1I').replace(/\s+([,.;:!?])(?=\s|$)/g,'$1');
+  return /^[a-z]{2,}\s+(?![=(\[])/.test(t)&&!/^(nums|arr|def|let|const|for|while|if|return|print)\b/.test(t)?t.charAt(0).toUpperCase()+t.slice(1):t}
+const nums=t=>(String(t).match(/\d+(?:\.\d+)?/g)||[]).sort().join(',');
+function keepsMeaning(orig,next){if(!next||typeof next!=='string')return false;next=next.trim();
+  return!!next&&nums(orig)===nums(next)&&next.length<=orig.length*1.6+30&&next.length>=orig.length*.5}
+function setText(n,text){rec({op:'text',id:n.id,text});n.text=text;const tx=n.el.querySelector(n.type==='q'?'.qt':':scope>.tx');if(tx)tx.innerHTML=rich(text);measure(n)}
+function origButton(n){if(n.type!=='i'||!n.orig||n.orig===n.text)return;const k=n.el.querySelector('.k');let b=k.querySelector('.orig');
+  if(!b){b=document.createElement('button');b.type='button';b.className='orig';b.title='The board tidied your wording. Click to see what you wrote.';k.appendChild(b)}
+  let showing=false;b.textContent='tidied';b.onclick=ev=>{ev.stopPropagation();showing=!showing;const tx=n.el.querySelector(':scope>.tx');
+    if(tx)tx.innerHTML=showing?esc(n.orig):rich(n.text);b.textContent=showing?'yours':'tidied';measure(n)}}
+function moveTo(n,qid){const q=byId(qid);if(!q||q.id===n.parent||q.id===n.id)return false;rec({op:'move',id:n.id,to:qid});const old=n.parent;n.parent=q.id;
+  for(const L of links)if(L.a===n.id&&L.b===old&&(L.t==='serves'||L.t==='sub'))L.b=q.id;
+  const a=Math.random()*6.28;n.x=q.x+Math.cos(a)*160;n.y=q.y+Math.sin(a)*120;reshape(old);reshape(q.id);dimUpdate();return true}
+// local Placer: a line sent on the problem goes to the open question it shares the most words with
+const STOP=new Set('the a an and or but of to in on for is are be it this that i my we can do does how what why when where which with as at by from if so not into than then there these those was were will would should could have has had me you your its about'.split(' '));
+const words=t=>new Set(String(t).toLowerCase().replace(/\$[^$]*\$/g,' ').match(/[a-z][a-z0-9]+/g)?.filter(w=>!STOP.has(w)&&w.length>2)||[]);
+function localPlace(text,on){const q=byId(on);if(!q||q.type!=='P')return on;const ws=words(text);let best=on,bs=1;
+  for(const c of nodes)if(c.type==='q'&&c.open&&c.vis){const cw=words(c.text);let s=0;ws.forEach(w=>cw.has(w)&&s++);if(s>bs){bs=s;best=c.id}}
+  return best}
+let lastPlace=null;
+function placedNote(n,from,why){lastPlace={n,from,why};showPlace()}
+function showPlace(){const {n,from,why}=lastPlace;const h=$('#hint');h.innerHTML='';const to=byId(n.parent);if(!to)return;
+  h.append('Placed on “'+trim(to.type==='P'?'the problem':to.text||'',34)+'”'+(why?' because '+why:'')+'. ');
+  const b=document.createElement('button');b.type='button';b.textContent='put it back';
+  b.onclick=()=>{moveTo(n,from);lastPlace=null;idleHint()};h.append(b)}
+async function scribe(n,raw,localKind,from){if(demo||!sample||!n)return;const r=run;
+  const opts=nodes.filter(x=>x.vis&&x!==n&&(x.type==='P'||x.type==='q'&&x.open)).map(x=>'#'+x.id).join(', ');
+  const prompt='You are the Scribe and the Placer on a learning board where a learner discovers a solution themselves. They just sent a line.\n'+
+    'Problem and board (ids with #):\n'+boardText().split('\n').filter(l=>!l.startsWith('#'+n.id+' ')).join('\n')+'\n\n'+
+    'The line, exactly as sent: "'+raw+'"\nThey sent it while on #'+from+'. The page guessed kind: '+localKind+'.\n\n'+
+    '1) Scribe: tidy the wording: spelling, grammar, capitals, punctuation; write maths as $...$ LaTeX (e.g. $O(n^2)$, $x_i + x_j$, $\\frac{n(n+1)}{2}$), but leave a lone number or a list of numbers as plain text (10, not $10$; 1, 3, 6, not $1, 3, 6$). Never add a number that is not in the line (write 1..n as $1, \\dots, n$). Keep their words, voice, meaning and every number. Never add an idea, a step, an answer or a correction; never fix a wrong idea. If it is already clean, return it unchanged.\n'+
+    '2) Kind: one of question, example, observation, conjecture, attempt (a method or algorithm they propose to solve it, in code or in words), check, counter, reframing'+(localKind==='question'?' (it is a question; keep "question")':' (not "question")')+'.\n'+
+    '3) Placer: "on" is the id it serves best, one of '+opts+'. Usually where they were; move it only when it is clearly about another question.\n'+
+    '4) Links: at most 2 links to existing ids: "uses" (builds on that idea), "refutes" (only if this line shows that idea is wrong: a counterexample, a check or a run that contradicts it, or the learner saying it was wrong; never for a doubt or a question, never to an idea this line agrees with), "opens" (this line raises that new question). If the line is a question, link "uses" to the idea it grows out of, if there is one. Never invent links.\n'+
+    'Reply with only JSON: {"text":"...","kind":"...","on":"id","links":[{"to":"id","rel":"uses|refutes|opens"}],"why":"at most 8 words on where it went"}';
+  try{const res=await Promise.race([sample.json(prompt,{modelTier:'quick',cache:false}),sleep(20000).then(()=>null)]);
+    if(!res||r!==run||!byId(n.id))return;
+    if(keepsMeaning(raw,res.text)&&res.text.trim()!==n.text){setText(n,res.text.trim());origButton(n)}
+    const K=['example','observation','conjecture','attempt','check','counter','reframing'];
+    if(n.type==='i'&&n.kind==='counter'&&res.kind==='question')res.kind='observation';// "but why??" is a doubt, not a refutation (trial 3)
+    // a method written in words is an attempt too: the Scribe may say so (trials 2–8 refused it, so proposals showed as observations); code cards keep their kind
+    if(n.type==='i'&&n.kind!=='attempt'&&n.kind!=='answer'&&res.kind!==n.kind&&K.includes(res.kind)){
+      rec({op:'kind',id:n.id,kind:res.kind});n.el.classList.replace(n.kind,res.kind);n.kind=res.kind;const k=n.el.querySelector('.k');k.firstChild.textContent=GLYPH[res.kind]||'–';k.childNodes[1].textContent=res.kind;measure(n)}
+    const on=String(res.on||'').replace(/^#/,''),t=byId(on);
+    if(t&&n.kind!=='answer'&&(t.type==='P'||t.type==='q'&&t.open)&&on!==n.parent&&!(n.type==='q'&&on===n.id)){const was=n.parent;if(moveTo(n,on))placedNote(n,was,trim(String(res.why||''),50))}
+    for(const L of (Array.isArray(res.links)?res.links:[]).slice(0,2)){const to=String(L&&L.to||'').replace(/^#/,'');
+      if(!byId(to)||to===n.id||to===n.parent)continue;
+      if(n.type==='q'&&!n.from&&(L.rel==='uses'||L.rel==='opens')&&growFrom(n,to))continue;// the question grew out of that idea: it hangs there (trial 6)
+      if(L.rel==='uses')rel(n.id,to,'uses');
+      else if(L.rel==='refutes'&&n.type==='i'&&byId(to).type==='i'&&!byId(to).struck)rel(n.id,to,'refutes');
+      else if(L.rel==='opens'&&byId(to).type==='q')rel(n.id,to,'opens')}
+  }catch(_){}}
+async function place(raw,kind,on){userCam=0;markActive();pinIdea=null;pinStrip=-1;
+  const code=kind==='attempt'&&isCode(raw),text=code||kind==='problem'||!byId('P')?raw:tidy(raw);
+  if(kind==='problem'||!byId('P')){problem(text);select('P');setPhase('gathering');pen.placeholder='Write a question, an example, an attempt…';syncPen();respond({type:'problem'});return}
+  if(kind==='restate'){restate(text);return}
+  const id='u'+(++uid),from=byId(on)?on:'P';
+  if(kind==='claim'){const q=byId(from),c=text.replace(/^(claim|answer)\s*:\s*/i,'');if(q.type==='q'&&q.open){closeQ(q.id,c);return}
+    // "claim:" on the problem is their answer to it: shown as their answer, never re-filed as a guess, and Flutter judges it (trial 4)
+    if(q.type==='P'){const n=idea(id,'P','answer',c);n.t=Date.now();n.orig=raw;await scribe(n,raw.replace(/^(claim|answer)\s*:\s*/i,''),'answer','P');respond({type:'answered',id});return}
+    kind='observation'}
+  const at=kind==='question'?from:localPlace(text,from),q=byId(at);
+  if(kind==='question'){const n=question(id,q.type==='i'?q.parent:q.id,text);n.orig=raw;const lc=lastOf(q.id,'counter');if(lc&&Date.now()-lc.t<120000)growFrom(n,lc.id);select(id);
+    await scribe(n,raw,'question',q.id);respond({type:'placed',id});return}
+  let fig=kind==='example'?autoFig(text):null;
+  if(kind==='attempt'){const old=kidsOf(q.id).filter(k=>k.kind==='attempt'&&k.redpen&&!k.struck).pop();if(old){idea(id,q.id,kind,text);rel(id,old.id,'corrects');strike(old.id);respond({type:'placed',id});return}}
+  const n=idea(id,q.id,kind,text,{fig});n.t=Date.now();n.orig=raw;origButton(n);
+  if(at!==from)placedNote(n,from,'it shares words with that question');
+  if(kind==='counter'&&!(sample&&!demo)){const v=kidsOf(q.id).filter(k=>(k.kind==='conjecture'||k.kind==='attempt')&&k!==n).pop();if(v)rel(id,v.id,'refutes')}// live: the Scribe names what is refuted, red never lands on a guess (trial 3)
+  if(kind==='diagram'){drawDiagram(n,text);return}
+  if(!code)await scribe(n,raw,kind,at);
+  askLead();respond({type:'placed',id})}
+function lastOf(qid,kind){return kidsOf(qid).filter(k=>k.kind===kind).pop()}
+function markActive(){const q=byId(target);active=q&&q.type==='q'&&q.open?q.id:null;dimUpdate()}
+async function drawDiagram(n,text){const desc=text.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i,'');
+  const dg=n.el.querySelector('.dg');dg.innerHTML='<div class="cap">drawing '+esc(trim(desc,60))+'…</div>';measure(n);
+  let f=null;if(sample){try{const r=await sample.json('Draw this for a learner on an ink-on-paper learning board where they discover the answer themselves. Problem: "'+problemText()+'". Draw: "'+desc+'". '+OWN_WORDS+' '+DRAW_ASKED+'\nBoard:\n'+boardText().split('\n').filter(l=>!l.startsWith('#'+n.id+' ')).join('\n')+'\nReply with only JSON FIG.\n'+FIGFMT,{modelTier:'quick',cache:false});if(r&&Array.isArray(r.els))f=r}catch(_){}}
+  if(!f){f=autoFig(desc+' ');if(f)f.caption=desc}
+  if(f)rec({op:'fig',id:n.id,fig:{...f,caption:f.caption||desc}});dg.outerHTML=f?figHTML({...f,caption:f.caption||desc}):'<div class="dg"><div class="cap">The page can draw arrays here, like “draw [3,2,4]”. On claude.ai, Flutter draws anything you describe.</div></div>';
+  setTimeout(()=>measure(n),50);respond({type:'placed',id:n.id})}
+$('#hintB').onclick=()=>{if(demo&&playing)pause();if(!byId('P'))return;respond({type:'hint'})};
+// a long pause becomes Resting; writing again brings the light back
+let idleT=null,prevPhase=null;
+function poke(){clearTimeout(idleT);if(phase==='resting'&&prevPhase){setPhase(prevPhase);prevPhase=null}
+  if(!demo)idleT=setTimeout(()=>{if(!byId('P')||phase==='back')return;prevPhase=phase;setPhase('resting')},150000)}
+pen.addEventListener('keydown',poke);stage.addEventListener('pointerdown',poke);
+
+/* ---------- the Two Sum demo, played with the same tools you have ---------- */
+const beat=(ms,r)=>new Promise((ok,no)=>{const t0=Date.now();(function tick(){if(r!==run)return no('stop');
+  if(!playing){setTimeout(tick,120);return}if(Date.now()-t0>=ms/(window.__fast||1))ok();else setTimeout(tick,60)})()});
+async function type(text,kind,r){kindManual=kind;pen.value='';for(const ch of text){await beat(text.length>60?11:22,r);pen.value+=ch;syncPen()}await beat(450,r)}
+async function write(r,id,on,kind,text,fig){select(on);await type(text,kind,r);pen.value='';kindManual=null;syncPen();
+  if(kind==='question')question(id,on,text);else idea(id,on,kind,text,{fig});await beat(1300,r)}
+async function play(r){
+  setPhase('gathering');
+  problem('Given an array nums and a target, return the indices of two numbers that add up to target.');select('P');await beat(1600,r);
+  think('P','What is the unknown? What are you given? Try a tiny case first.');await beat(2600,r);
+  await write(r,'q1','P','question','What exactly am I being asked for?');
+  await write(r,'e1','q1','example','nums = [2,7,11,15], target = 9 → [0,1]',autoFig('nums = [2,7,11,15], target = 9 → [0,1]'));
+  think('e1','The page drew your example. What do you notice in it?');await beat(2400,r);
+  await write(r,'o1','q1','observation','Exactly one answer, and I can’t use the same element twice.');
+  closeQ('q1','Find $i \\ne j$ with $nums_i + nums_j = target$.');restate('Find two different positions i, j whose values sum to target. Return i and j.');
+  think('q1','Closed, so it folds away. You restated the problem in your own words.');await beat(3200,r);
+
+  setPhase('exploring');
+  await write(r,'q2','P','question','How do I find the pair?');active='q2';select('q2');
+  await write(r,'a1','q2','attempt','def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))');
+  runCard(byId('a1'),true);await beat(1800,r);
+  await write(r,'k1','q2','check','Prints [0, 1] ✓. But it checks every pair: $\\binom{n}{2} = \\frac{n(n-1)}{2}$ of them.');
+  think('k1','Warmer: it works. Here is everything it looks at. Can you skip most of it?',{tone:'warmer',fig:gridFig(5)});await beat(4200,r);
+  await write(r,'d1','q2','diagram','draw two pointers on the sorted array',arrFig([2,7,11,15],{ptr:[[0,'L'],[3,'R']],note:'2 + 15 > 9, so move R left'}));
+  await write(r,'c2','q2','conjecture','Maybe sort, then walk two pointers in from both ends?');rel('c2','d1','uses');
+  think('c2','Try it on nums = [3,2,4], target = 6. What do you return?');await beat(2800,r);
+  await write(r,'x1','q2','counter','But sorting moves things: I return [0,2] of the sorted array, the wrong positions ✗',permFig([3,2,4],[2,3,4]));
+  rel('x1','c2','refutes');strike('c2');
+  await write(r,'q3','q2','question','Can I keep the original indices while sorting?');rel('x1','q3','opens');
+  think('q3','A Detour opened at the edge of the board. Nothing is lost by leaving it open for now.');await beat(3000,r);
+  think('q2','Colder lately: two tries on the same question. Look at what the inner loop is really asking.',{tone:'colder'});await beat(3400,r);
+  await write(r,'r1','q2','reframing','It’s really asking, for each x: have I already seen target − x?');sig('r1','!');
+  think('r1','That changes the question. Follow it.',{tone:'warmer'});await beat(2000,r);
+  await write(r,'q4','q2','question','How do I answer “have I seen v?” instantly?');active='q4';select('q4');
+  await write(r,'o2','q4','observation','A set answers membership in $O(1)$.');
+  await write(r,'o3','q4','observation','A dict also remembers where I saw it: value → index.',dictFig());
+  closeQ('q4','A dict answers “seen target − x?” in $O(1)$ and gives the index.');
+  think('q4','That one is yours now. It returns to the question it came from.');await beat(2800,r);
+
+  setPhase('building');active='q2';select('q2');dimUpdate();
+  await write(r,'a2','q2','attempt','def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))');rel('a2','q4','uses');
+  runCard(byId('a2'),true);await beat(1500,r);
+  redpen('a2','seen[x] = i','On [3,3] with target 6 this gives [0,0]? You store x before checking, so x can pair with itself.');await beat(4400,r);
+  await write(r,'a3','q2','attempt','def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))');
+  rel('a3','a2','corrects');strike('a2');runCard(byId('a3'),true);await beat(1500,r);
+  await write(r,'k2','q2','check','[1, 2] ✓ and [0, 1] ✓. One pass, $O(n)$.');
+  closeQ('q2','One pass with a dict: check for target − x, then store x.');active=null;dimUpdate();
+  restate('For each number, ask whether its complement was already seen. One pass, $O(n)$ time and space.');
+  await beat(2200,r);
+
+  setPhase('back');
+  think('P','Look back: the key was asking “have I seen the complement?” The sorting Detour is still open. It works too, in $O(n \\log n)$.');await beat(4400,r);
+  await write(r,'q5','P','question','Where else does “have I seen the complement?” work?');
+  think('q5','Subarray sum equals k is one. That ground is still unexplored. Go there when you’re ready.');
+  await beat(9000,r);fl.at=null;
+  playing=false;$('#bPlay').textContent='Play';$('#bPlay').hidden=true;demo=false;idleHint();
+  $('#hint').textContent='Your turn: write on any question, ask for a hint, or start your own problem.';
+}
+// replay a recorded session as a demo, with the same functions the Pen uses
+async function replay(r,S){replaying=true;let last=0;
+  try{for(const o of S.ops){await beat(Math.max(500,Math.min(3500,o.t-last)),r);last=o.t;let n;
+    switch(o.op){
+      case'problem':await type(o.text,'problem',r);pen.value='';kindManual=null;syncPen();problem(o.text);select('P');setPhase('gathering');break;
+      case'question':select(byId(o.parent)?o.parent:'P');await type(o.text,'question',r);pen.value='';kindManual=null;syncPen();question(o.id,o.parent,o.text);select(o.id);break;
+      case'idea':select(byId(o.on)?o.on:'P');await type(o.text,o.kind,r);pen.value='';kindManual=null;syncPen();idea(o.id,o.on,o.kind,o.text,{fig:o.fig||undefined});break;
+      case'rel':rel(o.a,o.b,o.t2);break;case'from':n=byId(o.q);if(n)growFrom(n,o.from);break;case'sig':sig(o.id,o.ch);break;case'strike':strike(o.id);break;
+      case'close':closeQ(o.id,o.claim);break;case'suggest':suggestClose(o.id,o.claim);break;case'restate':restate(o.text);break;case'phase':setPhase(o.p);break;
+      case'think':think(o.at,o.text,{tone:o.tone||undefined,red:o.red,fig:o.fig||undefined});break;
+      case'redpen':redpen(o.id,o.line,o.text);break;
+      case'run':n=byId(o.id);if(n)runCard(n,true);break;
+      case'text':n=byId(o.id);if(n){n.orig=n.orig||n.text;setText(n,o.text);origButton(n)}break;
+      case'move':n=byId(o.id);if(n)moveTo(n,o.to);break;
+      case'kind':n=byId(o.id);if(n&&n.type==='i'){n.el.classList.replace(n.kind,o.kind);n.kind=o.kind;const k=n.el.querySelector('.k');k.firstChild.textContent=GLYPH[o.kind]||'–';k.childNodes[1].textContent=o.kind;measure(n)}break;
+      case'shape':n=byId(o.q);if(n){n.shape=o.shape;n.order=o.order&&o.order.length?o.order:null;n.against=o.against&&o.against.length?new Set(o.against):null;n.by='flutter';if(o.mine)n.shapeMine=true;tagShape(n)}break;
+      case'fig':n=byId(o.id);{const dg=n&&n.el.querySelector('.dg');if(dg){dg.outerHTML=figHTML(o.fig);setTimeout(()=>measure(n),50)}}break;
+      case'livefig':liveFig[o.key]=o.fig;visualize();break}}
+    await beat(6000,r)}finally{replaying=false}
+  playing=false;$('#bPlay').textContent='Play';$('#bPlay').hidden=true;demo=false;idleHint();$('#hint').textContent='That was a recorded session. Your turn: write on any question, or start your own problem.'}
+function clearAll(){run++;REC=[];REC0=Date.now();lastPlace=null;pinIdea=null;strip=[];pinStrip=-1;stripNow=-1;picHtml='';$('#picture').hidden=true;$('#notes').classList.remove('showold');$('#earlier').hidden=true;$('#fnow').innerHTML='';$('#fold').innerHTML='';fstate();nodes.forEach(n=>n.el.remove());thoughts.forEach(t=>t.el.remove());nodes=[];links=[];thoughts=[];active=null;target='P';fl.at=null;uid=0;
+  for(const k in said)delete said[k];cam.s=cam.ts=1;userCam=0;$('#on').textContent='on the problem'}
+function startDemo(){clearAll();demo=true;playing=true;$('#bPlay').hidden=false;$('#bPlay').textContent='Pause';$('#title').textContent='Flutter · Two Sum demo';idleHint();
+  const r=run;(window.LANTERN_SCRIPT?replay(r,window.LANTERN_SCRIPT):play(r)).catch(()=>{})}
+function pause(){playing=false;demo=false;$('#bPlay').textContent='Play';syncPen();idleHint()}
+$('#bPlay').onclick=()=>{if(playing)pause();else{playing=true;demo=true;$('#bPlay').textContent='Pause';idleHint()}};
+$('#bRe').onclick=startDemo;
+$('#bNew').onclick=()=>{clearAll();demo=false;playing=false;pen.value='';kindManual=null;$('#bPlay').hidden=true;setPhase('gathering');$('#title').textContent='Flutter · your problem';
+  pen.placeholder='What do you want to understand or solve?';syncPen();pen.focus()};
+$('#bKey').onclick=()=>{const k=$('#key');k.hidden=!k.hidden;$('#bKey').setAttribute('aria-expanded',String(!k.hidden))};
+$('#bTheme').onclick=()=>{const d=document.documentElement;const dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme=dark?'light':'dark';$('#bTheme').textContent=dark?'Dark':'Light'};
+if(matchMedia('(prefers-color-scheme: dark)').matches)$('#bTheme').textContent='Light';
+window.LANTERN={nodes:()=>nodes,place,think,respond,recording:()=>({title:problemText(),ops:REC}),boardText:()=>boardText(),fig:{autoFig,pairsFig,sortedFig,permFig,mirrorFig,memoFig,dictFig,arrFig,gridFig,figHTML}};
+startDemo();
+})();
+</script>

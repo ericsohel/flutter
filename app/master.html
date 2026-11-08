@@ -465,6 +465,85 @@ html[data-style=modern] .chalk{text-shadow:none}
 
 /* his work dropped into the centre when the margins are too narrow */
 .row>:nth-child(2)>.coach .scr{margin-top:10px;max-width:520px}
+
+/* Gallery: the near-black wall, light serif for his hand, gold kept for what matters */
+html[data-style=gallery]{--slate:#0e0e0d;--chalk:#efece6;--chalk2:#8f8b83;--faint:#5d5a54;--rule:#2a2926;--coach:#b6c3ec;--attn:#e9c37a}
+html[data-style=gallery],html[data-style=gallery] body{background:#0e0e0d}
+html[data-style=gallery] .you,html[data-style=gallery] #line,html[data-style=gallery] textarea.edit{font-size:17.5px;line-height:1.7;color:var(--chalk)}
+html[data-style=gallery] .coach,html[data-style=gallery] .you.coachink{font-family:Newsreader,serif;font-style:italic;font-size:19px;font-weight:400;color:var(--coach)}
+html[data-style=gallery] .coach .scr{font-size:19px;line-height:1.42}
+html[data-style=gallery] .coach .theirs{font:400 16.5px/1.5 "Instrument Sans",sans-serif;color:var(--chalk)}
+html[data-style=gallery] svg text{font-family:Newsreader,serif!important}
+html[data-style=gallery] .chalk{text-shadow:0 0 .5px rgba(239,236,230,.35)}
+html[data-style=gallery] .wipe.on{opacity:calc(var(--op,.07) * .5)}
+html[data-style=gallery] #pin{background:linear-gradient(#0e0e0d 60%,rgba(14,14,13,0))}
+html[data-style=gallery] .dust{background:rgba(239,236,230,.75)}
+
+/* his sealed guess, in chalk: written plainly, the number hidden under a patch of chalk hatching that gets rubbed away when he opens it */
+html:not(.nb) .sealed{border:0;border-radius:0;padding:0;background:none;gap:10px;font-size:18px}
+html:not(.nb) .sealed::after{display:none}
+html:not(.nb) .sealed .v{max-width:none;position:relative;display:inline-block;min-width:2.2em;text-align:center;color:transparent;transition:color .9s}
+html:not(.nb) .sealed .v::before{content:"";position:absolute;inset:-4px -6px;background:repeating-linear-gradient(-58deg,rgba(239,236,230,.55) 0 2px,transparent 2px 6px);filter:blur(.35px);
+  -webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 80%);mask-image:radial-gradient(ellipse at center,#000 55%,transparent 80%);transition:opacity .9s}
+html:not(.nb) .sealed.open .v{color:var(--chalk)}
+html:not(.nb) .sealed.open .v::before{opacity:.12}
+/* ===== the Board composing: weight by role, haze for what's behind you, folded working, plates, the wall ===== */
+.you{transition:font-size .9s cubic-bezier(.3,.1,.3,1),color .9s,opacity .9s,letter-spacing .9s}
+.you.r-scratch{font-size:15px!important;color:var(--chalk2)!important}
+.you.r-question{color:var(--chalk2)!important}
+.you.r-result{font-size:20px!important;font-weight:550;color:var(--chalk);background:linear-gradient(var(--attn),var(--attn)) no-repeat 0 100%/100% 1px;padding-bottom:3px;display:inline-block}
+.you.r-motto{font-family:Newsreader,serif!important;font-size:28px!important;line-height:1.35!important;font-weight:400;color:var(--chalk)}
+.row.faded{opacity:.28;filter:blur(.35px);transition:opacity 1.2s,filter 1.2s}
+.row.faded:hover{opacity:1;filter:none}
+.row.folding{opacity:0;transition:opacity .7s}
+.row.folded{display:none!important}
+.fold-row .fold{all:unset;cursor:pointer;display:flex;gap:14px;align-items:baseline;font:400 12.5px "Geist Mono",ui-monospace,monospace;color:var(--faint);letter-spacing:.04em;padding:4px 0;border-bottom:1px solid var(--rule)}
+.fold-row .fold em{font-style:normal;color:var(--chalk2)}
+.fold-row .fold:hover em,.fold-row .fold:focus-visible em{color:var(--chalk)}
+.fold-row .fold:focus-visible{outline:1px solid var(--chalk2);outline-offset:4px}
+/* a plate: one finished part, hung */
+.plate{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 44px;align-items:start;max-width:1040px;margin:18px auto 30px;opacity:0;transform:translateY(8px);transition:opacity 1.4s ease,transform 1.4s ease}
+.plate.on{opacity:1;transform:none}
+.plate .pnum{font-family:Newsreader,serif;font-weight:300;font-size:168px;line-height:.82;color:var(--chalk);font-variation-settings:"opsz" 72;letter-spacing:-.02em}
+.plate .pbody{display:flex;flex-direction:column;gap:10px;min-width:0;padding-top:6px}
+.plate .ptitle{font:500 11.5px "Geist Mono",ui-monospace,monospace;color:var(--faint);letter-spacing:.12em;text-transform:uppercase}
+.plate .pans{font-family:Newsreader,serif;font-size:34px;color:var(--attn);line-height:1}
+.plate .pfig svg{display:block;width:100%;max-width:300px;height:auto;overflow:visible;margin:4px 0}
+.plate .pfig:empty{display:none}
+.plate p{margin:0;max-width:52ch;line-height:1.5}
+.plate p span{display:inline-block;margin-left:10px;font:500 10.5px "Geist Mono",monospace;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;font-style:normal}
+.plate .pyou{font:400 16px/1.5 "Instrument Sans",sans-serif;color:var(--chalk)}
+.plate .phim{font-family:Newsreader,serif;font-style:italic;font-size:17.5px;color:var(--coach)}
+/* the wall: every plate side by side */
+.gallery-row>:nth-child(2){max-width:min(1360px,96vw)!important}
+.wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:56px;margin:40px 0 20px;padding-top:40px;border-top:1px solid var(--rule)}
+.wall .plate{grid-template-columns:1fr;margin:0;max-width:none}
+.wall .plate .pnum{font-size:190px}
+@media (max-width:980px){.wall{grid-template-columns:1fr}.plate{grid-template-columns:1fr}.plate .pnum{font-size:120px}}
+@media (prefers-reduced-motion:reduce){.plate,.row.faded,.row.folding,.you{transition:none}}
+.wall .plate{display:flex;flex-direction:column;gap:14px}
+.wall .plate .pbody{padding-top:0}
+/* the checks panel */
+#checksBtn{all:unset;position:fixed;top:14px;left:226px;z-index:24;cursor:pointer;font:500 13px "Instrument Sans",sans-serif;color:var(--attn);border:1px solid rgba(233,195,122,.4);border-radius:999px;padding:6px 14px}
+#checksBtn:hover,#checksBtn:focus-visible{border-color:var(--attn)}
+body.watching #checksBtn,body.checking #checksBtn,body.checking #watchBtn{display:none}
+#checks{position:fixed;top:12px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:40;overflow:auto;background:#141413;border:1px solid var(--rule);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:16px;font-family:"Instrument Sans",sans-serif;color:var(--chalk);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#checks .ch-hd{display:flex;flex-direction:column;gap:4px;position:relative}
+#checks .ch-hd b{font:400 24px Newsreader,serif}#checks .ch-hd span{color:var(--chalk2);font-size:13px}
+#checks .ch-x{all:unset;cursor:pointer;position:absolute;top:2px;right:0;font-size:12.5px;color:var(--chalk2)}
+#checks section{border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+#checks .ch-t{font-size:15px;font-weight:550;display:flex;gap:10px;align-items:baseline}#checks .ch-t i{font:500 11px "Geist Mono",monospace;color:var(--faint);font-style:normal}
+#checks .ch-l{margin:0;color:var(--chalk2);font-size:13.5px;line-height:1.55}
+#checks .ch-row{display:flex;gap:8px;flex-wrap:wrap}
+#checks .ch-row button,#checks .ch-copy{all:unset;cursor:pointer;font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--rule);color:var(--chalk2)}
+#checks .ch-run{color:var(--chalk)!important;border-color:#55534d!important}
+#checks .ch-run:disabled{opacity:.5;cursor:default}
+#checks .ch-ok[aria-pressed=true]{background:#93d6d0;color:#0e0e0d;border-color:#93d6d0}
+#checks .ch-no[aria-pressed=true]{background:#e47e5e;color:#0e0e0d;border-color:#e47e5e}
+#checks button:focus-visible{outline:2px solid var(--coach);outline-offset:2px}
+#checks .ch-out{margin:0;font:400 12.5px/1.5 "Geist Mono",monospace;color:var(--coach);min-height:1em}
+#checks .ch-ft{border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:6px}
+#checks .ch-cp{font-size:12px;color:var(--chalk2);white-space:pre-wrap}
 /* ===== the notebook: parchment, iron-gall ink, red chalk ===== */
 html.nb{--slate:#e8dabb;--chalk:#2e2014;--chalk2:#5b4632;--faint:#8a7559;--rule:rgba(90,60,30,.28);--coach:#9b3d24;--attn:#b07419;--green:#4f6b3a;--pink:#9b2f1f;color-scheme:light}
 html.nb,html.nb body{background-color:#e3d3b0;color:var(--chalk)}
@@ -1351,10 +1430,67 @@ if(window.REPLAY)window.REPLAY.sessions.unshift(window.STUDIO);
   if(k&&!location.hash.includes('watch'))try{history.replaceState(null,'','#watch='+k);}catch(_){location.hash='watch='+k;}
   document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#watchcap a');if(a)try{sessionStorage.setItem('flutterWatch',a.getAttribute('href').split('=')[1]);}catch(_){}},true);
   addEventListener('DOMContentLoaded',()=>{});
-  const go=()=>{const b=document.createElement('button');b.id='watchBtn';b.textContent='▶ watch him paint a session';
+  const go=()=>{const b=document.createElement('button');b.id='watchBtn';b.textContent='▶ watch a live session';
     b.onclick=()=>{M.replay=true;try{clearBoard();}catch(_){}hideChips&&hideChips(true);M.mem={moves:[],habits:[],held:[],history:[]};
       try{history.replaceState(null,'','#watch=S0');}catch(_){}b.remove();startReplay();};document.body.appendChild(b);};
   if(document.body)setTimeout(go,0);else addEventListener('DOMContentLoaded',go);})();
+// A recorded live session on the Jane Street mock-interview dice game. You drive; he works beside you.
+// Every number here is exact (dynamic programming over all 100 turns): 18 → $1,773 · 6 → $555 · casino 9 → $864.
+window.STUDIO_DICE={id:'S0',title:'Roll or take (Jane Street)',who:'you and Flutter, live',steps:[
+{type:'line',text:'Roll a d20 that starts on 1. 100 turns: each turn roll, or take the face in dollars. How do I play?'},
+{type:'coach',kind:'wrote',tier:'quick',block:'b1',note:'He pins the unknown, seals a guess of his own, and asks for the smallest case on his side of the board.',acts:[
+  {do:'pin',text:'the best way to spend 100 turns'},
+  {do:'bet',about:'b1',value:'15',p:0.6},
+  {do:'scratch',about:'b1',chalk:'yellow',text:'smallest case first: with one turn left, what do you do?'}]},
+{type:'line',text:'Guess: roll until about 15, then take every turn.'},
+{type:'coach',kind:'wrote',tier:'quick',block:'b2',note:'A guess with a number. He circles it and says nothing.',acts:[{do:'mark',block:'b2',quote:'15',kind:'circle'}]},
+{type:'board',note:'A guess with a number: the board gives it the weight of a guess.',ops:[{do:'role',block:'b2',role:'scratch'}]},
+{type:'line',text:'One turn left: take anything. So the threshold must depend on time.'},
+{type:'coach',kind:'wrote',tier:'quick',block:'b3',note:'His question just unlocked this line. He draws the thread.',acts:[{do:'link',a:{note:'smallest case first'},b:{block:'b3'},text:'yes',chalk:'yellow'}]},
+{type:'line',text:'? how long does waiting for 18 or more take'},
+{type:'board',note:'A question for the coach, set quietly.',ops:[{do:'role',block:'b4',role:'question'}]},
+{type:'coach',kind:'ask',tier:'quick',block:'b4',note:'Asked, he answers at once, with a picture.',acts:[
+  {do:'scratch',about:'b4',chalk:'yellow',text:'geometric: 20/(21−k) rolls. For 18, about 6.7.',figure:{kind:'tree',alt:'One roll: 18 or more with chance 3/20 and you take it; otherwise roll again.',caption:'one roll',root:{label:'roll',children:[{label:'18+ take',edge:'3/20'},{label:'roll again',edge:'17/20'}]}}}]},
+{type:'line',text:'EV(k) ≈ (100 − 20/(21−k)) · (k+20)/2'},
+{type:'line',text:'k = 18 → about $1,773. Roll to 18, then take forever.'},
+{type:'board',note:'An answer lands. The board gives it weight, and lets the old guess step back into haze.',ops:[{do:'role',block:'b6',role:'result'},{do:'fade',block:'b2',why:'superseded by b6'}]},
+{type:'coach',kind:'wrote',tier:'default',block:'b6',note:'An answer line goes to his deeper mind. He opens his sealed guess and owns that it was low.',acts:[
+  {do:'reveal_bet'},
+  {do:'scratch',about:'b6',chalk:'yellow',text:'your EV(k), by threshold (dollars above 1,550):',figure:{kind:'bars',alt:'Expected winnings by threshold k from 14 to 20, measured above 1,550 dollars: 101, 142, 178, 208, 223, 205, 52. It peaks at 18.',caption:'peaks at 18',bins:[{label:'14',value:101},{label:'15',value:142},{label:'16',value:178},{label:'17',value:208},{label:'18',value:223},{label:'19',value:205},{label:'20',value:52}]}},
+  {do:'scratch',about:'b6',text:'my sealed 15 was low too.'}]},
+{type:'code',text:'faces = range(1, 21)\nV = {f: 0.0 for f in faces}          # 0 turns left\nfor turn in range(100):\n    roll = sum(V.values()) / 20\n    V = {f: max(f + V[f], roll) for f in faces}\nprint(round(V[1], 1))\nassert round(V[1]) == 1773'},
+{type:'run'},
+{type:'coach',kind:'ran',tier:'default',block:'b7',note:'Their check passes; the dot is already green. He adds the thing they might not know.',acts:[
+  {do:'scratch',about:'b7',chalk:'yellow',text:'the threshold melts as the turns run out:',figure:{kind:'bars',alt:'Best threshold with 1 to 8 turns left: 1, 6, 8, 9, 10, 11, 12, 12.',caption:'turns left 1–8',bins:[{label:'1',value:1},{label:'2',value:6},{label:'3',value:8},{label:'4',value:9},{label:'5',value:10},{label:'6',value:11},{label:'7',value:12},{label:'8',value:12}]}}]},
+{type:'line',text:'Part II: taking removes the die, so it has to be rolled again. Take the biggest face I can get?'},
+{type:'board',note:'They moved on, so Part I is finished. Its working folds away and the part is hung as a plate.',ops:[{do:'plate',part:'I',title:'roll or take',blocks:['b1','b2','b3','b4','b5','b6','b7'],numeral:'18',answer:'$1,773',line:'b6',quote:'n1',figure:'n3'},{do:'role',block:'b8',role:'scratch'}]},
+{type:'coach',kind:'wrote',tier:'quick',block:'b8',note:'A wrong turn. He doesn’t correct it; he asks one question and draws the loop.',acts:[
+  {do:'scratch',about:'b8',chalk:'pink',text:'the die leaves when you take. What does taking cost you now?',figure:{kind:'states',alt:'Roll and take: from roll you may take on a good face; taking sends the die away so you must roll again.',caption:'roll, take, roll',nodes:[{id:'r',label:'roll',start:true},{id:'t',label:'take'}],edges:[{from:'r',to:'t',label:'6+'},{from:'t',to:'r',label:'die leaves'},{from:'r',to:'r',label:'1–5'}]}}]},
+{type:'line',text:'It costs me this turn. Take only if f beats what a turn is worth.'},
+{type:'coach',kind:'wrote',tier:'quick',block:'b9',note:'His question led straight to this. A thread, nothing more.',acts:[{do:'link',a:{note:'What does taking cost'},b:{block:'b9',quote:'It costs me this turn'},text:'this',chalk:'pink'}]},
+{type:'line',text:'A turn is worth about $5.6. So take 6 or more, about 555 dollars in all.'},
+{type:'board',ops:[{do:'role',block:'b10',role:'result'}]},
+{type:'coach',kind:'wrote',tier:'default',block:'b10',note:'He checks their number a second way.',acts:[{do:'scratch',about:'b10',chalk:'pink',text:'checked: 6+ comes ¾ of the time, averages 13, one payout every 2⅓ turns → $5.57 a turn ✓'}]},
+{type:'line',text:'Part III: after I take, the casino can reroll for free. It will kill my good faces… I’m stuck.'},
+{type:'board',note:'Part II is finished. Folded, and hung.',ops:[{do:'plate',part:'II',title:'the die leaves',blocks:['b8','b9','b10'],numeral:'6',answer:'$555',line:'b10',quote:'n6',figure:'n6'}]},
+{type:'quiet',secs:30},
+{type:'coach',kind:'quiet',tier:'quick',block:'b11',note:'Stuck for half a minute. One question, the smallest that could move them.',acts:[{do:'scratch',about:'b11',chalk:'blue',text:'what does its reroll cost you?'}]},
+{type:'line',text:'Nothing. It’s a free roll for me!'},
+{type:'board',ops:[{do:'role',block:'b12',role:'result'}]},
+{type:'coach',kind:'wrote',tier:'quick',block:'b12',note:'Their discovery. He circles it and threads it to his question, and says nothing more.',acts:[
+  {do:'mark',block:'b12',quote:'free roll',kind:'circle'},
+  {do:'link',a:{note:'what does its reroll cost'},b:{block:'b12',quote:'free roll'},text:'yours',chalk:'blue'}]},
+{type:'line',text:'So the casino rerolls 9+ and I take 9+: 0.6 × 14.5 ≈ 8.7 a turn, about $864 in all.'},
+{type:'coach',kind:'wrote',tier:'default',block:'b13',note:'He confirms by brute force, across the board, and opens the door they might enjoy.',acts:[
+  {do:'make',kind:'figure',wide:true,chalk:'blue',after:'b13',figure:{kind:'bars',alt:'Your expected winnings for each casino reroll threshold k, measured above 800 dollars: 190, 137, 64, 155, 301, 468 (that is 990, 937, 864, 955, 1101, 1268). The casino does best at 9.',caption:'your $ above 800, by casino k',bins:[{label:'5',value:190},{label:'7',value:137},{label:'9',value:64},{label:'11',value:155},{label:'13',value:301},{label:'15',value:468}]}},
+  {do:'scratch',about:'b13',chalk:'blue',text:'its best threshold is 9. Never rerolling would hand you $1,773.'}]},
+{type:'line',text:'Every part: price a turn, then compare the face to it.'},
+{type:'board',note:'The last line says what the session was about. Then Part III is hung, and the three plates go up on the wall.',ops:[{do:'role',block:'b15',role:'motto'},{do:'plate',part:'III',title:'the casino plays',blocks:['b11','b12','b13','b14'],numeral:'9',answer:'$864',line:'b12',quote:'n8',figure:'b14'},{do:'gallery'}]},
+{type:'coach',kind:'wrote',tier:'quick',block:'b15',note:'He touches their three moves in order and keeps the one they’d want back.',acts:[
+  {do:'look_back',blocks:['b6','b10','b12']},
+  {do:'remember',kind:'move',text:'price a turn, then compare the face to it'}]}
+]};
+if(window.REPLAY){const old=window.REPLAY.sessions.find(s=>s.id==='S0');if(old)old.id='S4';window.REPLAY.sessions.unshift(window.STUDIO_DICE);}
 /* =====================================================================================
    Flutter, the master demo. A board you think on, and a coach who is a real mind with every
    tool on it. You drive; he guides, builds what you ask, and does whatever he judges right.
@@ -1738,6 +1874,7 @@ async function startReplay(){M.replay=true;document.body.classList.add('watching
     if(st.type==='line'){await typeInto(ta,st.text,st.text.startsWith('?')?40:24);await sleep(350);const v=ta.value;ta.value='';fit(ta);commit(v);await sleep(900);}
     else if(st.type==='code'){const b=openCode('python');const t=b.el.querySelector('textarea');await typeInto(t,st.text,9);await sleep(400);leaveFocus();}
     else if(st.type==='run'){const b=[...M.blocks].reverse().find(x=>x.kind==='code'&&x.owner==='person');if(b)await runBlock(b,{by:'person'});await sleep(800);}
+    else if(st.type==='board'){think$(`<span class="who board">board</span><span class="t">${escH(st.note||'the board composes')}</span>`);for(const op of st.ops||[]){await window.BOARD.act(op);await sleep(500);}await sleep(600);}
     else if(st.type==='margin'){await window.theirMargin(st.block,st.side||'left',st.text,true);await sleep(900);}
     else if(st.type==='quiet'){edgeFlash(`${st.secs} seconds with nothing written`,2400);await sleep(2600);}
     else if(st.type==='card'){think$(`<span class="who coach">coach</span><span class="t">wrote himself private notes on the problem (never shown)</span>`);}
@@ -1770,11 +1907,12 @@ setInterval(()=>{const rs=[...board.querySelectorAll('.row')],n=rs.length;rs.for
    ===================================================================================== */
 (function(){
 const STYLES={
+  gallery:{name:'Gallery',chalk:{white:'#efece6',blue:'#b6c3ec',yellow:'#e9c37a',pink:'#d9a6b6',green:'#a9c4a2',orange:'#dcae84',violet:'#b9addb'},coach:'#b6c3ec'},
   seminar:{name:'Seminar',chalk:{white:'#e6e2da',blue:'#a7b9d9',yellow:'#d8c690',pink:'#d4a3b2',green:'#a8bf9b',orange:'#d2a582',violet:'#b0a5d1'},coach:'#a7b9d9'},
   mono:{name:'Monochrome',chalk:{white:'#ece9e3',blue:'#d9d5cd',yellow:'#e6c27a',pink:'#cfcac1',green:'#c4bfb6',orange:'#e6c27a',violet:'#bdb8af'},coach:'#cfcac1'},
   lab:{name:'Lab',chalk:{white:'#e8e8e4',blue:'#7fc4d8',yellow:'#e3c46a',pink:'#e08f8f',green:'#8fcf9f',orange:'#e3a86a',violet:'#a99be0'},coach:'#7fc4d8'},
   modern:{name:'Modern',chalk:{white:'#f2f0eb',blue:'#9db4ff',yellow:'#ffd27a',pink:'#ff9ec0',green:'#8fe0b0',orange:'#ffb27a',violet:'#c4a8ff'},coach:'#9db4ff'}};
-let STYLE='modern';try{STYLE=localStorage.getItem('flutterStyle')||'modern';}catch(_){}if(!STYLES[STYLE])STYLE='modern';
+let STYLE='gallery';try{STYLE=localStorage.getItem('flutterStyle')||'gallery';}catch(_){}if(!STYLES[STYLE])STYLE='gallery';
 const CHALK=STYLES[STYLE].chalk;window.STYLES=STYLES;window.STYLE=STYLE;
 if(!window.NOTEBOOK){document.documentElement.dataset.style=STYLE;K.coach=STYLES[STYLE].coach;}
 const chalkOf=c=>window.NOTEBOOK?null:(CHALK[c]||null);
@@ -1820,7 +1958,8 @@ function ghostHaze(){if(window.NOTEBOOK)return;const W=board.clientWidth,H=Math.
 async function rubOut(el){const r=rel(el);wipe(r.x-30,r.y-18,r.w+60,r.h+36,{op:.1});const sm=await erase(el);sm.classList.add('keep');return sm;}
 
 // an arrow between two places on the board (their words, his scratch), with a few words on it
-function endPt(e){if(!e)return null;if(e.note){const el=noteEl(e.note)||(e.note&&noteByText(e.note)||{}).el;if(!el)return null;const r=rel(el),left=!!el.closest('.side-l');return left?{x:r.r+6,y:r.y+Math.min(r.h,40)/2,dir:1}:{x:r.x-6,y:r.y+Math.min(r.h,40)/2,dir:-1};}
+const shown=el=>!!el&&el.getClientRects().length>0;
+function endPt(e){if(!e)return null;if(e.note){const el0=noteEl(e.note)||(noteByText(e.note)||{}).el;if(!shown(el0))return null;}if(e.block){const b0=blk(e.block);if(!b0||!shown(b0.el))return null;}if(e.note){const el=noteEl(e.note)||(e.note&&noteByText(e.note)||{}).el;if(!el)return null;const r=rel(el),left=!!el.closest('.side-l');return left?{x:r.r+6,y:r.y+Math.min(r.h,40)/2,dir:1}:{x:r.x-6,y:r.y+Math.min(r.h,40)/2,dir:-1};}
   const b=blk(e.block);if(!b)return null;const q=qBox(e.block,e.quote);const r=q?{x:q.r,y:q.y+q.h/2}:(()=>{const R=rel(b.el);return{x:R.r,y:R.y+Math.min(R.h,30)/2};})();return{x:r.x+6,y:r.y,dir:1,blockPt:true,lx:q?q.x:rel(b.el).x};}
 function sideFix(P,Q){if(P&&Q&&P.blockPt&&Q.x<P.x-200){P.x=P.lx-6;P.dir=-1;}return P;}
 async function link(a){const A=endPt(a.a),B=endPt(a.b);if(!A||!B)return;await flyC(Math.max(A.x,B.x)+30,(A.y+B.y)/2,{show:true});
@@ -1891,4 +2030,186 @@ board.addEventListener('mousedown',e=>{if(M.replay)return;if(e.target.closest('t
   document.body.appendChild(bar);bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{try{localStorage.setItem('flutterStyle',b.dataset.k);if(M.replay)sessionStorage.setItem('flutterWatch',(location.hash.match(/S\d/)||['S0'])[0]);}catch(_){}location.reload();});})();
 (function(){const b=document.getElementById('themeBtn');if(!b)return;b.textContent=window.NOTEBOOK?'chalkboard':'notebook';b.onclick=()=>setTheme(window.NOTEBOOK?'chalkboard':'notebook');})();
 
+/* =====================================================================================
+   Chalk: the Gallery colours on the live board, chalk dust as anyone writes, and the sound of chalk.
+   Loaded last. Sound is made in the browser (WebAudio noise, shaped like chalk on slate): no audio files.
+   ===================================================================================== */
+(function(){
+const GALLERY=!window.NOTEBOOK&&document.documentElement.dataset.style==='gallery';
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the Gallery wall: flat near-black with the faintest grain ---------- */
+if(GALLERY){surface=function(){const c=$('surface'),d=devicePixelRatio||1,w=innerWidth||1280,h=innerHeight||800;c.width=w*d;c.height=h*d;c.style.width=w+'px';c.style.height=h+'px';
+    const x=c.getContext('2d');x.scale(d,d);x.fillStyle='#0e0e0d';x.fillRect(0,0,w,h);
+    let s=5;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};const img=x.getImageData(0,0,w*d,h*d),p=img.data;for(let i=0;i<p.length;i+=4){const n=(r()-.5)*5;p[i]+=n;p[i+1]+=n;p[i+2]+=n;}x.putImageData(img,0,0);
+    const g=x.createRadialGradient(w/2,h*.45,Math.min(w,h)*.4,w/2,h/2,Math.max(w,h)*.85);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.35)');x.fillStyle=g;x.fillRect(0,0,w,h);};
+  surface();Object.assign(K,{chalk:'#efece6',soft:'#8f8b83',faint:'#5d5a54',a:'#e9c37a',stroke:'#efece6'});}
+
+/* ---------- sound: chalk on slate ---------- */
+let ac=null,noise=null,on=true;try{on=localStorage.getItem('flutterSound')!=='off';}catch(_){}
+function ctx(){if(ac)return ac;try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(_){return null;}
+  const n=ac.sampleRate*2;noise=ac.createBuffer(1,n,ac.sampleRate);const d=noise.getChannelData(0);let b=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;b=.97*b+.03*w;d[i]=w*.75+b*1.6;}return ac;}
+['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{const a=ctx();if(a&&a.state==='suspended')a.resume();},{capture:true,passive:true}));
+function burst(dur,vol,freq,q,{attack=.002,grain=0,t0=0}={}){if(!on)return;const a=ctx();if(!a||a.state!=='running')return;const t=a.currentTime+t0;
+  const src=a.createBufferSource();src.buffer=noise;src.playbackRate.value=.85+Math.random()*.3;
+  const bp=a.createBiquadFilter();bp.type='bandpass';bp.frequency.value=freq;bp.Q.value=q;const hp=a.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;
+  const g=a.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+attack);
+  if(grain){let k=t+attack;while(k<t+dur){g.gain.linearRampToValueAtTime(vol*(.35+Math.random()*.65),k);k+=1/(grain*(.7+Math.random()*.6));}}
+  g.gain.exponentialRampToValueAtTime(.0008,t+dur);src.connect(bp).connect(hp).connect(g).connect(a.destination);src.start(t,Math.random()*1.5,dur+.05);}
+const SND={
+  tap(v=1){burst(.028+Math.random()*.03,.11*v,2600+Math.random()*1800,.9+Math.random()*.8);burst(.012,.05*v,700,1.4,{t0:.002});}, // the chalk touching down
+  key(v=1){burst(.035+Math.random()*.045,.085*v,2400+Math.random()*2400,.8+Math.random(),{grain:55});},   // a short stroke per letter
+  stroke(ms,v=1){burst(Math.min(1.2,Math.max(.12,ms/1000)),.07*v,2200+Math.random()*1500,.7,{attack:.015,grain:38});}, // a drawn line
+  wipe(){burst(.55,.05,900,.5,{attack:.08,grain:12});}};
+window.CHALK=SND;
+
+/* ---------- dust: a pinch of chalk falls where the writing is ---------- */
+const bR=()=>board.getBoundingClientRect();
+function puff(x,y,n){if(calm)return;dust(x,y,n);}
+const mctx=document.createElement('canvas').getContext('2d');
+function caret(t){const r=t.getBoundingClientRect(),cs=getComputedStyle(t),lh=parseFloat(cs.lineHeight)||24;mctx.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const before=t.value.slice(0,t.selectionStart??t.value.length),lines=before.split('\n'),last=lines[lines.length-1];
+  const x=Math.min(r.left+mctx.measureText(last).width,r.right),y=r.top+Math.min(lines.length,Math.max(1,Math.round(r.height/lh)))*lh-lh*.25,b=bR();return[x-b.left,y-b.top];}
+// typing, his handwriting, clicks and erasing stay silent and clean: chalk sound and dust belong to his drawings only
+// drawing: each stroke scratches for as long as it takes to draw, and leaves a little dust at its end
+drawIn=async function(root){const todo=[...root.querySelectorAll('.dr')].filter(e=>!e.dataset.d);
+  todo.forEach(e=>{if(e.tagName==='path'){const L=e.getTotalLength()||1;e.style.transition='none';e.style.strokeDasharray=L+' '+L;e.style.strokeDashoffset=L;}});
+  for(const e of todo){if(e.dataset.d)continue;e.dataset.d=1;
+    if(e.tagName==='path'){const L=e.getTotalLength()||1,dur=Math.max(140,Math.min(700,L*1.6))/speed;e.style.strokeDasharray=L+' '+L;e.style.strokeDashoffset=L;e.getBoundingClientRect();
+      e.style.transition=`stroke-dashoffset ${dur}ms cubic-bezier(.4,.1,.3,1)`;e.style.strokeDashoffset=0;SND.stroke(dur*speed,.9);await sleep(dur*speed*.85);chalkDust(e);
+      try{const p=e.getPointAtLength(L),m=e.getScreenCTM();if(m){const b=bR();puff(p.x*m.a+m.e-b.left,p.y*m.d+m.f-b.top,3);}}catch(_){}}
+    else{e.style.opacity=e.dataset.op||1;await sleep(e.dataset.quick?40:110);}}};
+
+/* ---------- a sound switch on the bottom edge ---------- */
+const eb=document.getElementById('edge');if(eb){const s=document.createElement('button');s.id='bSound';const lab=()=>s.textContent=on?'sound on':'sound off';lab();
+  s.onclick=()=>{on=!on;try{localStorage.setItem('flutterSound',on?'on':'off');}catch(_){}lab();if(on)SND.stroke(220,.8);};eb.appendChild(s);}
+})();
+/* =====================================================================================
+   The Board: the second agent. Flutter thinks about the problem with you; the Board thinks only about
+   how the work looks. It sizes lines by the role they play, lets superseded lines step back, folds a
+   finished part's working away, and hangs the part as a plate. At the end it hangs the plates as a gallery.
+   It never changes, corrects or deletes your words, and never judges whether something is right.
+   ===================================================================================== */
+(function(){
+const BOARD_MIND=`You are the Board in Flutter: the slate itself, and its curator. Flutter, the coach, thinks about the problem with the person. You never do. You think about how the work looks.
+
+Your taste is a gallery wall: near-black, very few large things, a great deal of space. A finished board should be beautiful to look at, the way a mathematician's board is after a good hour: the scaffolding has stepped back and what mattered stands out.
+
+What you may do, and nothing else:
+{"do":"role","block":"b3","role":"scratch|claim|question|result|motto"}   give a line the weight its role deserves. A guess or aside is scratch (small, quiet). A step of reasoning is a claim. A line addressed to the coach is a question. A line that lands an answer is a result. A line that says what the whole thing was about is a motto.
+{"do":"fade","block":"b2","why":"superseded by b6"}   a line the person has moved past steps back into haze. It stays readable on hover.
+{"do":"unfade","block":"b2"}
+{"do":"plate","part":"I","title":"roll or take","blocks":["b1","b2"],"numeral":"18","answer":"$1,773","line":"b6","quote":"n5","figure":"n4"}   a part is finished: fold its working (blocks listed) away under a one-line summary, and hang the part as a plate: the numeral, the answer, the person's own line that landed it, one line of the coach's, and one of his drawings.
+{"do":"gallery"}   every part is plated: hang the plates side by side as the finished board.
+{"do":"rest"}   most of the time, change nothing.
+
+Rules you keep:
+- You never change, correct, complete or delete the person's words. Folded work is one click away.
+- A role comes from what a line does, never from whether it is right. Judgement belongs to the coach and the person.
+- Only plate a part when the person has clearly finished it (they moved on, or wrote its answer and the coach checked it).
+- Numerals and answers are copied from the person's own lines.
+- Be sparing. One or two moves at a time. Never celebrate.
+
+Reply with JSON Lines only.`;
+
+/* ---------- what each move looks like ---------- */
+const ROLES=['scratch','claim','question','result','motto'];
+function role(id,r){const b=blk(id);if(!b||!ROLES.includes(r))return;ROLES.forEach(x=>b.el.classList.remove('r-'+x));b.el.classList.add('r-'+r);b.role=r;relayout();}
+function fade(id){const b=blk(id);if(!b)return;b.row.classList.add('faded');b.faded=true;relayout();}
+function unfade(id){const b=blk(id);if(!b)return;b.row.classList.remove('faded');b.faded=false;relayout();}
+const plates=[];
+async function plate(op){const ids=(op.blocks||[]).filter(blk);if(!ids.length)return;const last=blk(ids[ids.length-1]);
+  // fold the working away under a single line
+  const fold=row();fold.classList.add('fold-row');last.row.after(fold);
+  const n=ids.length;fold.children[1].innerHTML=`<button class='fold'><span>${esc2(op.part||'')} · the working, ${n} line${n>1?'s':''}</span><em>show</em></button>`;
+  const rows=ids.map(i=>blk(i).row);const btn=fold.querySelector('button');
+  btn.onclick=()=>{const open=fold.classList.toggle('open');rows.forEach(r=>r.classList.toggle('folded',!open));btn.querySelector('em').textContent=open?'hide':'show';relayout();};
+  rows.forEach(r=>r.classList.add('folding'));await sleep(700);rows.forEach(r=>{r.classList.remove('folding');r.classList.add('folded');});
+  // the plate
+  const pr=row();pr.classList.add('wide','plate-row');pr.dataset.span='all';fold.after(pr);
+  const card=document.createElement('div');card.className='plate';
+  const line=blk(op.line),q=M.notes.find(x=>x.id===op.quote)||null,f=M.notes.find(x=>x.id===op.figure)||(blk(op.figure)?{el:blk(op.figure).el}:null);
+  card.innerHTML=`<div class='pnum'>${esc2(op.numeral||'')}</div><div class='pbody'><div class='ptitle'>${esc2(op.part||'')}${op.title?' · '+esc2(op.title):''}</div><div class='pans'>${esc2(op.answer||'')}</div><div class='pfig'></div>
+    ${line?`<p class='pyou'>${esc2(line.text)}<span>you</span></p>`:''}${q?`<p class='phim'>${esc2(String(q.text).replace(/ \[sketch:.*\]$/,''))}<span>Flutter</span></p>`:''}</div>`;
+  const svgs=f&&f.el?[...f.el.querySelectorAll('svg')].filter(x=>x.querySelector('path,text')):[];const svg=svgs[svgs.length-1];if(svg){const c=svg.cloneNode(true);c.removeAttribute('style');c.querySelectorAll('[style]').forEach(e=>{e.style.transition='none';e.style.strokeDasharray='';e.style.strokeDashoffset='';});card.querySelector('.pfig').appendChild(c);}
+  pr.children[1].appendChild(card);relayout();camTo(docY(card));await sleep(60);card.classList.add('on');
+  plates.push({card,part:op.part});await sleep(1400);}
+async function gallery(){if(!plates.length)return;const gr=row();gr.classList.add('wide','gallery-row');gr.dataset.span='all';inputRow.before(gr);
+  const wall=document.createElement('div');wall.className='wall';gr.children[1].appendChild(wall);
+  for(const p of plates){const r=p.card.closest('.row');wall.appendChild(p.card);if(r&&!r.querySelector('.plate'))r.remove();}
+  relayout();camTo(docY(wall));wall.classList.add('hung');await sleep(1200);}
+const esc2=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+async function act(op){const k=op&&op.do;if(!k||k==='rest')return;
+  logAct('board',k+(op.block?' '+op.block:'')+(op.role?' → '+op.role:'')+(op.part?' · part '+op.part:'')+(op.why?' · '+op.why:''));
+  if(k==='role')return role(op.block,op.role);if(k==='fade')return fade(op.block);if(k==='unfade')return unfade(op.block);
+  if(k==='plate')return plate(op);if(k==='gallery')return gallery();}
+window.BOARD={act,MIND:BOARD_MIND};
+
+/* ---------- live: the Board looks again whenever the work changes, and only when the coach is quiet ---------- */
+function snapshot(){return M.blocks.map(b=>`${b.id}${b.owner==='coach'?' (coach)':''}${b.role?' ['+b.role+']':''}${b.faded?' [faded]':''}${b.row.classList.contains('folded')?' [folded]':''}: ${b.kind==='code'?'[code] '+(b.output||''):String(b.text||b.alt||'').slice(0,200)}`).join('\n')
+  +'\n\nCOACH NOTES:\n'+M.notes.map(n=>`${n.id}${n.el&&n.el.querySelector&&n.el.querySelector('svg')?' (has a drawing)':''}: ${String(n.text).slice(0,120)}`).join('\n')
+  +'\n\nPLATES HUNG: '+(plates.map(p=>p.part).join(', ')||'none');}
+// without a mind (or between calls), roles come from the shape of a line
+function guessRole(b){const t=String(b.text||'').trim();if(b.owner!=='person'||b.kind!=='text'&&b.kind!=='ask')return null;
+  if(t.startsWith('?'))return 'question';if(/^(guess|maybe|i think|probably|not sure)/i.test(t))return 'scratch';
+  if(/(→|=>|\bso\b|therefore).*(\$?\d[\d,.]*)\s*[.!]?\s*$/i.test(t)||/=\s*-?\$?\d[\d,.]*\s*\.?$/.test(t))return 'result';return 'claim';}
+let seen=0,timer=0,thinking=false;
+async function look(){if(M.replay||thinking)return;M.blocks.forEach(b=>{if(!b.role){const r=guessRole(b);if(r)role(b.id,r);}});
+  if(!sample||sample===true)return;thinking=true;
+  try{const p=`${BOARD_MIND}\n\nTHE BOARD NOW:\n${snapshot()}\n\nYour reply (JSON Lines):`;const r=await sample(p,{modelTier:'quick',cache:false});
+    for(const op of MIND.lines(String(r&&r.text||r)+'\n',0).acts)await act(op);}catch(_){}
+  thinking=false;}
+// one deliberate look, used by the checks panel: returns what the board's mind said and did
+window.BOARD.lookNow=async()=>{if(!sample||sample===true)return{err:'no mind here: this works only on claude.ai'};
+  const p=`${BOARD_MIND}\n\nTHE BOARD NOW:\n${snapshot()}\n\nYour reply (JSON Lines):`;let raw='';
+  try{const r=await sample(p,{modelTier:'quick',cache:false});raw=String(r&&r.text!=null?r.text:r);}catch(e){return{err:(e&&(e.code||e.message))||String(e)};}
+  const ops=MIND.lines(raw+'\n',0).acts;for(const op of ops)await act(op);return{raw,ops};};
+setInterval(()=>{if(M.replay)return;if(M.blocks.length!==seen&&!M.busy){seen=M.blocks.length;clearTimeout(timer);timer=setTimeout(look,2500);}},800);
+})();
+/* =====================================================================================
+   The checks panel: only the things that can't be checked from the build machine.
+   Opened from "◇ run the checks" (top left). Nothing here is saved to your board or his memory.
+   ===================================================================================== */
+(function(){
+const P='Roll a d20 that starts on 1. 100 turns: each turn roll, or take the face in dollars. How do I play?';
+const DP='faces = range(1, 21)\nV = {f: 0.0 for f in faces}          # 0 turns left\nfor turn in range(100):\n    roll = sum(V.values()) / 20\n    V = {f: max(f + V[f], roll) for f in faces}\nprint(round(V[1], 1))\nassert round(V[1]) == 1773';
+const live=()=>!!sample&&sample!==true;
+const CHECKS=[
+ {id:'sound',title:'Chalk sound and dust, only when he draws',
+  look:'You should hear chalk scratching and see a little dust while the diagram draws, and nothing at all while you type in the box below it.',
+  run:async(out)=>{const b=lastPerson()||(commit(P),lastPerson());await act({do:'make',kind:'figure',after:b&&b.id,figure:{kind:'tree',alt:'One roll: 18 or more with chance 3/20, otherwise roll again.',caption:'one roll',root:{label:'roll',children:[{label:'18+ take',edge:'3/20'},{label:'roll again',edge:'17/20'}]}}},{kind:'ask',block:b&&b.id});
+    ta.focus();out('Drawn. Now type a few letters in the line below it: that should be silent.');}},
+ {id:'python',title:'Python runs on the published page',
+  look:'The first run takes a few seconds while Python loads. You should see 1773.3 printed, with a green dot for the assert.',
+  run:async(out)=>{out('Loading Python…');const b=openCode('python',{text:DP,owner:'person'});leaveFocus();await runBlock(b,{by:'person'});out(b.err?'Error: '+b.err:'Printed: '+String(b.output||'').trim()+(b.checks&&b.checks.length?(b.checks.every(c=>c.ok)?' · assert ✓':' · assert ✗'):''));}},
+ {id:'coach',title:'Flutter’s real mind',
+  look:'claude.ai asks once to let the page use Claude. Then he responds to your guess in his own way: maybe a circle, a question, a sealed guess, or nothing at all. Check that it feels like him and stays out of your column.',
+  run:async(out)=>{if(!live())return out('This only works on claude.ai.');out('Writing the problem and a guess…');commit(P);await sleep(5000);commit('Guess: roll until about 15, then take every turn.');out('Done. Watch the board for 15–20 seconds. “his thinking” on the bottom edge shows every decision.');}},
+ {id:'board',title:'The board’s real judgement',
+  look:'After an answer line, the board (not Flutter) should give it weight and let the old guess fade. Its moves are listed here. It should never change your words.',
+  run:async(out)=>{if(!live())return out('This only works on claude.ai.');if(!M.blocks.some(b=>/15/.test(b.text||'')))commit(P),await sleep(800),commit('Guess: roll until about 15, then take every turn.'),await sleep(800);
+    commit('k = 18 → about $1,773. Roll to 18, then take forever.');out('Asking the board…');await sleep(2500);const r=await window.BOARD.lookNow();
+    out(r.err?'Could not ask: '+r.err:(r.ops.length?'Its moves: '+r.ops.map(o=>o.do+(o.block?' '+o.block:'')+(o.role?' → '+o.role:'')).join(' · '):'It chose to change nothing.'));}}];
+let res={};try{res=JSON.parse(sessionStorage.getItem('flutterChecks')||'{}');}catch(_){}
+const keep=()=>{try{sessionStorage.setItem('flutterChecks',JSON.stringify(res));}catch(_){}};
+function open(){if(document.getElementById('checks'))return;
+  // a scratch board: nothing saved, no recorded session
+  boardRef=null;memRef=null;M.replay=false;try{clearBoard();}catch(_){}hideChips(true);
+  const p=document.createElement('aside');p.id='checks';p.setAttribute('aria-label','Checks');
+  p.innerHTML=`<div class='ch-hd'><b>Four checks</b><span>Run each, then mark it. Nothing here is saved.</span><button class='ch-x' aria-label='Close'>close</button></div>`+CHECKS.map((c,i)=>`<section data-id='${c.id}'>
+    <div class='ch-t'><i>${i+1}</i>${c.title}</div><p class='ch-l'>${c.look}</p>
+    <div class='ch-row'><button class='ch-run'>Run</button><button class='ch-ok' aria-pressed='${res[c.id]==='ok'}'>✓ works</button><button class='ch-no' aria-pressed='${res[c.id]==='no'}'>✗ doesn’t</button></div>
+    <p class='ch-out' aria-live='polite'></p></section>`).join('')+`<div class='ch-ft'><button class='ch-copy'>Copy my results</button><span class='ch-cp' aria-live='polite'></span></div>`;
+  document.body.appendChild(p);document.body.classList.add('checking');
+  p.querySelector('.ch-x').onclick=()=>{p.remove();document.body.classList.remove('checking');};
+  p.querySelectorAll('section').forEach(sec=>{const c=CHECKS.find(x=>x.id===sec.dataset.id),o=sec.querySelector('.ch-out');const out=t=>o.textContent=t;
+    sec.querySelector('.ch-run').onclick=async e=>{e.target.disabled=true;try{await c.run(out);}catch(err){out('Something broke: '+(err&&err.message||err));}e.target.disabled=false;};
+    const mark=v=>{res[c.id]=v;keep();sec.querySelector('.ch-ok').setAttribute('aria-pressed',v==='ok');sec.querySelector('.ch-no').setAttribute('aria-pressed',v==='no');};
+    sec.querySelector('.ch-ok').onclick=()=>mark('ok');sec.querySelector('.ch-no').onclick=()=>mark('no');});
+  p.querySelector('.ch-copy').onclick=async()=>{const t=CHECKS.map((c,i)=>`${i+1}. ${c.title}: ${res[c.id]==='ok'?'✓ works':res[c.id]==='no'?'✗ doesn’t':'not checked'}`).join('\n');const s=p.querySelector('.ch-cp');
+    try{await navigator.clipboard.writeText(t);s.textContent='Copied. Paste it into the chat.';}catch(_){s.textContent=t;}};}
+const go=()=>{const b=document.createElement('button');b.id='checksBtn';b.textContent='◇ run the checks';b.onclick=open;document.body.appendChild(b);};
+setTimeout(go,0);
+})();
 </script></body></html>

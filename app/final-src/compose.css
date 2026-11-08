@@ -1,0 +1,57 @@
+/* ===== the Board composing: weight by role, haze for what's behind you, folded working, plates, the wall ===== */
+.you{transition:font-size .9s cubic-bezier(.3,.1,.3,1),color .9s,opacity .9s,letter-spacing .9s}
+.you.r-scratch{font-size:15px!important;color:var(--chalk2)!important}
+.you.r-question{color:var(--chalk2)!important}
+.you.r-result{font-size:20px!important;font-weight:550;color:var(--chalk);background:linear-gradient(var(--attn),var(--attn)) no-repeat 0 100%/100% 1px;padding-bottom:3px;display:inline-block}
+.you.r-motto{font-family:Newsreader,serif!important;font-size:28px!important;line-height:1.35!important;font-weight:400;color:var(--chalk)}
+.row.faded{opacity:.28;filter:blur(.35px);transition:opacity 1.2s,filter 1.2s}
+.row.faded:hover{opacity:1;filter:none}
+.row.folding{opacity:0;transition:opacity .7s}
+.row.folded{display:none!important}
+.fold-row .fold{all:unset;cursor:pointer;display:flex;gap:14px;align-items:baseline;font:400 12.5px "Geist Mono",ui-monospace,monospace;color:var(--faint);letter-spacing:.04em;padding:4px 0;border-bottom:1px solid var(--rule)}
+.fold-row .fold em{font-style:normal;color:var(--chalk2)}
+.fold-row .fold:hover em,.fold-row .fold:focus-visible em{color:var(--chalk)}
+.fold-row .fold:focus-visible{outline:1px solid var(--chalk2);outline-offset:4px}
+/* a plate: one finished part, hung */
+.plate{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 44px;align-items:start;max-width:1040px;margin:18px auto 30px;opacity:0;transform:translateY(8px);transition:opacity 1.4s ease,transform 1.4s ease}
+.plate.on{opacity:1;transform:none}
+.plate .pnum{font-family:Newsreader,serif;font-weight:300;font-size:168px;line-height:.82;color:var(--chalk);font-variation-settings:"opsz" 72;letter-spacing:-.02em}
+.plate .pbody{display:flex;flex-direction:column;gap:10px;min-width:0;padding-top:6px}
+.plate .ptitle{font:500 11.5px "Geist Mono",ui-monospace,monospace;color:var(--faint);letter-spacing:.12em;text-transform:uppercase}
+.plate .pans{font-family:Newsreader,serif;font-size:34px;color:var(--attn);line-height:1}
+.plate .pfig svg{display:block;width:100%;max-width:300px;height:auto;overflow:visible;margin:4px 0}
+.plate .pfig:empty{display:none}
+.plate p{margin:0;max-width:52ch;line-height:1.5}
+.plate p span{display:inline-block;margin-left:10px;font:500 10.5px "Geist Mono",monospace;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;font-style:normal}
+.plate .pyou{font:400 16px/1.5 "Instrument Sans",sans-serif;color:var(--chalk)}
+.plate .phim{font-family:Newsreader,serif;font-style:italic;font-size:17.5px;color:var(--coach)}
+/* the wall: every plate side by side */
+.gallery-row>:nth-child(2){max-width:min(1360px,96vw)!important}
+.wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:56px;margin:40px 0 20px;padding-top:40px;border-top:1px solid var(--rule)}
+.wall .plate{grid-template-columns:1fr;margin:0;max-width:none}
+.wall .plate .pnum{font-size:190px}
+@media (max-width:980px){.wall{grid-template-columns:1fr}.plate{grid-template-columns:1fr}.plate .pnum{font-size:120px}}
+@media (prefers-reduced-motion:reduce){.plate,.row.faded,.row.folding,.you{transition:none}}
+.wall .plate{display:flex;flex-direction:column;gap:14px}
+.wall .plate .pbody{padding-top:0}
+/* the checks panel */
+#checksBtn{all:unset;position:fixed;top:14px;left:226px;z-index:24;cursor:pointer;font:500 13px "Instrument Sans",sans-serif;color:var(--attn);border:1px solid rgba(233,195,122,.4);border-radius:999px;padding:6px 14px}
+#checksBtn:hover,#checksBtn:focus-visible{border-color:var(--attn)}
+body.watching #checksBtn,body.checking #checksBtn,body.checking #watchBtn{display:none}
+#checks{position:fixed;top:12px;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:40;overflow:auto;background:#141413;border:1px solid var(--rule);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:16px;font-family:"Instrument Sans",sans-serif;color:var(--chalk);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#checks .ch-hd{display:flex;flex-direction:column;gap:4px;position:relative}
+#checks .ch-hd b{font:400 24px Newsreader,serif}#checks .ch-hd span{color:var(--chalk2);font-size:13px}
+#checks .ch-x{all:unset;cursor:pointer;position:absolute;top:2px;right:0;font-size:12.5px;color:var(--chalk2)}
+#checks section{border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+#checks .ch-t{font-size:15px;font-weight:550;display:flex;gap:10px;align-items:baseline}#checks .ch-t i{font:500 11px "Geist Mono",monospace;color:var(--faint);font-style:normal}
+#checks .ch-l{margin:0;color:var(--chalk2);font-size:13.5px;line-height:1.55}
+#checks .ch-row{display:flex;gap:8px;flex-wrap:wrap}
+#checks .ch-row button,#checks .ch-copy{all:unset;cursor:pointer;font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--rule);color:var(--chalk2)}
+#checks .ch-run{color:var(--chalk)!important;border-color:#55534d!important}
+#checks .ch-run:disabled{opacity:.5;cursor:default}
+#checks .ch-ok[aria-pressed=true]{background:#93d6d0;color:#0e0e0d;border-color:#93d6d0}
+#checks .ch-no[aria-pressed=true]{background:#e47e5e;color:#0e0e0d;border-color:#e47e5e}
+#checks button:focus-visible{outline:2px solid var(--coach);outline-offset:2px}
+#checks .ch-out{margin:0;font:400 12.5px/1.5 "Geist Mono",monospace;color:var(--coach);min-height:1em}
+#checks .ch-ft{border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:6px}
+#checks .ch-cp{font-size:12px;color:var(--chalk2);white-space:pre-wrap}

@@ -1,0 +1,615 @@
+<title>Rubin for Flutter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..500&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one reading column of paper; each Rubin phase is a section with one live sheet (a small Flutter board) and compact principle notes below it. Red is for mistakes only. */
+:root{--paper:#f5f1e8;--ink:#1b1916;--ink2:#5c5750;--ink3:#9a948a;--rule:#d9d2c4;--red:#b3362c;--fog:214,207,193;--codebg:rgba(27,25,22,.035);--sheet:#f8f5ee;
+--serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);--sheet:#1c1a15;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);--sheet:#1c1a15;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--serif);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:56px 96px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:64px}
+h1,h2,h3{font-weight:400;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,7vw,60px);line-height:1.02;letter-spacing:-.01em}
+h1 i{font-weight:300}
+h2{font-size:30px;line-height:1.15}
+h3{font-size:20px;line-height:1.25}
+p{margin:0;max-width:64ch}
+.eyebrow,.k,.lab{font:500 10.5px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.lede{font-size:20px;line-height:1.5;color:var(--ink2);font-weight:300}
+.mono{font-family:var(--mono);font-size:.82em}
+.red{color:var(--red)}
+a{color:inherit;text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+header{display:flex;flex-direction:column;gap:18px}
+.prob{border:1px solid var(--ink);border-radius:3px;padding:12px 16px;display:inline-flex;flex-direction:column;gap:4px;align-self:flex-start;max-width:100%}
+.prob .tx{font-size:19px}
+section{display:flex;flex-direction:column;gap:22px}
+.sh{display:flex;flex-direction:column;gap:8px;padding-top:18px;border-top:1px solid var(--rule)}
+.sh .map{font:400 13px var(--sans);color:var(--ink2)}
+/* phase strip: a real sequence */
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:1px solid var(--ink);border-bottom:1px solid var(--rule)}
+.strip a{display:flex;flex-direction:column;gap:2px;padding:10px 10px 12px 0;text-decoration:none;min-width:0}
+.strip a+a{padding-left:10px;border-left:1px solid var(--rule)}
+.strip b{font-weight:400;font-size:17px}
+.strip span{font:400 12px/1.35 var(--sans);color:var(--ink2)}
+.strip .rest b{font-style:italic}
+@media (max-width:620px){.strip{grid-template-columns:1fr 1fr}.strip a+a{border-left:0;padding-left:0}.strip a{border-top:1px solid var(--rule)}}
+/* five ideas */
+ol.five{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px;counter-reset:f}
+ol.five li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px;counter-increment:f}
+ol.five li::before{content:counter(f);font:400 22px/1 var(--serif);color:var(--ink3);padding-top:2px}
+ol.five b{font-weight:500}
+ol.five p{grid-column:2;color:var(--ink2);font-size:16px}
+/* principle intro in a demo section */
+.princ{display:flex;flex-direction:column;gap:10px}
+.princ dl{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 16px;margin:0;font-size:15.5px}
+.princ dt{font:500 10.5px/2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+.princ dd{margin:0;color:var(--ink2)}
+@media (max-width:560px){.princ dl{grid-template-columns:1fr}.princ dt{line-height:1.4;margin-top:6px}}
+/* the sheet: a small Flutter board */
+.sheet{position:relative;border:1px solid var(--rule);background:var(--sheet);border-radius:3px;overflow:hidden}
+.sheet .bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:10px 14px;border-bottom:1px solid var(--rule);font:400 12.5px var(--sans);color:var(--ink2)}
+.sheet .bar .lab{margin-right:auto}
+.sheet .stage{position:relative;padding:18px 16px 20px 34px;min-height:220px}
+.btn{all:unset;cursor:pointer;font:400 12.5px var(--sans);color:var(--ink);text-decoration:underline 1px var(--ink3);text-underline-offset:3px}
+.btn:hover{text-decoration-color:var(--ink)}
+.btn:focus-visible,.seg label:focus-within,input:focus-visible,select:focus-visible{outline:1.5px solid var(--ink);outline-offset:3px;border-radius:2px}
+.btn[disabled]{color:var(--ink3);text-decoration-color:transparent;cursor:default}
+.seg{display:inline-flex;gap:12px}
+.seg label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.seg input{accent-color:var(--ink);margin:0}
+.flutter{display:flex;gap:10px;align-items:baseline;padding:10px 14px;border-top:1px solid var(--rule);font:italic 300 16px/1.45 var(--serif);color:var(--ink);min-height:44px}
+.flutter .who{font:500 10px var(--sans);font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);flex:none;width:52px}
+.flutter .say{transition:opacity .5s}
+.flutter .say.quiet{color:var(--ink3)}
+/* cards on a sheet: Lantern's grammar */
+.c{position:relative;font:400 15px/1.45 var(--serif);max-width:270px}
+.c .k{display:flex;gap:7px;align-items:baseline;margin-bottom:2px;font-size:9.5px}
+.g{font:400 15px/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);min-width:11px;text-align:center}
+.c.counter,.c.counter .g{color:var(--red)}
+.c.counter .k{color:var(--red)}
+.sig{position:absolute;left:-20px;top:-1px;font:500 17px var(--serif);color:var(--ink)}
+.c pre{margin:0;font:400 12.5px/1.6 var(--mono);background:var(--codebg);border-left:2px solid var(--ink);padding:4px 10px;border-radius:2px;white-space:pre-wrap}
+.c.counter pre{border-left-color:var(--red)}
+.cases{display:flex;flex-wrap:wrap;gap:2px 10px;font:400 12px/1.6 var(--mono);color:var(--ink2);margin-top:3px}
+.cases .x{color:var(--red);text-decoration:underline wavy var(--red) 1px;text-underline-offset:3px}
+.meas{font:400 13.5px/1.4 var(--serif);font-style:italic;color:var(--ink2);margin-top:3px}
+.q{font:400 17px/1.35 var(--serif)}
+.q .k{color:var(--ink3)}
+/* seeds */
+#seeds .stage{height:380px;padding:0}
+#seeds .c{position:absolute;max-width:44%;transition:opacity .6s}
+#seeds .prob2{position:absolute;left:16px;top:14px;border:1px solid var(--ink);border-radius:3px;padding:6px 10px;font-size:15px;background:var(--sheet)}
+#seeds .qh{position:absolute;opacity:0;transition:opacity .7s .3s;max-width:46%}
+#seeds.gathered .qh{opacity:1}
+/* ink */
+#ink .stage{display:flex;flex-direction:column;gap:14px}
+#ink .c{max-width:none}
+#ink .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font:400 12.5px var(--sans);color:var(--ink2)}
+#ink input{font:400 13px var(--mono);color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--ink3);padding:3px 2px;width:150px}
+.gone{opacity:0;transform:translateY(-4px);transition:opacity .7s,transform .7s}
+.tally{font:400 12.5px var(--sans);color:var(--ink2)}
+.tally b{font:400 15px var(--serif);color:var(--ink)}
+/* subtract */
+#sub .stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+#sub .c{max-width:none;transition:opacity .7s,filter .7s}
+#sub .c.off{opacity:.12;filter:blur(.4px)}
+#sub.hide .c.off{display:none}
+#sub .c .why{font:400 11.5px var(--sans);color:var(--ink3);margin-top:2px;min-height:1em}
+#sub input[type=range]{accent-color:var(--ink);width:160px}
+@media (max-width:560px){#sub .stage{grid-template-columns:1fr}}
+.claimline{font-size:17px}
+.claimline .ok{font-family:var(--serif);margin-left:6px}
+svg.ls{display:block;margin-top:4px}
+/* rest */
+#rest .stage{min-height:330px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 26px;align-content:start;transition:color 1.4s}
+#rest .c{max-width:none;transition:opacity 1.4s}
+#rest .fog{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 340px 200px at 22% 18%,transparent 40%,rgba(var(--fog),.55) 100%);transition:opacity 1.6s}
+#rest .fog2{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 260px 130px at 22% 14%,transparent 30%,rgba(var(--fog),.9) 100%);opacity:0;transition:opacity 1.8s}
+#rest.resting .fog2{opacity:1}
+#rest.resting .c:not(.cur){opacity:.35}
+#rest .c.back{opacity:1!important;z-index:2}
+#rest .c.back .sig{display:block}
+#rest .q.cur{grid-column:1/-1}
+.mark{display:inline-block;width:18px;height:12px;vertical-align:-1px;margin-right:2px}
+.mark path{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linecap:round}
+.breath{animation:breath 4.2s ease-in-out infinite;transform-origin:50% 60%}
+#rest.resting .breath{animation-play-state:paused;opacity:.4}
+@keyframes breath{0%,100%{transform:scale(1,1)}50%{transform:scale(.88,1)}}
+.away{font:400 12.5px var(--mono);color:var(--ink2)}
+table.score{border-collapse:collapse;font:400 12px/1.5 var(--mono);color:var(--ink2);margin:0 14px 12px;font-variant-numeric:tabular-nums}
+table.score td,table.score th{padding:2px 14px 2px 0;text-align:left;font-weight:400}
+table.score th{font:500 9.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+table.score tr.win td{color:var(--ink)}
+/* let go */
+#go .stage{min-height:300px;display:flex;flex-direction:column;gap:12px}
+#go .body{display:flex;flex-direction:column;gap:12px;overflow:hidden;transition:max-height .9s ease,opacity .6s;max-height:420px}
+#go.folded .body{max-height:0;opacity:0}
+#go .fold{font:400 12px var(--sans);color:var(--ink3);display:none}
+#go.folded .fold{display:block}
+#go .next{opacity:0;transform:translateY(8px);transition:opacity 1.2s .7s,transform 1.2s .7s;margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule)}
+#go.folded .next{opacity:1;transform:none}
+#go .polish{font:400 12px var(--sans);color:var(--ink3)}
+/* coach */
+#coach .stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px 28px;padding-left:16px}
+#coach .ctl{display:flex;flex-direction:column;gap:12px;font:400 13px var(--sans);color:var(--ink2)}
+#coach .ctl label{display:flex;flex-direction:column;gap:4px}
+#coach select{font:400 13px var(--sans);color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:2px;padding:4px 6px}
+#coach input[type=range]{accent-color:var(--ink)}
+#coach ol{margin:0;padding:0;list-style:none;font:400 12.5px/1.5 var(--sans);color:var(--ink3);display:flex;flex-direction:column;gap:3px}
+#coach ol li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:6px}
+#coach ol li.hit{color:var(--ink)}
+#coach ol li.hit::before{content:"*";font:500 15px/1 var(--serif)}
+#coach ol li.skip::before{content:"–"}
+#coach ol li.unr::before{content:""}
+@media (max-width:620px){#coach .stage{grid-template-columns:1fr}}
+/* compact cards */
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}
+@media (max-width:620px){.notes{grid-template-columns:1fr}}
+details.pn{border-top:1px solid var(--rule);padding:12px 0 14px;min-width:0}
+details.pn summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+details.pn summary::-webkit-details-marker{display:none}
+details.pn summary h3{font-size:18px;display:flex;gap:8px;align-items:baseline}
+details.pn summary h3::after{content:"+";font:400 14px var(--sans);color:var(--ink3);margin-left:auto}
+details.pn[open] summary h3::after{content:"–"}
+details.pn summary p{font-size:15px;color:var(--ink2)}
+details.pn dl{margin:10px 0 0;display:flex;flex-direction:column;gap:7px;font-size:14.5px}
+details.pn dt{font:500 9.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+details.pn dd{margin:0;color:var(--ink2)}
+.chip{font:400 11px var(--sans);color:var(--ink3);border:1px solid var(--rule);border-radius:10px;padding:0 7px;white-space:nowrap}
+/* polya */
+.vs{display:flex;flex-direction:column;gap:0}
+.vs .r{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 18px;padding:10px 0;border-top:1px solid var(--rule);font-size:15px}
+.vs .r b{font-weight:400}
+.vs .r span{color:var(--ink2)}
+@media (max-width:560px){.vs .r{grid-template-columns:1fr}}
+.callout{border-left:2px solid var(--ink);padding:4px 0 4px 16px;font-size:17px}
+footer{font:400 12.5px var(--sans);color:var(--ink3);border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">Research note · Flutter · from Rick Rubin, <i>The Creative Act: A Way of Being</i> (2023)</div>
+  <h1>Rubin for Flutter</h1>
+  <p class="lede">Rubin wrote about making records and art. Read as a guide to discovery, his four phases line up with Flutter's, and his patience gives the board and the coach a stance Pólya's questions lack. Every idea below is tried on one running problem.</p>
+  <div class="prob"><span class="k">Running problem</span><span class="tx">What is 1 + 3 + 5 + … + (2n − 1)?</span></div>
+</header>
+
+<section id="map">
+  <div class="sh"><span class="eyebrow">The shape</span><h2>Rubin's phases are Flutter's phases</h2></div>
+  <nav class="strip" aria-label="Phases">
+    <a href="#s-seeds"><span class="lab">Rubin</span><b>Seeds</b><span>Flutter: gathering</span></a>
+    <a href="#s-exp"><span class="lab">Rubin</span><b>Experimentation</b><span>Flutter: exploring</span></a>
+    <a href="#s-craft"><span class="lab">Rubin</span><b>Crafting</b><span>Flutter: building</span></a>
+    <a href="#s-comp"><span class="lab">Rubin</span><b>Completion</b><span>Flutter: looking back</span></a>
+    <a href="#s-world" class="rest"><span class="lab">Between</span><b>Time away</b><span>Flutter: resting</span></a>
+  </nav>
+  <p>Rubin does not number time away as a phase; it runs between all of them. Flutter gives it a phase of its own because the board has to look and behave differently while the learner is gone.</p>
+</section>
+
+<section id="five">
+  <div class="sh"><span class="eyebrow">Summary</span><h2>Five ideas that would change Flutter most</h2></div>
+  <ol class="five">
+    <li><b>Ink is never erased.</b><p>A failed guess stays on the board in red with what it measured ("off by exactly one at every n"). Experimentation without judgement means judging the idea by running the check, then keeping the result as evidence. Erasing throws away the measurement that points to the answer.</p></li>
+    <li><b>Seeds come before structure.</b><p>In gathering, fragments land loose. Questions form only once there is something for them to gather, and they form from the learner's marks rather than from a prepared outline. This is the board-level version of letting the work reveal itself.</p></li>
+    <li><b>Resting is a state of the world.</b><p>The learner can choose to rest. The board goes still, the fog closes in and Flutter stops talking. On return, one card the learner wrote comes back lit with a <b>&gt;</b>: the one most linked to the open question that has gone longest untouched.</p></li>
+    <li><b>Subtract for display, keep the history, then let go.</b><p>A solved question can be thinned to claim, picture and the one reason why. It then folds to a single line, and the fold opens the next question at the frontier. Nothing is deleted, and nothing is celebrated beyond the fold.</p></li>
+    <li><b>Silence is Flutter's default.</b><p>Each principle sets a rule for when he stays silent. He waits while the learner is typing, submerged or resting. He speaks after a pause, after a failure the learner didn't read, or after a mark of doubt. When he speaks it is one line: warmer or colder, or one Pólya question.</p></li>
+  </ol>
+</section>
+
+<section id="s-seeds">
+  <div class="sh"><span class="eyebrow">I · Seeds</span><h2>Collect before you organise</h2><span class="map">Flutter phase: gathering</span></div>
+  <div class="princ" data-p="seeds"></div>
+  <div class="sheet" id="seeds">
+    <div class="bar"><span class="lab">Live · gathering</span><button class="btn" id="seed-jot" type="button">Jot a fragment</button><button class="btn" id="seed-gather" type="button" disabled>Let questions gather them</button><button class="btn" id="seed-reset" type="button">Start over</button></div>
+    <div class="stage"><div class="prob2">1 + 3 + 5 + … + (2n − 1) = ?</div></div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say quiet" id="seed-say">(silent: nothing on the board yet)</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">Questions can only gather once four fragments exist. Fragments that fit no question stay loose rather than being forced into one.</p>
+  <div class="notes" data-ids="tuning-in awareness look-for-clues cloud-of-ideas intention"></div>
+</section>
+
+<section id="s-exp">
+  <div class="sh"><span class="eyebrow">II · Experimentation</span><h2>Wrong guesses stay as useful ink</h2><span class="map">Flutter phase: exploring</span></div>
+  <div class="princ" data-p="experimentation-without-judgement"></div>
+  <div class="sheet" id="ink">
+    <div class="bar"><span class="lab">Live · exploring</span>
+      <span class="seg" role="radiogroup" aria-label="What happens to failed guesses"><label><input type="radio" name="inkmode" id="ink-keep" value="keep" checked> keep ink</label><label><input type="radio" name="inkmode" id="ink-erase" value="erase"> erase failures</label></span>
+      <button class="btn" id="ink-next" type="button">Try the next guess</button><button class="btn" id="ink-reset" type="button">Start over</button></div>
+    <div class="stage">
+      <div class="row"><label for="ink-own">Or your own guess: S(n) =</label><input id="ink-own" placeholder="e.g. 2^n - 1" autocomplete="off" spellcheck="false"><button class="btn" id="ink-run" type="button">Run</button><span class="tally" id="ink-tally"></span></div>
+      <div id="ink-list" style="display:flex;flex-direction:column;gap:14px"></div>
+    </div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say quiet" id="ink-say">(silent: no guesses yet)</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">Each guess is checked against the true sum for n = 1…6. The italic line under a failure is computed from the differences, not written in advance.</p>
+  <div class="notes" data-ids="nothing-is-a-mistake reveal-itself beginners-mind rules opposite-is-true point-of-view the-ecstatic submersion"></div>
+</section>
+
+<section id="s-craft">
+  <div class="sh"><span class="eyebrow">III · Crafting</span><h2>Subtract down to the essence</h2><span class="map">Flutter phase: building</span></div>
+  <div class="princ" data-p="subtraction-essence"></div>
+  <div class="sheet" id="sub">
+    <div class="bar"><span class="lab">Live · building</span><label for="sub-r" style="display:inline-flex;gap:8px;align-items:center">Subtract <input type="range" id="sub-r" min="0" max="7" value="0" step="1"></label><span class="tally" id="sub-tally"></span><span class="seg"><label><input type="checkbox" id="sub-hide"> hide folded</label></span></div>
+    <div class="stage" id="sub-stage"></div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say" id="sub-say">If you had to keep one line, which?</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">Each step removes one card and gives the reason. The claim, the picture and the one reason why are never removed. Folded cards are still there; untick "hide folded" to see them.</p>
+  <div class="notes" data-ids="crafting momentum temperature collaboration"></div>
+</section>
+
+<section id="s-comp">
+  <div class="sh"><span class="eyebrow">IV · Completion</span><h2>Let it go, and the next question opens</h2><span class="map">Flutter phase: looking back</span></div>
+  <div class="princ" data-p="completion"></div>
+  <div class="sheet" id="go">
+    <div class="bar"><span class="lab">Live · looking back</span><button class="btn" id="go-polish" type="button">Polish once more</button><button class="btn" id="go-let" type="button">Let it go</button><button class="btn" id="go-reset" type="button">Start over</button></div>
+    <div class="stage">
+      <div class="q c" style="max-width:none"><span class="sig" id="go-sig">*</span><span class="k"><span class="g">?</span>Question</span><span id="go-head">What is 1 + 3 + … + (2n − 1)?</span></div>
+      <div class="fold" id="go-fold">▸ 5 ideas folded under this claim</div>
+      <div class="body" id="go-body">
+        <div class="c" style="max-width:none"><span class="k"><span class="g">◇</span>Example</span>1, 4, 9, 16, 25, 36</div>
+        <div class="c" style="max-width:none"><span class="k"><span class="g">◫</span>Diagram</span>each odd number wraps the last square in an L<span id="go-ls"></span></div>
+        <div class="c" style="max-width:none"><span class="sig">!</span><span class="k"><span class="g">–</span>Insight</span>n² + (2n + 1) = (n + 1)²</div>
+        <div class="c" style="max-width:none"><span class="k"><span class="g">✓</span>Check</span>holds at n = 1, and each L keeps it square, so it holds for every n</div>
+        <div class="polish" id="go-pol"></div>
+      </div>
+      <div class="next q c" style="max-width:none"><span class="sig">*</span><span class="k"><span class="g">?</span>New question, at the frontier</span>Does a picture like this one work for 1 + 2 + 3 + … + n?</div>
+    </div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say quiet" id="go-say">(silent: the learner is reading their finished claim)</span></div>
+  </div>
+  <div class="notes" data-ids="ego non-competition"></div>
+</section>
+
+<section id="s-world">
+  <div class="sh"><span class="eyebrow">The world</span><h2>Resting stills the board and brings one idea back</h2><span class="map">Flutter phase: resting · time away and incubation</span></div>
+  <div class="princ" data-p="time-away"></div>
+  <div class="sheet" id="rest">
+    <div class="bar"><span class="lab">Live · exploring → resting</span><button class="btn" id="rest-go" type="button">Rest</button><button class="btn" id="rest-back" type="button" disabled>Come back</button><button class="btn" id="rest-reset" type="button">Start over</button><span class="away" id="rest-away"></span></div>
+    <div class="stage" id="rest-stage"></div>
+    <table class="score" id="rest-score" hidden><thead><tr><th>Card</th><th>Links to *</th><th>Untouched</th><th>Score</th></tr></thead><tbody></tbody></table>
+    <div class="flutter"><span class="who"><svg class="mark breath" viewBox="0 0 18 12" aria-hidden="true"><path d="M9 6 C6 0 1 1 2 5 C3 9 7 8 9 6 C11 8 15 9 16 5 C17 1 12 0 9 6"/></svg></span><span class="say quiet" id="rest-say">(silent: the learner is working)</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">The card that returns: links to the current question × minutes untouched. That picks the idea that was most relevant and most forgotten. The time away is compressed here.</p>
+  <div class="notes" data-ids="everyone-creates the-source vessel-and-filter practice-habits distraction patience"></div>
+</section>
+
+<section id="s-coach">
+  <div class="sh"><span class="eyebrow">The coach</span><h2>When Flutter speaks, and when he doesn't</h2><span class="map">Flutter's stance, all phases</span></div>
+  <p>Rubin's principles mostly tell Flutter when to say nothing. Read in order, they make a short rule list: the first rule that matches decides. Set the board's state and watch which principle answers.</p>
+  <div class="sheet" id="coach">
+    <div class="bar"><span class="lab">Live · stance</span></div>
+    <div class="stage">
+      <div class="ctl">
+        <label for="co-phase">Phase<select id="co-phase"><option value="gathering">gathering</option><option value="exploring" selected>exploring</option><option value="building">building</option><option value="resting">resting</option><option value="looking back">looking back</option></select></label>
+        <label for="co-state">What the learner just did<select id="co-state">
+          <option value="typing">is typing</option>
+          <option value="marks" selected>made a few marks, then paused</option>
+          <option value="failed">ran a check that failed</option>
+          <option value="deleting">deleted three marks in a row</option>
+          <option value="insight">marked a ! insight</option>
+          <option value="same">tried the same kind of attempt again</option>
+          <option value="done">closed the question</option>
+        </select></label>
+        <label for="co-secs">Seconds since last mark: <span id="co-secs-v">30</span><input type="range" id="co-secs" min="0" max="240" step="5" value="30"></label>
+        <label for="co-stuck">Minutes without a warmer step: <span id="co-stuck-v">1</span><input type="range" id="co-stuck" min="0" max="15" step="1" value="1"></label>
+      </div>
+      <ol id="co-trace" aria-label="Rules checked in order"></ol>
+    </div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say" id="co-say"></span></div>
+  </div>
+  <div class="notes" data-ids="self-doubt when-stuck"></div>
+</section>
+
+<section id="s-polya">
+  <div class="sh"><span class="eyebrow">Against Pólya</span><h2>Where Rubin and Pólya agree, and where they pull apart</h2></div>
+  <p>They mostly agree: Rubin's clue-following is Pólya's plausible reasoning, his time away is Pólya's "subconscious work", and his reversal is working backwards. They pull apart on tempo. Pólya's teacher asks a directed question at each step. Rubin waits, keeps judgement off, and lets the work set the plan.</p>
+  <p class="callout">Flutter settles it by phase. Rubin sets the stance in gathering, exploring and resting: open, patient, no verdicts on ideas. Pólya sets it in building and looking back, where every step gets a check. A pause is the hand-off. Flutter stays quiet while the learner is moving and asks one Pólya question once they stop.</p>
+  <div class="vs" id="vs"></div>
+</section>
+
+<footer>
+  <span>Summarised in our own words from Rick Rubin, <i>The Creative Act: A Way of Being</i> (Penguin Press, 2023), with Pólya's <i>How to Solve It</i> (1945) for comparison. Principle names are ours; some follow Rubin's chapter themes.</span>
+  <span>Data for the app: <span class="mono">research/rubin/principles.json</span>, with one entry per principle giving its signal, world behaviour, Flutter behaviour, when he stays silent, and its risk.</span>
+</footer>
+</main>
+
+<script id="pdata" type="application/json">__PRINCIPLES__</script>
+<script>
+(function(){
+const D = JSON.parse(document.getElementById('pdata').textContent);
+const P = {}; D.principles.forEach(p => P[p.id] = p);
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const say = (el, txt, quiet) => { el.textContent = txt; el.classList.toggle('quiet', !!quiet); };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* principle blocks and compact cards, from the same data the app will read */
+document.querySelectorAll('.princ[data-p]').forEach(el => {
+  const p = P[el.dataset.p];
+  el.innerHTML = `<p>${esc(p.what)}</p><dl>
+    <dt>For discovery</dt><dd>${esc(p.for_discovery)}</dd>
+    <dt>Board signal</dt><dd>${esc(p.signal)}</dd>
+    <dt>The world</dt><dd>${esc(p.world)}</dd>
+    <dt>Flutter</dt><dd>${esc(p.flutter.does)}${p.flutter.example ? ` <i>“${esc(p.flutter.example)}”</i>` : ''} Silent when ${esc(p.flutter.silent_when.join('; '))}.</dd>
+    <dt>Risk</dt><dd>${esc(p.risk)}</dd>
+    <dt>Pólya · ${esc(p.polya.relation)}</dt><dd>${esc(p.polya.note)}</dd></dl>`;
+});
+document.querySelectorAll('.notes[data-ids]').forEach(el => {
+  el.innerHTML = el.dataset.ids.split(' ').map(id => {
+    const p = P[id];
+    return `<details class="pn"><summary><h3>${esc(p.name)}</h3><p>${esc(p.what)}</p></summary><dl>
+      <dt>For discovery</dt><dd>${esc(p.for_discovery)}</dd>
+      <dt>Board signal</dt><dd>${esc(p.signal)}</dd>
+      <dt>The world</dt><dd>${esc(p.world)}</dd>
+      <dt>Flutter</dt><dd>${esc(p.flutter.does)}${p.flutter.example ? ` <i>“${esc(p.flutter.example)}”</i>` : ''}</dd>
+      <dt>Silent when</dt><dd>${esc(p.flutter.silent_when.join('; '))}</dd>
+      <dt>Risk</dt><dd>${esc(p.risk)}</dd>
+      <dt>Pólya · ${esc(p.polya.relation)}</dt><dd>${esc(p.polya.note)}</dd>
+      <dt>Phase</dt><dd>${esc(p.rubin_phase)} → ${esc(p.flutter_phase.join(', '))}</dd></dl></details>`;
+  }).join('');
+});
+$('#vs').innerHTML = D.principles.filter(p => p.polya.relation !== 'agree').map(p =>
+  `<div class="r"><b>${esc(p.name)} <span class="chip">${p.polya.relation === 'tension' ? 'pulls apart' : 'agree, with a catch'}</span></b><span>${esc(p.polya.note)}</span></div>`).join('');
+
+/* L-shape picture: odd numbers as nested Ls around a square */
+function lsvg(n, s){
+  s = s || 9; let r = '';
+  for (let i=0;i<n;i++) for (let j=0;j<n;j++){
+    const k = Math.max(i,j);
+    r += `<circle cx="${j*s+s/2}" cy="${(n-1-i)*s+s/2}" r="${s*0.28}" fill="${k%2? 'var(--ink3)':'var(--ink)'}"/>`;
+  }
+  return `<svg class="ls" width="${n*s}" height="${n*s}" viewBox="0 0 ${n*s} ${n*s}" role="img" aria-label="${n} by ${n} square of dots in nested L shapes">${r}</svg>`;
+}
+
+/* ---------- I. Seeds ---------- */
+(function(){
+  const sheet = $('#seeds'), stage = sheet.querySelector('.stage'), sayEl = $('#seed-say');
+  const F = [
+    {g:'◇', k:'Example', t:'n = 1 → 1', q:0},
+    {g:'◇', k:'Example', t:'n = 2 → 1 + 3 = 4', q:0},
+    {g:'·', k:'Fragment', t:'something about stairs?', q:1},
+    {g:'◇', k:'Example', t:'n = 3 → 9', q:0},
+    {g:'–', k:'Observation', t:'all perfect squares so far', q:0},
+    {g:'–', k:'Observation', t:'each odd number is the gap between two squares', q:1},
+    {g:'·', k:'Fragment', t:'what if n = 0?', q:-1},
+    {g:'·', k:'Fragment', t:'dots in a grid?', q:1}
+  ];
+  const loose = [[58,6,-1.2],[8,30,.8],[52,30,1.4],[30,52,-.6],[66,55,.5],[6,72,-1],[40,78,1.1],[70,82,-.4]];
+  const Q = [{t:'What does the sum come to?', x:4, y:16}, {t:'Why would odd numbers build squares?', x:52, y:16}];
+  let n = 0, gathered = false, els = [], qhs = [];
+  function reset(){
+    stage.querySelectorAll('.c').forEach(e => e.remove());
+    els = []; n = 0; gathered = false; sheet.classList.remove('gathered');
+    qhs = Q.map((q,i) => { const d = document.createElement('div'); d.className='c q qh'; d.style.left=q.x+'%'; d.style.top=q.y+'%';
+      d.innerHTML = `<span class="sig">${i===0?'*':''}</span><span class="k"><span class="g">?</span>Question</span>${q.t}`; stage.appendChild(d); return d; });
+    $('#seed-jot').disabled = false; $('#seed-gather').disabled = true;
+    say(sayEl, '(silent: nothing on the board yet)', true);
+  }
+  function place(el, x, y, r){ el.style.left = x+'%'; el.style.top = y+'%'; el.style.transform = `rotate(${r}deg)`; }
+  function flip(el, fn){
+    const a = el.getBoundingClientRect(); fn(); const b = el.getBoundingClientRect();
+    if (reduce) return;
+    el.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px) ${el.dataset.rot0||''}`},{transform:el.style.transform||'none'}],{duration:900,easing:'cubic-bezier(.2,.7,.2,1)'});
+  }
+  $('#seed-jot').onclick = () => {
+    if (n >= F.length) return;
+    const f = F[n], el = document.createElement('div');
+    el.className = 'c'; el.innerHTML = `<span class="k"><span class="g">${f.g}</span>${f.k}</span>${f.t}`;
+    const [x,y,r] = loose[n]; place(el,x,y,r); el.dataset.rot0 = `rotate(${r}deg)`;
+    el.style.opacity = 0; stage.appendChild(el); requestAnimationFrame(()=> el.style.opacity = 1);
+    els.push(el); n++;
+    if (gathered) arrange();
+    if (n < 3) say(sayEl, '(silent: the learner is jotting)', true);
+    else if (n < 4) say(sayEl, 'Keep jotting. We’ll see what they’re about in a minute.');
+    else if (!gathered) say(sayEl, 'Some of these seem to be asking the same thing.');
+    $('#seed-gather').disabled = n < 4 || gathered;
+    if (n >= F.length) $('#seed-jot').disabled = true;
+  };
+  function arrange(){
+    const col = [0,0], y0 = [30,30];
+    els.forEach((el,i) => {
+      const f = F[i];
+      flip(el, () => {
+        if (f.q < 0) { place(el, 4, 86, 0); el.style.opacity = .55; return; }
+        place(el, Q[f.q].x + 2, y0[f.q] + col[f.q]*13, 0); col[f.q]++;
+      });
+    });
+  }
+  $('#seed-gather').onclick = () => {
+    gathered = true; sheet.classList.add('gathered'); arrange(); $('#seed-gather').disabled = true;
+    say(sayEl, n >= 7 ? 'Two questions. “What if n = 0?” fits neither yet, so it stays loose.' : 'Two questions so far. Keep jotting; new fragments find their place.');
+  };
+  $('#seed-reset').onclick = reset; reset();
+})();
+
+/* ---------- II. Ink stays ---------- */
+(function(){
+  const list = $('#ink-list'), sayEl = $('#ink-say'), tally = $('#ink-tally');
+  const truth = n => n*n;
+  const preset = ['2n - 1', '3n - 2', 'n^2 + 1', 'n^2'];
+  let pi = 0, clues = 0, tried = 0, lastMeas = [];
+  const mode = () => document.querySelector('input[name=inkmode]:checked').value;
+  function compile(src){
+    const s = src.trim().replace(/\s+/g,'');
+    if (!s || !/^[0-9n+\-*/^().]+$/.test(s)) return null;
+    let js = s.replace(/(\d)(n|\()/g,'$1*$2').replace(/\)(n|\d|\()/g,')*$1').replace(/n(\d|\(|n)/g,'n*$1').replace(/\^/g,'**');
+    try { const f = new Function('n','return ('+js+');'); f(1); return f; } catch(e){ return null; }
+  }
+  function measure(d){
+    if (d.every(x=>x===0)) return null;
+    if (d.every(x=>x===d[0])) return `off by exactly ${Math.abs(d[0])} at every n (${d[0]>0?'too high':'too low'}): right shape, wrong constant.`;
+    let m = 0; while (d[m]===0) m++;
+    const t = d.slice(m), pre = m ? `agrees up to n = ${m}, then ` : '';
+    const grow = t.every((x,i)=> i===0 || Math.abs(x) > Math.abs(t[i-1]));
+    if (t.every(x=>x<0) && grow) return pre + 'falls further behind each step: the real sum grows faster than this.';
+    if (t.every(x=>x>0) && grow) return pre + 'pulls further ahead each step: the real sum grows slower than this.';
+    return pre + 'misses unevenly: differences ' + t.join(', ') + '.';
+  }
+  function run(src){
+    const f = compile(src);
+    if (!f){ say(sayEl, 'I can’t read that one. Use n, numbers, + − * / ^ and brackets.', false); return; }
+    tried++;
+    const ns = [1,2,3,4,5,6], vals = ns.map(f), d = vals.map((v,i)=> Math.round((v - truth(ns[i]))*1000)/1000);
+    const fails = d.filter(x=>x!==0).length, m = measure(d);
+    const el = document.createElement('div');
+    el.className = 'c' + (m ? ' counter' : '');
+    el.innerHTML = `<span class="k"><span class="g">${m?'×':'→'}</span>${m?'Counterexample':'Attempt'}</span><pre>S(n) = ${esc(src.trim())}</pre>
+      <div class="cases">${ns.map((n,i)=>`<span class="${d[i]?'x':''}">n=${n}: ${+vals[i].toFixed(3)}${d[i]?' ≠ '+truth(n):' ✓'}</span>`).join('')}</div>
+      ${m ? `<div class="meas">– ${m}</div>` : `<div class="meas">✓ matches every case shown. Now: why?</div>`}`;
+    list.appendChild(el);
+    if (m){
+      if (mode()==='keep'){ clues++; lastMeas.push(m); }
+      else setTimeout(()=>{ el.classList.add('gone'); setTimeout(()=> el.remove(), 750); }, 900);
+    }
+    tally.innerHTML = `<b>${mode()==='keep'?clues:0}</b> failures kept as clues · ${tried} tried`;
+    if (!m){
+      say(sayEl, mode()==='keep' && clues ? `Warmer. And your ${clues} crossed-out guess${clues>1?'es':''} told you the shape before this one confirmed it.` : 'Warm. It fits, but with nothing left on the board, where did it come from?');
+    } else if (mode()==='erase'){
+      say(sayEl, '(nothing to point at: the evidence was erased)', true);
+    } else if (/exactly/.test(m)){
+      say(sayEl, 'Colder by a constant, warmer on shape. What would fix the constant?');
+    } else if (/behind/.test(m)){
+      say(sayEl, 'Colder. It falls behind more each step. Faster than linear?');
+    } else say(sayEl, 'Colder. Which case broke it first?');
+  }
+  $('#ink-next').onclick = () => { if (pi < preset.length) run(preset[pi++]); if (pi>=preset.length) $('#ink-next').disabled = true; };
+  $('#ink-run').onclick = () => run($('#ink-own').value);
+  $('#ink-own').addEventListener('keydown', e => { if (e.key==='Enter') run(e.target.value); });
+  document.querySelectorAll('input[name=inkmode]').forEach(r => r.onchange = reset);
+  function reset(){ list.innerHTML=''; pi=0; clues=0; tried=0; lastMeas=[]; $('#ink-next').disabled=false; tally.textContent='';
+    say(sayEl, mode()==='keep' ? '(silent: no guesses yet)' : '(silent: no guesses yet. Failures will be erased in this mode.)', true); }
+  $('#ink-reset').onclick = reset; reset();
+})();
+
+/* ---------- III. Subtraction ---------- */
+(function(){
+  const stage = $('#sub-stage'), sayEl = $('#sub-say'), r = $('#sub-r');
+  const C = [
+    {id:'claim', g:'△', k:'Claim', t:'1 + 3 + … + (2n − 1) = n²', keep:true},
+    {id:'pic', g:'◫', k:'Diagram', t:'each odd number wraps the last square in an L', keep:true, svg:true},
+    {id:'ins', g:'–', k:'Insight', sig:'!', t:'n² + (2n + 1) = (n + 1)²', keep:true},
+    {id:'stairs', g:'·', k:'Fragment', t:'something about stairs?', why:'loose: no card links to it'},
+    {id:'lin', g:'×', k:'Counterexample', red:true, t:'S = 3n − 2 fails at n = 3', why:'superseded: the claim carries what it measured'},
+    {id:'plus1', g:'×', k:'Counterexample', red:true, t:'S = n² + 1 is off by one everywhere', why:'superseded: it pointed at n², which the claim now states'},
+    {id:'cases', g:'◇', k:'Example', t:'n = 1…4 → 1, 4, 9, 16', why:'absorbed: the claim covers every case'},
+    {id:'obs', g:'–', k:'Observation', t:'all perfect squares so far', why:'absorbed: the claim says it in general'},
+    {id:'chk6', g:'✓', k:'Check', t:'ran n = 1…6, all match', why:'folded into the ✓ on the claim'},
+    {id:'ind', g:'✓', k:'Check', t:'true at n = 1; each L keeps it square', why:'folded into the ✓ on the claim: the insight is the reason'}
+  ];
+  const order = ['stairs','lin','plus1','chk6','cases','obs','ind'];
+  r.max = order.length;
+  stage.innerHTML = C.map(c => `<div class="c${c.red?' counter':''}" data-id="${c.id}">${c.sig?`<span class="sig">${c.sig}</span>`:''}<span class="k"><span class="g">${c.g}</span>${c.k}</span><span class="${c.id==='claim'?'claimline':''}">${c.t}<span class="ok"></span></span>${c.svg?lsvg(5,10):''}<div class="why"></div></div>`).join('');
+  function upd(){
+    const k = +r.value, off = new Set(order.slice(0,k));
+    stage.querySelectorAll('.c').forEach(el => {
+      const c = C.find(x=>x.id===el.dataset.id), o = off.has(c.id);
+      el.classList.toggle('off', o); el.querySelector('.why').textContent = o ? c.why : '';
+    });
+    stage.querySelector('[data-id=claim] .ok').textContent = off.has('ind') ? ' ✓' : '';
+    $('#sub-tally').textContent = `${C.length-k} of ${C.length} showing`;
+    if (k===0) say(sayEl, 'If you had to keep one line, which?');
+    else if (k<order.length) say(sayEl, '(silent: the learner is subtracting)', true);
+    else say(sayEl, 'Claim, picture, reason. That’s all of it.');
+  }
+  r.oninput = upd; $('#sub-hide').onchange = e => $('#sub').classList.toggle('hide', e.target.checked); upd();
+})();
+
+/* ---------- IV. Let go ---------- */
+(function(){
+  const sheet = $('#go'), sayEl = $('#go-say'); let pol = 0;
+  $('#go-ls').innerHTML = lsvg(4,9);
+  const edits = ['reworded the check', 'tidied the L picture', 'reworded the check again', 'swapped “L” for “gnomon”', 'swapped it back'];
+  $('#go-polish').onclick = () => {
+    pol++; $('#go-pol').textContent = `polished ${pol}×: ${edits[(pol-1)%edits.length]}`;
+    if (pol < 2) say(sayEl, '(silent)', true);
+    else say(sayEl, 'It already holds. More polish won’t make it truer.');
+  };
+  $('#go-let').onclick = () => {
+    sheet.classList.add('folded');
+    $('#go-head').innerHTML = '1 + 3 + … + (2n − 1) = n² <span style="font-family:var(--serif)">✓</span>';
+    $('#go-sig').textContent = '';
+    $('#go-let').disabled = $('#go-polish').disabled = true;
+    say(sayEl, 'Done. Can the L-shapes do anything else?');
+  };
+  $('#go-reset').onclick = () => { sheet.classList.remove('folded'); pol = 0; $('#go-pol').textContent=''; $('#go-head').textContent = 'What is 1 + 3 + … + (2n − 1)?'; $('#go-sig').textContent='*'; $('#go-let').disabled = $('#go-polish').disabled = false; say(sayEl, '(silent: the learner is reading their finished claim)', true); };
+})();
+
+/* ---------- World: rest ---------- */
+(function(){
+  const sheet = $('#rest'), stage = $('#rest-stage'), sayEl = $('#rest-say');
+  const C = [
+    {id:'q', cur:true, t:'Why would odd numbers build squares?'},
+    {id:'cases', g:'◇', k:'Example', t:'1, 4, 9, 16, 25', links:3, ago:4},
+    {id:'obs', g:'–', k:'Observation', t:'all perfect squares so far', links:3, ago:2},
+    {id:'plus1', g:'×', k:'Counterexample', red:true, t:'n² + 1 is off by one everywhere', links:1, ago:6},
+    {id:'alg', g:'→', k:'Attempt', t:'(n+1)² − n² = ?  (left unfinished)', links:2, ago:9},
+    {id:'dots', g:'·', k:'Fragment', t:'dots in a grid?', links:2, ago:38}
+  ];
+  let timer = null;
+  function render(){
+    stage.innerHTML = '<div class="fog"></div><div class="fog2"></div>' + C.map(c => c.cur
+      ? `<div class="c q cur" data-id="${c.id}"><span class="sig">*</span><span class="k"><span class="g">?</span>Current question</span>${c.t}</div>`
+      : `<div class="c${c.red?' counter':''}" data-id="${c.id}"><span class="sig" style="display:none">&gt;</span><span class="k"><span class="g">${c.g}</span>${c.k}</span>${c.t}</div>`).join('');
+  }
+  function reset(){
+    clearInterval(timer); sheet.classList.remove('resting'); render();
+    $('#rest-go').disabled = false; $('#rest-back').disabled = true; $('#rest-away').textContent=''; $('#rest-score').hidden = true;
+    say(sayEl, '(silent: the learner is working)', true);
+  }
+  $('#rest-go').onclick = () => {
+    sheet.classList.add('resting'); $('#rest-go').disabled = true; say(sayEl, '', true);
+    let m = 0; $('#rest-away').textContent = 'away 0 min';
+    timer = setInterval(() => { m += 5; $('#rest-away').textContent = `away ${m} min`; if (m >= 25){ clearInterval(timer); $('#rest-back').disabled = false; } }, reduce ? 60 : 450);
+  };
+  $('#rest-back').onclick = () => {
+    const away = 25;
+    const sc = C.filter(c=>!c.cur).map(c => ({...c, untouched: c.ago + away, score: c.links * (c.ago + away)})).sort((a,b)=>b.score-a.score);
+    const win = sc[0];
+    $('#rest-score').querySelector('tbody').innerHTML = sc.map(c => `<tr class="${c===win?'win':''}"><td>${esc(c.t.slice(0,26))}${c.t.length>26?'…':''}</td><td>${c.links}</td><td>${c.untouched} min</td><td>${c.score}</td></tr>`).join('');
+    $('#rest-score').hidden = false;
+    const el = stage.querySelector(`[data-id=${win.id}]`), q = stage.querySelector('.cur');
+    const a = el.getBoundingClientRect();
+    q.after(el); el.classList.add('back'); el.querySelector('.sig').style.display = 'block';
+    const b = el.getBoundingClientRect();
+    if (!reduce) el.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px)`, opacity:.35},{transform:'none', opacity:1}],{duration:1100,easing:'cubic-bezier(.2,.7,.2,1)'});
+    setTimeout(()=>{ sheet.classList.remove('resting'); }, 1300);
+    $('#rest-back').disabled = true;
+    say(sayEl, 'You wrote this before you left.');
+  };
+  $('#rest-reset').onclick = reset; reset();
+})();
+
+/* ---------- Coach stance ---------- */
+(function(){
+  const R = [
+    {p:'time-away', t:'Resting: say nothing', m:s=> s.phase==='resting', out:()=>null},
+    {p:'cloud-of-ideas', t:'Learner is typing: never interrupt', m:s=> s.state==='typing', out:()=>null},
+    {p:'self-doubt', t:'Doubt aimed at themself: turn it toward the claim', m:s=> s.state==='deleting', out:()=> 'The guess you crossed out got n = 2 to 5 right. That’s worth keeping.'},
+    {p:'completion', t:'Question closed: mark it once, open the next', m:s=> s.state==='done', out:()=> 'Done. Does the same trick work for 1 + 2 + … + n?'},
+    {p:'patience', t:'Under 20 s since the last mark: wait', m:s=> s.secs < 20, out:()=>null},
+    {p:'experimentation-without-judgement', t:'A check failed and they haven’t moved: read it as data', m:s=> s.state==='failed', out:()=> 'Colder at n = 1, warmer everywhere else. Off by exactly one?'},
+    {p:'the-ecstatic', t:'Insight marked: share it, then ask for the check', m:s=> s.state==='insight', out:()=> 'That’s the idea. Check it on n = 6?'},
+    {p:'distraction', t:'Stuck 10+ min: suggest stepping away, not a hint', m:s=> s.stuck >= 10, out:()=> 'You’ve been on this a while. Walk away for five minutes?'},
+    {p:'vessel-and-filter', t:'Same kind of attempt again: name the habit once', m:s=> s.state==='same', out:()=> 'Three algebra tries. What would a picture of n = 3 look like?'},
+    {p:'when-stuck', t:'Stuck 3+ min: offer one change of context', m:s=> s.stuck >= 3, out:()=> 'Draw n = 3 instead of computing it?'},
+    {p:'submersion', t:'Under 45 s and moving: stay out of the way', m:s=> s.secs < 45, out:()=>null},
+    {p:'seeds', t:'Gathering and paused: keep them jotting', m:s=> s.phase==='gathering', out:()=> 'What do the first four cases look like, side by side?'},
+    {p:'crafting', t:'Building and paused: red pen on one gap, as a question', m:s=> s.phase==='building', out:()=> 'This step: why does adding 2n + 1 keep it square?'},
+    {p:'tuning-in', t:'Otherwise, after a pause: one Pólya question', m:()=> true, out:s=> s.phase==='looking back' ? 'Can you see it at a glance?' : 'Is there a problem you’ve solved that looks like this one?'}
+  ];
+  const ids = ['co-phase','co-state','co-secs','co-stuck'];
+  function upd(){
+    const s = {phase:$('#co-phase').value, state:$('#co-state').value, secs:+$('#co-secs').value, stuck:+$('#co-stuck').value};
+    $('#co-secs-v').textContent = s.secs; $('#co-stuck-v').textContent = s.stuck;
+    let hit = -1; R.forEach((r,i)=>{ if (hit<0 && r.m(s)) hit = i; });
+    $('#co-trace').innerHTML = R.map((r,i)=> `<li class="${i===hit?'hit':i<hit?'skip':'unr'}"><span>${esc(r.t)} <span style="opacity:.7">· ${esc(P[r.p].name)}</span></span></li>`).join('');
+    const out = R[hit].out(s), el = $('#co-say');
+    if (out) say(el, out); else say(el, `(silent: ${P[R[hit].p].name.toLowerCase()})`, true);
+  }
+  ids.forEach(id => $('#'+id).addEventListener('input', upd)); upd();
+})();
+})();
+</script>

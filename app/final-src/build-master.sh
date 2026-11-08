@@ -8,7 +8,7 @@ V=../vision.html
   sed -n '7,9p' $V
   echo '<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Geist+Mono:wght@400;500&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">'
   sed -n '11,136p' $V
-  cat final.css pencil.css master.css studio.css styles.css notebook.css
+  cat final.css pencil.css master.css studio.css styles.css compose.css notebook.css
   sed -n '137,180p' $V
   cat <<'HTML'
 <div id="pin" role="button" tabindex="0" aria-label="the unknown"></div>
@@ -22,8 +22,12 @@ HTML
   cat engine.js notebook.js mind.js
   [ -f replay.js ] && cat replay.js
   cat studio-session.js
+  cat dice-session.js
   cat master.js
   cat studio.js
+  cat chalk.js
+  cat compose.js
+  cat verify.js
   echo '</script></body></html>'
 } > ../master.html
 echo "built ../master.html ($(wc -c < ../master.html) bytes)"

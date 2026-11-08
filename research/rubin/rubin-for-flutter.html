@@ -1,0 +1,615 @@
+<title>Rubin for Flutter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..500&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one reading column of paper; each Rubin phase is a section with one live sheet (a small Flutter board) and compact principle notes below it. Red is for mistakes only. */
+:root{--paper:#f5f1e8;--ink:#1b1916;--ink2:#5c5750;--ink3:#9a948a;--rule:#d9d2c4;--red:#b3362c;--fog:214,207,193;--codebg:rgba(27,25,22,.035);--sheet:#f8f5ee;
+--serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);--sheet:#1c1a15;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);--sheet:#1c1a15;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--serif);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:56px 96px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:64px}
+h1,h2,h3{font-weight:400;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,7vw,60px);line-height:1.02;letter-spacing:-.01em}
+h1 i{font-weight:300}
+h2{font-size:30px;line-height:1.15}
+h3{font-size:20px;line-height:1.25}
+p{margin:0;max-width:64ch}
+.eyebrow,.k,.lab{font:500 10.5px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.lede{font-size:20px;line-height:1.5;color:var(--ink2);font-weight:300}
+.mono{font-family:var(--mono);font-size:.82em}
+.red{color:var(--red)}
+a{color:inherit;text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+header{display:flex;flex-direction:column;gap:18px}
+.prob{border:1px solid var(--ink);border-radius:3px;padding:12px 16px;display:inline-flex;flex-direction:column;gap:4px;align-self:flex-start;max-width:100%}
+.prob .tx{font-size:19px}
+section{display:flex;flex-direction:column;gap:22px}
+.sh{display:flex;flex-direction:column;gap:8px;padding-top:18px;border-top:1px solid var(--rule)}
+.sh .map{font:400 13px var(--sans);color:var(--ink2)}
+/* phase strip: a real sequence */
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:1px solid var(--ink);border-bottom:1px solid var(--rule)}
+.strip a{display:flex;flex-direction:column;gap:2px;padding:10px 10px 12px 0;text-decoration:none;min-width:0}
+.strip a+a{padding-left:10px;border-left:1px solid var(--rule)}
+.strip b{font-weight:400;font-size:17px}
+.strip span{font:400 12px/1.35 var(--sans);color:var(--ink2)}
+.strip .rest b{font-style:italic}
+@media (max-width:620px){.strip{grid-template-columns:1fr 1fr}.strip a+a{border-left:0;padding-left:0}.strip a{border-top:1px solid var(--rule)}}
+/* five ideas */
+ol.five{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px;counter-reset:f}
+ol.five li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px;counter-increment:f}
+ol.five li::before{content:counter(f);font:400 22px/1 var(--serif);color:var(--ink3);padding-top:2px}
+ol.five b{font-weight:500}
+ol.five p{grid-column:2;color:var(--ink2);font-size:16px}
+/* principle intro in a demo section */
+.princ{display:flex;flex-direction:column;gap:10px}
+.princ dl{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 16px;margin:0;font-size:15.5px}
+.princ dt{font:500 10.5px/2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+.princ dd{margin:0;color:var(--ink2)}
+@media (max-width:560px){.princ dl{grid-template-columns:1fr}.princ dt{line-height:1.4;margin-top:6px}}
+/* the sheet: a small Flutter board */
+.sheet{position:relative;border:1px solid var(--rule);background:var(--sheet);border-radius:3px;overflow:hidden}
+.sheet .bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:10px 14px;border-bottom:1px solid var(--rule);font:400 12.5px var(--sans);color:var(--ink2)}
+.sheet .bar .lab{margin-right:auto}
+.sheet .stage{position:relative;padding:18px 16px 20px 34px;min-height:220px}
+.btn{all:unset;cursor:pointer;font:400 12.5px var(--sans);color:var(--ink);text-decoration:underline 1px var(--ink3);text-underline-offset:3px}
+.btn:hover{text-decoration-color:var(--ink)}
+.btn:focus-visible,.seg label:focus-within,input:focus-visible,select:focus-visible{outline:1.5px solid var(--ink);outline-offset:3px;border-radius:2px}
+.btn[disabled]{color:var(--ink3);text-decoration-color:transparent;cursor:default}
+.seg{display:inline-flex;gap:12px}
+.seg label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.seg input{accent-color:var(--ink);margin:0}
+.flutter{display:flex;gap:10px;align-items:baseline;padding:10px 14px;border-top:1px solid var(--rule);font:italic 300 16px/1.45 var(--serif);color:var(--ink);min-height:44px}
+.flutter .who{font:500 10px var(--sans);font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);flex:none;width:52px}
+.flutter .say{transition:opacity .5s}
+.flutter .say.quiet{color:var(--ink3)}
+/* cards on a sheet: Lantern's grammar */
+.c{position:relative;font:400 15px/1.45 var(--serif);max-width:270px}
+.c .k{display:flex;gap:7px;align-items:baseline;margin-bottom:2px;font-size:9.5px}
+.g{font:400 15px/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink);min-width:11px;text-align:center}
+.c.counter,.c.counter .g{color:var(--red)}
+.c.counter .k{color:var(--red)}
+.sig{position:absolute;left:-20px;top:-1px;font:500 17px var(--serif);color:var(--ink)}
+.c pre{margin:0;font:400 12.5px/1.6 var(--mono);background:var(--codebg);border-left:2px solid var(--ink);padding:4px 10px;border-radius:2px;white-space:pre-wrap}
+.c.counter pre{border-left-color:var(--red)}
+.cases{display:flex;flex-wrap:wrap;gap:2px 10px;font:400 12px/1.6 var(--mono);color:var(--ink2);margin-top:3px}
+.cases .x{color:var(--red);text-decoration:underline wavy var(--red) 1px;text-underline-offset:3px}
+.meas{font:400 13.5px/1.4 var(--serif);font-style:italic;color:var(--ink2);margin-top:3px}
+.q{font:400 17px/1.35 var(--serif)}
+.q .k{color:var(--ink3)}
+/* seeds */
+#seeds .stage{height:380px;padding:0}
+#seeds .c{position:absolute;max-width:44%;transition:opacity .6s}
+#seeds .prob2{position:absolute;left:16px;top:14px;border:1px solid var(--ink);border-radius:3px;padding:6px 10px;font-size:15px;background:var(--sheet)}
+#seeds .qh{position:absolute;opacity:0;transition:opacity .7s .3s;max-width:46%}
+#seeds.gathered .qh{opacity:1}
+/* ink */
+#ink .stage{display:flex;flex-direction:column;gap:14px}
+#ink .c{max-width:none}
+#ink .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font:400 12.5px var(--sans);color:var(--ink2)}
+#ink input{font:400 13px var(--mono);color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--ink3);padding:3px 2px;width:150px}
+.gone{opacity:0;transform:translateY(-4px);transition:opacity .7s,transform .7s}
+.tally{font:400 12.5px var(--sans);color:var(--ink2)}
+.tally b{font:400 15px var(--serif);color:var(--ink)}
+/* subtract */
+#sub .stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+#sub .c{max-width:none;transition:opacity .7s,filter .7s}
+#sub .c.off{opacity:.12;filter:blur(.4px)}
+#sub.hide .c.off{display:none}
+#sub .c .why{font:400 11.5px var(--sans);color:var(--ink3);margin-top:2px;min-height:1em}
+#sub input[type=range]{accent-color:var(--ink);width:160px}
+@media (max-width:560px){#sub .stage{grid-template-columns:1fr}}
+.claimline{font-size:17px}
+.claimline .ok{font-family:var(--serif);margin-left:6px}
+svg.ls{display:block;margin-top:4px}
+/* rest */
+#rest .stage{min-height:330px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 26px;align-content:start;transition:color 1.4s}
+#rest .c{max-width:none;transition:opacity 1.4s}
+#rest .fog{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 340px 200px at 22% 18%,transparent 40%,rgba(var(--fog),.55) 100%);transition:opacity 1.6s}
+#rest .fog2{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 260px 130px at 22% 14%,transparent 30%,rgba(var(--fog),.9) 100%);opacity:0;transition:opacity 1.8s}
+#rest.resting .fog2{opacity:1}
+#rest.resting .c:not(.cur){opacity:.35}
+#rest .c.back{opacity:1!important;z-index:2}
+#rest .c.back .sig{display:block}
+#rest .q.cur{grid-column:1/-1}
+.mark{display:inline-block;width:18px;height:12px;vertical-align:-1px;margin-right:2px}
+.mark path{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linecap:round}
+.breath{animation:breath 4.2s ease-in-out infinite;transform-origin:50% 60%}
+#rest.resting .breath{animation-play-state:paused;opacity:.4}
+@keyframes breath{0%,100%{transform:scale(1,1)}50%{transform:scale(.88,1)}}
+.away{font:400 12.5px var(--mono);color:var(--ink2)}
+table.score{border-collapse:collapse;font:400 12px/1.5 var(--mono);color:var(--ink2);margin:0 14px 12px;font-variant-numeric:tabular-nums}
+table.score td,table.score th{padding:2px 14px 2px 0;text-align:left;font-weight:400}
+table.score th{font:500 9.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+table.score tr.win td{color:var(--ink)}
+/* let go */
+#go .stage{min-height:300px;display:flex;flex-direction:column;gap:12px}
+#go .body{display:flex;flex-direction:column;gap:12px;overflow:hidden;transition:max-height .9s ease,opacity .6s;max-height:420px}
+#go.folded .body{max-height:0;opacity:0}
+#go .fold{font:400 12px var(--sans);color:var(--ink3);display:none}
+#go.folded .fold{display:block}
+#go .next{opacity:0;transform:translateY(8px);transition:opacity 1.2s .7s,transform 1.2s .7s;margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule)}
+#go.folded .next{opacity:1;transform:none}
+#go .polish{font:400 12px var(--sans);color:var(--ink3)}
+/* coach */
+#coach .stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px 28px;padding-left:16px}
+#coach .ctl{display:flex;flex-direction:column;gap:12px;font:400 13px var(--sans);color:var(--ink2)}
+#coach .ctl label{display:flex;flex-direction:column;gap:4px}
+#coach select{font:400 13px var(--sans);color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:2px;padding:4px 6px}
+#coach input[type=range]{accent-color:var(--ink)}
+#coach ol{margin:0;padding:0;list-style:none;font:400 12.5px/1.5 var(--sans);color:var(--ink3);display:flex;flex-direction:column;gap:3px}
+#coach ol li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:6px}
+#coach ol li.hit{color:var(--ink)}
+#coach ol li.hit::before{content:"*";font:500 15px/1 var(--serif)}
+#coach ol li.skip::before{content:"–"}
+#coach ol li.unr::before{content:""}
+@media (max-width:620px){#coach .stage{grid-template-columns:1fr}}
+/* compact cards */
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}
+@media (max-width:620px){.notes{grid-template-columns:1fr}}
+details.pn{border-top:1px solid var(--rule);padding:12px 0 14px;min-width:0}
+details.pn summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+details.pn summary::-webkit-details-marker{display:none}
+details.pn summary h3{font-size:18px;display:flex;gap:8px;align-items:baseline}
+details.pn summary h3::after{content:"+";font:400 14px var(--sans);color:var(--ink3);margin-left:auto}
+details.pn[open] summary h3::after{content:"–"}
+details.pn summary p{font-size:15px;color:var(--ink2)}
+details.pn dl{margin:10px 0 0;display:flex;flex-direction:column;gap:7px;font-size:14.5px}
+details.pn dt{font:500 9.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+details.pn dd{margin:0;color:var(--ink2)}
+.chip{font:400 11px var(--sans);color:var(--ink3);border:1px solid var(--rule);border-radius:10px;padding:0 7px;white-space:nowrap}
+/* polya */
+.vs{display:flex;flex-direction:column;gap:0}
+.vs .r{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 18px;padding:10px 0;border-top:1px solid var(--rule);font-size:15px}
+.vs .r b{font-weight:400}
+.vs .r span{color:var(--ink2)}
+@media (max-width:560px){.vs .r{grid-template-columns:1fr}}
+.callout{border-left:2px solid var(--ink);padding:4px 0 4px 16px;font-size:17px}
+footer{font:400 12.5px var(--sans);color:var(--ink3);border-top:1px solid var(--rule);padding-top:14px;display:flex;flex-direction:column;gap:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">Research note · Flutter · from Rick Rubin, <i>The Creative Act: A Way of Being</i> (2023)</div>
+  <h1>Rubin for Flutter</h1>
+  <p class="lede">Rubin wrote about making records and art. Read as a guide to discovery, his four phases line up with Flutter's, and his patience gives the board and the coach a stance Pólya's questions lack. Every idea below is tried on one running problem.</p>
+  <div class="prob"><span class="k">Running problem</span><span class="tx">What is 1 + 3 + 5 + … + (2n − 1)?</span></div>
+</header>
+
+<section id="map">
+  <div class="sh"><span class="eyebrow">The shape</span><h2>Rubin's phases are Flutter's phases</h2></div>
+  <nav class="strip" aria-label="Phases">
+    <a href="#s-seeds"><span class="lab">Rubin</span><b>Seeds</b><span>Flutter: gathering</span></a>
+    <a href="#s-exp"><span class="lab">Rubin</span><b>Experimentation</b><span>Flutter: exploring</span></a>
+    <a href="#s-craft"><span class="lab">Rubin</span><b>Crafting</b><span>Flutter: building</span></a>
+    <a href="#s-comp"><span class="lab">Rubin</span><b>Completion</b><span>Flutter: looking back</span></a>
+    <a href="#s-world" class="rest"><span class="lab">Between</span><b>Time away</b><span>Flutter: resting</span></a>
+  </nav>
+  <p>Rubin does not number time away as a phase; it runs between all of them. Flutter gives it a phase of its own because the board has to look and behave differently while the learner is gone.</p>
+</section>
+
+<section id="five">
+  <div class="sh"><span class="eyebrow">Summary</span><h2>Five ideas that would change Flutter most</h2></div>
+  <ol class="five">
+    <li><b>Ink is never erased.</b><p>A failed guess stays on the board in red with what it measured ("off by exactly one at every n"). Experimentation without judgement means judging the idea by running the check, then keeping the result as evidence. Erasing throws away the measurement that points to the answer.</p></li>
+    <li><b>Seeds come before structure.</b><p>In gathering, fragments land loose. Questions form only once there is something for them to gather, and they form from the learner's marks rather than from a prepared outline. This is the board-level version of letting the work reveal itself.</p></li>
+    <li><b>Resting is a state of the world.</b><p>The learner can choose to rest. The board goes still, the fog closes in and Flutter stops talking. On return, one card the learner wrote comes back lit with a <b>&gt;</b>: the one most linked to the open question that has gone longest untouched.</p></li>
+    <li><b>Subtract for display, keep the history, then let go.</b><p>A solved question can be thinned to claim, picture and the one reason why. It then folds to a single line, and the fold opens the next question at the frontier. Nothing is deleted, and nothing is celebrated beyond the fold.</p></li>
+    <li><b>Silence is Flutter's default.</b><p>Each principle sets a rule for when he stays silent. He waits while the learner is typing, submerged or resting. He speaks after a pause, after a failure the learner didn't read, or after a mark of doubt. When he speaks it is one line: warmer or colder, or one Pólya question.</p></li>
+  </ol>
+</section>
+
+<section id="s-seeds">
+  <div class="sh"><span class="eyebrow">I · Seeds</span><h2>Collect before you organise</h2><span class="map">Flutter phase: gathering</span></div>
+  <div class="princ" data-p="seeds"></div>
+  <div class="sheet" id="seeds">
+    <div class="bar"><span class="lab">Live · gathering</span><button class="btn" id="seed-jot" type="button">Jot a fragment</button><button class="btn" id="seed-gather" type="button" disabled>Let questions gather them</button><button class="btn" id="seed-reset" type="button">Start over</button></div>
+    <div class="stage"><div class="prob2">1 + 3 + 5 + … + (2n − 1) = ?</div></div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say quiet" id="seed-say">(silent: nothing on the board yet)</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">Questions can only gather once four fragments exist. Fragments that fit no question stay loose rather than being forced into one.</p>
+  <div class="notes" data-ids="tuning-in awareness look-for-clues cloud-of-ideas intention"></div>
+</section>
+
+<section id="s-exp">
+  <div class="sh"><span class="eyebrow">II · Experimentation</span><h2>Wrong guesses stay as useful ink</h2><span class="map">Flutter phase: exploring</span></div>
+  <div class="princ" data-p="experimentation-without-judgement"></div>
+  <div class="sheet" id="ink">
+    <div class="bar"><span class="lab">Live · exploring</span>
+      <span class="seg" role="radiogroup" aria-label="What happens to failed guesses"><label><input type="radio" name="inkmode" id="ink-keep" value="keep" checked> keep ink</label><label><input type="radio" name="inkmode" id="ink-erase" value="erase"> erase failures</label></span>
+      <button class="btn" id="ink-next" type="button">Try the next guess</button><button class="btn" id="ink-reset" type="button">Start over</button></div>
+    <div class="stage">
+      <div class="row"><label for="ink-own">Or your own guess: S(n) =</label><input id="ink-own" placeholder="e.g. 2^n - 1" autocomplete="off" spellcheck="false"><button class="btn" id="ink-run" type="button">Run</button><span class="tally" id="ink-tally"></span></div>
+      <div id="ink-list" style="display:flex;flex-direction:column;gap:14px"></div>
+    </div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say quiet" id="ink-say">(silent: no guesses yet)</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">Each guess is checked against the true sum for n = 1…6. The italic line under a failure is computed from the differences, not written in advance.</p>
+  <div class="notes" data-ids="nothing-is-a-mistake reveal-itself beginners-mind rules opposite-is-true point-of-view the-ecstatic submersion"></div>
+</section>
+
+<section id="s-craft">
+  <div class="sh"><span class="eyebrow">III · Crafting</span><h2>Subtract down to the essence</h2><span class="map">Flutter phase: building</span></div>
+  <div class="princ" data-p="subtraction-essence"></div>
+  <div class="sheet" id="sub">
+    <div class="bar"><span class="lab">Live · building</span><label for="sub-r" style="display:inline-flex;gap:8px;align-items:center">Subtract <input type="range" id="sub-r" min="0" max="7" value="0" step="1"></label><span class="tally" id="sub-tally"></span><span class="seg"><label><input type="checkbox" id="sub-hide"> hide folded</label></span></div>
+    <div class="stage" id="sub-stage"></div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say" id="sub-say">If you had to keep one line, which?</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">Each step removes one card and gives the reason. The claim, the picture and the one reason why are never removed. Folded cards are still there; untick "hide folded" to see them.</p>
+  <div class="notes" data-ids="crafting momentum temperature collaboration"></div>
+</section>
+
+<section id="s-comp">
+  <div class="sh"><span class="eyebrow">IV · Completion</span><h2>Let it go, and the next question opens</h2><span class="map">Flutter phase: looking back</span></div>
+  <div class="princ" data-p="completion"></div>
+  <div class="sheet" id="go">
+    <div class="bar"><span class="lab">Live · looking back</span><button class="btn" id="go-polish" type="button">Polish once more</button><button class="btn" id="go-let" type="button">Let it go</button><button class="btn" id="go-reset" type="button">Start over</button></div>
+    <div class="stage">
+      <div class="q c" style="max-width:none"><span class="sig" id="go-sig">*</span><span class="k"><span class="g">?</span>Question</span><span id="go-head">What is 1 + 3 + … + (2n − 1)?</span></div>
+      <div class="fold" id="go-fold">▸ 5 ideas folded under this claim</div>
+      <div class="body" id="go-body">
+        <div class="c" style="max-width:none"><span class="k"><span class="g">◇</span>Example</span>1, 4, 9, 16, 25, 36</div>
+        <div class="c" style="max-width:none"><span class="k"><span class="g">◫</span>Diagram</span>each odd number wraps the last square in an L<span id="go-ls"></span></div>
+        <div class="c" style="max-width:none"><span class="sig">!</span><span class="k"><span class="g">–</span>Insight</span>n² + (2n + 1) = (n + 1)²</div>
+        <div class="c" style="max-width:none"><span class="k"><span class="g">✓</span>Check</span>holds at n = 1, and each L keeps it square, so it holds for every n</div>
+        <div class="polish" id="go-pol"></div>
+      </div>
+      <div class="next q c" style="max-width:none"><span class="sig">*</span><span class="k"><span class="g">?</span>New question, at the frontier</span>Does a picture like this one work for 1 + 2 + 3 + … + n?</div>
+    </div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say quiet" id="go-say">(silent: the learner is reading their finished claim)</span></div>
+  </div>
+  <div class="notes" data-ids="ego non-competition"></div>
+</section>
+
+<section id="s-world">
+  <div class="sh"><span class="eyebrow">The world</span><h2>Resting stills the board and brings one idea back</h2><span class="map">Flutter phase: resting · time away and incubation</span></div>
+  <div class="princ" data-p="time-away"></div>
+  <div class="sheet" id="rest">
+    <div class="bar"><span class="lab">Live · exploring → resting</span><button class="btn" id="rest-go" type="button">Rest</button><button class="btn" id="rest-back" type="button" disabled>Come back</button><button class="btn" id="rest-reset" type="button">Start over</button><span class="away" id="rest-away"></span></div>
+    <div class="stage" id="rest-stage"></div>
+    <table class="score" id="rest-score" hidden><thead><tr><th>Card</th><th>Links to *</th><th>Untouched</th><th>Score</th></tr></thead><tbody></tbody></table>
+    <div class="flutter"><span class="who"><svg class="mark breath" viewBox="0 0 18 12" aria-hidden="true"><path d="M9 6 C6 0 1 1 2 5 C3 9 7 8 9 6 C11 8 15 9 16 5 C17 1 12 0 9 6"/></svg></span><span class="say quiet" id="rest-say">(silent: the learner is working)</span></div>
+  </div>
+  <p class="mono" style="color:var(--ink3)">The card that returns: links to the current question × minutes untouched. That picks the idea that was most relevant and most forgotten. The time away is compressed here.</p>
+  <div class="notes" data-ids="everyone-creates the-source vessel-and-filter practice-habits distraction patience"></div>
+</section>
+
+<section id="s-coach">
+  <div class="sh"><span class="eyebrow">The coach</span><h2>When Flutter speaks, and when he doesn't</h2><span class="map">Flutter's stance, all phases</span></div>
+  <p>Rubin's principles mostly tell Flutter when to say nothing. Read in order, they make a short rule list: the first rule that matches decides. Set the board's state and watch which principle answers.</p>
+  <div class="sheet" id="coach">
+    <div class="bar"><span class="lab">Live · stance</span></div>
+    <div class="stage">
+      <div class="ctl">
+        <label for="co-phase">Phase<select id="co-phase"><option value="gathering">gathering</option><option value="exploring" selected>exploring</option><option value="building">building</option><option value="resting">resting</option><option value="looking back">looking back</option></select></label>
+        <label for="co-state">What the learner just did<select id="co-state">
+          <option value="typing">is typing</option>
+          <option value="marks" selected>made a few marks, then paused</option>
+          <option value="failed">ran a check that failed</option>
+          <option value="deleting">deleted three marks in a row</option>
+          <option value="insight">marked a ! insight</option>
+          <option value="same">tried the same kind of attempt again</option>
+          <option value="done">closed the question</option>
+        </select></label>
+        <label for="co-secs">Seconds since last mark: <span id="co-secs-v">30</span><input type="range" id="co-secs" min="0" max="240" step="5" value="30"></label>
+        <label for="co-stuck">Minutes without a warmer step: <span id="co-stuck-v">1</span><input type="range" id="co-stuck" min="0" max="15" step="1" value="1"></label>
+      </div>
+      <ol id="co-trace" aria-label="Rules checked in order"></ol>
+    </div>
+    <div class="flutter"><span class="who">Flutter</span><span class="say" id="co-say"></span></div>
+  </div>
+  <div class="notes" data-ids="self-doubt when-stuck"></div>
+</section>
+
+<section id="s-polya">
+  <div class="sh"><span class="eyebrow">Against Pólya</span><h2>Where Rubin and Pólya agree, and where they pull apart</h2></div>
+  <p>They mostly agree: Rubin's clue-following is Pólya's plausible reasoning, his time away is Pólya's "subconscious work", and his reversal is working backwards. They pull apart on tempo. Pólya's teacher asks a directed question at each step. Rubin waits, keeps judgement off, and lets the work set the plan.</p>
+  <p class="callout">Flutter settles it by phase. Rubin sets the stance in gathering, exploring and resting: open, patient, no verdicts on ideas. Pólya sets it in building and looking back, where every step gets a check. A pause is the hand-off. Flutter stays quiet while the learner is moving and asks one Pólya question once they stop.</p>
+  <div class="vs" id="vs"></div>
+</section>
+
+<footer>
+  <span>Summarised in our own words from Rick Rubin, <i>The Creative Act: A Way of Being</i> (Penguin Press, 2023), with Pólya's <i>How to Solve It</i> (1945) for comparison. Principle names are ours; some follow Rubin's chapter themes.</span>
+  <span>Data for the app: <span class="mono">research/rubin/principles.json</span>, with one entry per principle giving its signal, world behaviour, Flutter behaviour, when he stays silent, and its risk.</span>
+</footer>
+</main>
+
+<script id="pdata" type="application/json">{"source": "Rick Rubin, The Creative Act: A Way of Being (Penguin Press, 2023). Summarised in our own words for the Flutter app; no passages reproduced.", "phase_map": {"seeds": "gathering", "experimentation": "exploring", "crafting": "building", "completion": "looking back", "time away": "resting"}, "fields": {"id": "stable key for the app", "name": "short name", "rubin_phase": "Rubin's phase: seeds | experimentation | crafting | completion | all", "flutter_phase": "Flutter phase(s) where it applies: gathering | exploring | building | resting | looking back | all", "what": "the idea in Rubin's book, in 2-3 sentences of our own words", "for_discovery": "what it means for someone discovering a solution to a problem", "signal": "what on the board calls for this principle", "world": "how the board (look, motion, light/fog, pacing, shown/hidden) behaves", "flutter": "what Flutter does and says; silent_when lists when he says nothing", "risk": "how it could turn into decoration, vagueness or a drag on the learner", "polya": "agree | tension | both, with a note"}, "principles": [{"id": "everyone-creates", "name": "Everyone is a creator", "rubin_phase": "all", "flutter_phase": ["all"], "what": "Rubin opens by saying creativity is not a talent held by a few. Anyone who notices, chooses and makes something is already doing the creative act; the work is to do it with more attention.", "for_discovery": "Every learner is already a problem solver. They do not need to be told the answer to be capable of finding it; they need a place that treats their marks as real work.", "signal": "Session start; a learner apologising, typing 'I'm bad at this', or deleting their first mark.", "world": "The board opens with the learner's own words of the problem as the first ink, set in the same type as everything Flutter writes. No 'beginner mode' chrome, no levels.", "flutter": {"does": "Treats the learner's first fragment as a real contribution and builds on it by name.", "example": "You wrote '1, 4, 9'. That's a pattern somebody would stop for.", "silent_when": ["the learner is writing", "the learner has not yet made a mark"]}, "risk": "Becomes empty praise or a motivational banner. Keep it structural (their ink is first-class) not verbal.", "polya": {"relation": "agree", "note": "Pólya wrote for students, not geniuses; How to Solve It assumes anyone can learn the moves."}}, {"id": "tuning-in", "name": "Tuning in", "rubin_phase": "seeds", "flutter_phase": ["gathering", "exploring"], "what": "Ideas are signals already around us; the creator's job is to tune into them rather than force them. Receptivity is a skill: you turn down the noise so the faint signal can be heard.", "for_discovery": "Before attacking, look at the problem long enough to hear what it is already saying: the shape of small cases, the words in the statement, what feels odd.", "signal": "Fewer than ~3 examples on the board and the learner reaching for a formula or a run.", "world": "In gathering the board is quiet: no timers, no progress bars, generous whitespace around the problem. Small cases the learner computes are set close to the problem so they can be read together.", "flutter": {"does": "Asks to see more before deciding.", "example": "What do the first four cases look like, side by side?", "silent_when": ["the learner is producing examples on their own", "less than 20 s since the last mark"]}, "risk": "Mystical language ('listen to the problem') with no action. Always translate into a concrete move: more cases, read the statement again.", "polya": {"relation": "agree", "note": "Pólya's 'Understand the problem' and 'Draw a figure' are the same receptivity, made into steps."}}, {"id": "the-source", "name": "The source", "rubin_phase": "all", "flutter_phase": ["all"], "what": "Rubin describes ideas as coming from a source outside the self; the artist is a channel, not the owner. This takes the pressure off: you are not manufacturing the idea, you are letting it through.", "for_discovery": "Ideas will arrive from cases, analogies, accidents and rest, not only from effort. A learner who believes the answer must be squeezed out of their head gets stuck sooner.", "signal": "Learner stares at a blank region for a long time without marking anything.", "world": "Fog is not a wall but a field the answer is somewhere in. Ideas can surface from the fog (an old card drifting back) rather than only being typed.", "flutter": {"does": "Points outward, to material, not inward, to effort.", "example": "Is there a problem you've already solved that looks like this one?", "silent_when": ["always prefer silence to telling them to try harder"]}, "risk": "Mysticism that confuses learners who want rigour. Use the idea to shape behaviour, never as copy on the board.", "polya": {"relation": "tension", "note": "Pólya locates ideas in method (related problems, auxiliary elements). Rubin locates them in openness. Flutter uses Pólya's questions as the channels Rubin's ideas come through."}}, {"id": "awareness", "name": "Awareness", "rubin_phase": "seeds", "flutter_phase": ["gathering", "exploring"], "what": "Rubin treats noticing as the core practice: pay attention to small things without labelling them good or bad yet. Most raw material is missed, not absent.", "for_discovery": "The learner has usually already written the clue. The skill is noticing the one number that broke the pattern, or the word in the statement that was skipped.", "signal": "A fact on the board that contradicts or extends the current conjecture but has no link to it; a statement word not referenced by any card.", "world": "Unreferenced marks keep a faint underline until something links to them. Nothing new is added; what is already there becomes slightly more visible.", "flutter": {"does": "Points at the learner's own mark, never at something new.", "example": "Look again at what you got for n = 5.", "silent_when": ["the learner is already looking at it (hover or cursor nearby)", "the mark is under 30 s old"]}, "risk": "Highlighting turns into a hint system that gives the answer away. Only re-light the learner's own ink, at most one mark at a time.", "polya": {"relation": "agree", "note": "Pólya: 'Did you use all the data?' is awareness made into a checklist question."}}, {"id": "vessel-and-filter", "name": "The vessel and the filter", "rubin_phase": "all", "flutter_phase": ["all"], "what": "Each person is a vessel filled with what they have taken in, and a filter that shapes how it comes out. A richer vessel gives more to draw on; knowing your filter lets you see past its habits.", "for_discovery": "What the learner already knows (their vessel) is the main resource, and their habits (their filter: 'always try algebra first') can hide the easy route.", "signal": "Three or more attempts all of the same type (all algebra, all code) with no progress.", "world": "Card glyphs make the filter visible: a run of the same glyph (→ → →) reads as a pattern on the board without comment.", "flutter": {"does": "Names the habit once, gently, and offers the other register.", "example": "Three algebra tries. What would a picture of n = 3 look like?", "silent_when": ["attempts are varied", "the current approach is getting warmer"]}, "risk": "Becomes a learner profile or 'learning style' label. Only ever describe what is on this board.", "polya": {"relation": "agree", "note": "Pólya's 'Do you know a related problem?' draws on the vessel; 'Could you restate it?' changes the filter."}}, {"id": "look-for-clues", "name": "Look for clues", "rubin_phase": "seeds", "flutter_phase": ["gathering", "exploring"], "what": "The world keeps dropping hints: overheard phrases, coincidences, accidents. Rubin suggests treating them as messages worth following, even when the link is unclear.", "for_discovery": "Coincidences in small cases (all squares, all differences equal) are messages. Follow them before you can justify them.", "signal": "A regularity in the learner's examples (equal differences, perfect squares, symmetry) not yet written as a conjecture.", "world": "When two cards share a value or form, a faint whisper line can join them; it brightens only if the learner hovers either card.", "flutter": {"does": "Asks whether the coincidence is one.", "example": "1, 4, 9, 16. Coincidence?", "silent_when": ["the learner has already written the conjecture", "there is only one data point"]}, "risk": "Pareidolia: the board sees patterns everywhere and the learner chases noise. Only surface regularities that hold on every case shown.", "polya": {"relation": "agree", "note": "Pólya's Induction and Mathematical Induction chapter and his plausible reasoning books are exactly 'follow the clue, then check'."}}, {"id": "seeds", "name": "Seeds", "rubin_phase": "seeds", "flutter_phase": ["gathering"], "what": "The first phase of a work is collecting seeds: fragments, sketches, phrases, without deciding yet which will grow. Rubin warns against judging or organising too early, because you cannot know from a seed what it will become.", "for_discovery": "Early on, every small case, half-idea and odd observation should be written down loose. Structure (which question this answers) comes after there is enough to structure.", "signal": "Gathering phase; fewer than ~5 marks; the learner trying to name a method before having examples.", "world": "Fragments land loose near the problem in the order they were written, slightly irregular, no question headings yet. A question only gathers them once the learner names one or 4+ seeds share a theme.", "flutter": {"does": "Encourages quantity and leaves sorting for later.", "example": "Keep jotting. We'll see what they're about in a minute.", "silent_when": ["the learner is jotting", "the learner has fewer than 3 seeds and is still writing"]}, "risk": "Gathering drags on and the board becomes a junk drawer. Cap it: after ~6 seeds, or when the learner pauses, offer a question that gathers them.", "polya": {"relation": "both", "note": "Pólya also wants examples first, but he would ask 'What is the unknown?' right away. Flutter asks it after the seeds, not before."}}, {"id": "cloud-of-ideas", "name": "The cloud of ideas", "rubin_phase": "seeds", "flutter_phase": ["gathering", "exploring"], "what": "Rubin pictures ideas passing like clouds: if you do not catch one, it drifts on and someone else may catch it. Act when an idea arrives; do not assume it will wait.", "for_discovery": "A half-formed idea mid-calculation should be written down at once, even as a stub, or it is lost.", "signal": "The learner starts a sentence and abandons it; a typed fragment ending in '...'; speech pause in voice mode.", "world": "Any fragment can be dropped anywhere in one keystroke and stays as a small loose mark ( · ) at the edge of the lit area until picked up.", "flutter": {"does": "Never interrupts a learner mid-thought. If they stop mid-sentence, he waits, then offers to hold it.", "example": "Want me to pin that half-thought so it doesn't drift?", "silent_when": ["the learner is typing", "the learner is in a run of fast marks"]}, "risk": "Capture UI becomes clutter. Fragments untouched for a session fade into fog, not deleted.", "polya": {"relation": "agree", "note": "Pólya's 'Bright idea' entry: welcome it when it comes, then test it."}}, {"id": "practice-habits", "name": "Practice and habits", "rubin_phase": "all", "flutter_phase": ["all"], "what": "Rubin values steady routines over waiting for inspiration: show up, make the habit, let the work come. Habits are scaffolding that frees attention for the work.", "for_discovery": "The moves of problem solving (try small cases, draw it, check the extremes) become automatic with repetition; the app should make the same moves cheap every time.", "signal": "A returning learner; the same move used successfully across sessions.", "world": "The board's small grammar (glyphs, run button, fold) never changes between sessions, so the habit can form. No novelty for its own sake.", "flutter": {"does": "Recalls the learner's own move from earlier work, not a generic tip.", "example": "Last time small cases cracked it. Same here?", "silent_when": ["the learner already used the move", "first session"]}, "risk": "Streaks, badges and daily goals: gamification that rewards showing up over thinking. Do not add them.", "polya": {"relation": "agree", "note": "Pólya: you learn to solve problems by imitation and practice, like swimming."}}, {"id": "submersion", "name": "Submersion", "rubin_phase": "experimentation", "flutter_phase": ["exploring", "building"], "what": "Rubin recommends immersing in a body of work, a genre or a place until it soaks in. Depth of contact changes what you can make.", "for_discovery": "Spending real time inside the problem (many cases, many representations) builds the intuition from which the key idea comes.", "signal": "The learner is in a long uninterrupted stretch of productive marks.", "world": "Chrome recedes during a long stretch: edges dim, only the current question and its cards stay at full ink. Nothing animates.", "flutter": {"does": "Stays out of the way entirely.", "example": "", "silent_when": ["submersion is the state: say nothing until the learner pauses for more than ~45 s or asks"]}, "risk": "Focus mode hides things the learner needs. Dim, never hide, and only the far periphery.", "polya": {"relation": "agree", "note": "Pólya: 'Determination, hope, success' and his note that the problem must be wanted."}}, {"id": "self-doubt", "name": "Self-doubt", "rubin_phase": "all", "flutter_phase": ["exploring", "building"], "what": "Doubt about one's ability is normal and comes to everyone; Rubin separates doubting the work (useful) from doubting yourself (paralysing).", "for_discovery": "Doubting a claim is how you check it. Doubting yourself is how you stop. The board should invite the first and give no fuel to the second.", "signal": "Learner deletes several marks in a row; types 'this is stupid' or 'I give up'; a long idle after a counterexample.", "world": "Deleting is soft: struck cards stay as faint ink, so the record of effort is never emptied.", "flutter": {"does": "Redirects doubt from the person to the claim, and names the good part of the idea.", "example": "The guess failed at n = 1, but it got n = 2 to 5 right. That's a lot.", "silent_when": ["the learner is doubting a claim productively (writing a check)"]}, "risk": "Therapy talk. One sentence about the work, then back to the problem.", "polya": {"relation": "agree", "note": "Pólya: a failed attempt teaches something; the second rule is to sit tight and wait for the bright idea."}}, {"id": "distraction", "name": "Distraction", "rubin_phase": "all", "flutter_phase": ["exploring", "resting"], "what": "Rubin treats distraction two ways: as noise to remove, and as a tool, since occupying the busy mind with something simple lets the deeper mind work.", "for_discovery": "Interruptions break chains of reasoning; but a light diversion can also loosen a stuck mind.", "signal": "Notifications or UI events while the learner is mid-chain; or a stuck learner who has been grinding for 10+ minutes.", "world": "Nothing moves on the board unless the learner caused it. In resting, the board offers one quiet, unrelated hand task (re-copy the problem, sketch n = 6) if the learner wants one.", "flutter": {"does": "Never interrupts. When stuck long, he can suggest stepping away rather than a hint.", "example": "You've been on this a while. Walk away for five minutes?", "silent_when": ["the learner is mid-chain"]}, "risk": "'Distraction' activities become mini-games. Keep them as plain, optional hand work on the same problem.", "polya": {"relation": "both", "note": "Pólya mentions subconscious work but focuses on staying on task; Rubin legitimises deliberate diversion."}}, {"id": "rules", "name": "Rules, and breaking them", "rubin_phase": "experimentation", "flutter_phase": ["exploring"], "what": "Every craft carries inherited rules; Rubin says to know them, notice which ones you follow unconsciously, and test what happens when you drop one. Many rules are just habits with authority.", "for_discovery": "Hidden assumptions ('n must be a whole number', 'the answer is a formula') often block discovery. Dropping one deliberately is a legitimate move.", "signal": "The learner is stuck and the board shows an assumption they added that the problem does not state.", "world": "Conditions of the problem are shown as separate, toggleable phrases on the problem card. Dropping one greys it, it does not erase it.", "flutter": {"does": "Asks which rule is actually given.", "example": "Does the problem say it has to be a formula?", "silent_when": ["the learner is not stuck", "the assumption is in the problem statement"]}, "risk": "Encouraging rule-breaking where the rule is the point (a proof must be rigorous). Only on assumptions the learner added, never on the problem's conditions or on logic.", "polya": {"relation": "agree", "note": "Pólya: 'Keep only part of the condition, drop the other part' is the same move, named."}}, {"id": "opposite-is-true", "name": "The opposite may be true", "rubin_phase": "experimentation", "flutter_phase": ["exploring"], "what": "Rubin suggests trying the reverse of whatever you believe is right, because conviction is often just habit; sometimes the inverse turns out better.", "for_discovery": "Work backwards from the goal, try to disprove instead of prove, or assume the answer and see what it implies.", "signal": "Several forward attempts at a conjecture with no progress.", "world": "A reversed card (↻ reframing) is drawn mirrored in position: placed on the far side of the question from the attempts it reverses.", "flutter": {"does": "Offers the reversal as a question, once.", "example": "What if you start from n² and take it apart?", "silent_when": ["forward progress is being made"]}, "risk": "Contrarian noise. One reversal per stuck spell, never as a reflex.", "polya": {"relation": "agree", "note": "Pólya's 'Working backwards' (Pappus) is the precise version."}}, {"id": "beginners-mind", "name": "Beginner's mind", "rubin_phase": "experimentation", "flutter_phase": ["gathering", "exploring"], "what": "Experts often stop seeing; Rubin values approaching each project as if new, without assuming what can't be done. Naive questions open doors.", "for_discovery": "Ask the obvious question ('why squares at all?') that someone who 'knows the method' would skip.", "signal": "The learner jumps straight to a recalled technique without examples; or recites a formula without being able to say why.", "world": "The problem card stays at the top of the lit region throughout, in plain words, never replaced by a symbolic restatement.", "flutter": {"does": "Asks the naive question, sincerely, as if he does not know.", "example": "Why would odd numbers make squares at all?", "silent_when": ["the learner is already asking why"]}, "risk": "Feigned ignorance reads as condescending. Flutter asks naive questions about the mechanism, never pretends not to know facts.", "polya": {"relation": "agree", "note": "Pólya: 'Go back to definitions'."}}, {"id": "experimentation-without-judgement", "name": "Experimentation without judgement", "rubin_phase": "experimentation", "flutter_phase": ["exploring"], "what": "In the second phase you try everything the seed might become, and you do not judge while trying. Judging too early shuts down options that might have been the work.", "for_discovery": "Wrong guesses are data. A failed formula tells you how far off you are and where; erasing it throws away the measurement.", "signal": "An attempt or conjecture fails a check.", "world": "Failed attempts stay as ink. The failing case is marked × in red and the card keeps its place; nothing is erased. The red mark carries the specific failure, which can be linked to the next attempt.", "flutter": {"does": "Reads the failure for information: warmer or colder, and what it measured.", "example": "Colder at n = 1, warmer everywhere else. Off by exactly one?", "silent_when": ["the learner reads the failure themselves and writes the next attempt within ~20 s"]}, "risk": "A board full of red becomes discouraging or unreadable. Folded under the question once a later attempt succeeds; still one click away.", "polya": {"relation": "both", "note": "Pólya checks every step; Rubin suspends judgement. Resolution: suspend judgement on ideas, never on checks. The check runs; the verdict does not erase."}}, {"id": "reveal-itself", "name": "Let the work reveal itself", "rubin_phase": "experimentation", "flutter_phase": ["exploring", "building"], "what": "Rubin describes the work as telling you what it wants to be; the maker follows rather than dictates. Plans are hypotheses about the work, held loosely.", "for_discovery": "The solution's shape often emerges from cases and is only then planned. Let the problem suggest the method (a picture, a recursion) rather than forcing a chosen one.", "signal": "The learner's plan and their evidence diverge: e.g., planned induction but the examples keep suggesting a picture.", "world": "Questions are not pre-laid; they appear at the frontier where the learner's marks suggest them. The map grows from the work.", "flutter": {"does": "Points at what the evidence suggests, without overriding the learner's plan.", "example": "Your sketches keep coming out as L-shapes. Is that telling you something?", "silent_when": ["the plan and the evidence agree"]}, "risk": "Wandering with no direction. Always one open question marked * as the current one.", "polya": {"relation": "tension", "note": "Pólya: 'Devise a plan'. Rubin: let the plan come from the work. Flutter: plan in building, follow in exploring."}}, {"id": "patience", "name": "Patience", "rubin_phase": "all", "flutter_phase": ["exploring", "resting"], "what": "Rubin treats patience as a working method, not a virtue: some ideas take as long as they take, and rushing produces a weaker version.", "for_discovery": "The key idea may not come in this sitting. Not knowing yet is a normal state, not failure.", "signal": "Long time on one question; repeated near-misses.", "world": "No countdowns, no time pressure anywhere. Time spent is shown only as how much ground is lit.", "flutter": {"does": "Waits longer than feels natural before speaking.", "example": "", "silent_when": ["default: Flutter's silence threshold rises the longer the learner is productively working"]}, "risk": "Patience as an excuse for an absent coach while the learner is genuinely lost. If idle and no new marks for ~2 min, offer one question.", "polya": {"relation": "tension", "note": "Pólya's teacher intervenes 'unobtrusively' but steadily with questions. Rubin would wait more. Flutter waits for a pause, then asks one."}}, {"id": "nothing-is-a-mistake", "name": "Nothing is a mistake", "rubin_phase": "experimentation", "flutter_phase": ["exploring", "building"], "what": "Accidents in the studio are often the best part; Rubin keeps them rather than correcting them. A mistake is just an outcome you didn't plan.", "for_discovery": "An arithmetic slip that produces a surprising number is worth one look before fixing: sometimes the wrong case is the interesting one.", "signal": "A computation produces an unexpected value.", "world": "Red is used only for mistakes, and red never erases: corrected marks are struck through, with the corrected value next to them.", "flutter": {"does": "Distinguishes slips (fix and move on) from surprises (look closer).", "example": "That 10 is a slip. But what would have to be true for it to be 10?", "silent_when": ["the slip is trivial and the learner already fixed it"]}, "risk": "Valorising errors in proofs. In building, a mistake in logic is a mistake; the red pen marks it.", "polya": {"relation": "both", "note": "Pólya welcomes errors in heuristic work but demands rigour in the final argument. Both views live in Flutter by phase."}}, {"id": "crafting", "name": "Crafting", "rubin_phase": "crafting", "flutter_phase": ["building"], "what": "The third phase is building the chosen idea out carefully. It is less exciting than experimentation and needs discipline; the free exploration is now narrowed.", "for_discovery": "Turning a conjecture into a proof or working program: one line at a time, each justified. Exploration closes.", "signal": "A conjecture survives all checks and the learner chooses to prove or build it.", "world": "Building mode narrows the lit area to the chosen claim and its supporting cards; other branches dim to fog. Flutter's red pen becomes available.", "flutter": {"does": "Marks gaps in red with a question, one at a time; does not fill them.", "example": "This step: why does adding 2n+1 keep it square?", "silent_when": ["each step is justified", "the learner is mid-line"]}, "risk": "Becomes a grading pass. Mark only gaps, never style.", "polya": {"relation": "agree", "note": "Pólya's 'Carrying out the plan: check each step' is crafting."}}, {"id": "momentum", "name": "Momentum", "rubin_phase": "crafting", "flutter_phase": ["building"], "what": "Rubin advises keeping things moving in the build: if one detail blocks you, mark it and continue, because a stalled project loses its energy.", "for_discovery": "A proof with one hard step can be written around a marked gap; the rest often clarifies what the gap needs.", "signal": "The learner sits on one step for minutes while later steps are clear.", "world": "A gap can be written as a bracketed placeholder [ ] that holds a step's place; the build continues below it and the gap stays visibly open.", "flutter": {"does": "Offers to hold the gap.", "example": "Leave that step as a gap and do the rest?", "silent_when": ["the stuck step is the only step left"]}, "risk": "Gaps never get closed. A claim cannot fold (complete) while it holds an open gap.", "polya": {"relation": "both", "note": "Pólya: check each step as you go. Rubin: keep moving. Flutter allows gaps but never a closed claim with one."}}, {"id": "temperature", "name": "Temperature", "rubin_phase": "crafting", "flutter_phase": ["exploring", "building"], "what": "Rubin watches the energy of a project: when excitement cools, the work usually needs a change of approach or a break, not more force.", "for_discovery": "A learner's engagement level is a signal: falling speed and shorter marks mean the current path is cooling.", "signal": "Marks getting shorter and slower; repeated small edits to the same card.", "world": "The board itself does not change colour with mood; temperature is read, not displayed.", "flutter": {"does": "Uses only 'warmer/colder' about the idea, never about the learner, and suggests a change of approach when things cool.", "example": "Colder. Try a different picture?", "silent_when": ["the learner is warm and moving"]}, "risk": "A visible mood meter. Never show it.", "polya": {"relation": "agree", "note": "Pólya's 'hope' and his remark that interest must be sustained."}}, {"id": "subtraction-essence", "name": "Subtraction and essence", "rubin_phase": "crafting", "flutter_phase": ["building", "looking back"], "what": "Rubin is known for stripping a recording to what is essential; he asks what each element adds and removes what adds nothing. The work is finished when nothing more can be taken away.", "for_discovery": "A solution is understood when it fits on one line plus one picture. Removing scaffolding reveals the key idea.", "signal": "A question is answered and its region holds many cards (more than ~6).", "world": "The board offers to subtract: cards that no other card depends on fade first, then folded attempts, until only the claim, the key insight (!) and the one check remain. Nothing is deleted; folded cards are a click away.", "flutter": {"does": "Asks what the essential step was; does not do the subtraction for them.", "example": "If you had to keep one line, which?", "silent_when": ["the learner is subtracting"]}, "risk": "Minimalism that hides the path, so looking back has nothing to look at. Subtract on display only; keep the full history.", "polya": {"relation": "agree", "note": "Pólya: 'Can you see it at a glance?' in looking back."}}, {"id": "collaboration", "name": "Collaboration", "rubin_phase": "crafting", "flutter_phase": ["all"], "what": "In collaboration the aim is the best work, not the win; Rubin values people who serve the work over their ego, and who say what they really perceive.", "for_discovery": "Flutter and the learner (and peers) serve the solution, not each other's credit. Disagreement about the work is welcome.", "signal": "Learner and Flutter disagree about a step; multiple learners on a board.", "world": "Flutter's ink is visibly different (smaller, his own side or margin), but no score of who contributed what.", "flutter": {"does": "Says honestly when he thinks something is wrong, with calibrated confidence, and defers when the learner has a better route.", "example": "I'd bet it holds, maybe 80%. Want to try n = 0?", "silent_when": ["the learner is arguing with themself productively"]}, "risk": "Flutter agrees to be nice. Honesty is the service.", "polya": {"relation": "agree", "note": "Pólya's teacher 'helps, but not too much and not too little'."}}, {"id": "ego", "name": "Ego", "rubin_phase": "all", "flutter_phase": ["building", "looking back"], "what": "Ego wants credit, certainty and to be right, which pulls the maker away from what the work needs. Rubin advises setting it aside.", "for_discovery": "Attachment to one's conjecture prevents checking it honestly. Flutter's ego would make him reveal the answer to look clever.", "signal": "The learner refuses to run a check on their favourite conjecture; Flutter is tempted to explain.", "world": "No scores, rankings, or 'solved in X minutes'. Completion is shown as a folded claim, not a trophy.", "flutter": {"does": "Never shows off. His speed goes into choosing what not to say. Credits the learner by quoting their marks.", "example": "", "silent_when": ["whenever saying it would mainly show what he knows"]}, "risk": "A self-effacing coach becomes useless. Humble in tone, never vague in content.", "polya": {"relation": "agree", "note": "Pólya: the student should get the idea, so it feels like theirs."}}, {"id": "completion", "name": "Completion and letting go", "rubin_phase": "completion", "flutter_phase": ["looking back"], "what": "Rubin says a work is done when it is released, not when it is perfect; release makes room for the next work. Holding on to polish becomes a way of avoiding finishing.", "for_discovery": "When the claim is proved, fold it and move on; the closed question becomes ground for the next one. The next question is the reward.", "signal": "A claim is checked with no open gaps; the learner keeps polishing a solved question.", "world": "The question folds into a one-line claim with its key picture; from the fold, the frontier opens one new question nearby (a generalisation or neighbour) in the fog.", "flutter": {"does": "Marks the moment once, briefly, then asks one 'looking back' question or points at the next question.", "example": "Done. Does the same trick work for 1 + 2 + … + n?", "silent_when": ["the learner is reading their finished claim"]}, "risk": "Celebration effects (confetti) that are decoration. The fold is the celebration.", "polya": {"relation": "agree", "note": "Pólya's Looking Back: 'Can you use the result for some other problem?' is the opening of the next question."}}, {"id": "time-away", "name": "Time away and incubation", "rubin_phase": "all", "flutter_phase": ["resting"], "what": "Rubin recommends stepping back from a work: the mind keeps working on it, and you return with fresh eyes. Distance is part of the process, not a break from it.", "for_discovery": "Incubation is real: unconscious work during rest often produces the key idea. The board should support leaving and coming back.", "signal": "Learner idle for long stretches after a stuck period; learner chooses Rest; returning after hours or days.", "world": "Resting stills the world: motion stops, ink lowers in contrast, fog thickens over everything except the current question. On return, one card the learner wrote (the one most connected to the open question but least recently touched) comes back lit, marked >.", "flutter": {"does": "Silent through rest. On return, at most one line pointing at the returned card.", "example": "You wrote this before you left.", "silent_when": ["during rest, always"]}, "risk": "Rest becomes a feature with a timer and notifications. No reminders; the board simply waits.", "polya": {"relation": "agree", "note": "Pólya's 'Subconscious work' entry: sleep on it, come back."}}, {"id": "when-stuck", "name": "When stuck", "rubin_phase": "all", "flutter_phase": ["exploring", "building"], "what": "Rubin's remedies for blocks are changes, not force: change the context (a new room, a new listening setting), lower the stakes, try the opposite, or leave and return.", "for_discovery": "Change the representation (number to picture to code), change the problem (specialise, generalise), or rest.", "signal": "No warmer step for ~3 min; repeated identical attempts.", "world": "The board can switch representation of the current question (list of cases ↔ picture ↔ code), shown as the same cards redrawn.", "flutter": {"does": "Offers one change of context, not a hint about the content.", "example": "Draw n = 3 instead of computing it?", "silent_when": ["the learner is still trying something new each time"]}, "risk": "A menu of unblock tricks. Offer one, the smallest.", "polya": {"relation": "agree", "note": "Pólya's 'Variation of the problem' is the systematic version."}}, {"id": "intention", "name": "Intention", "rubin_phase": "all", "flutter_phase": ["gathering"], "what": "Rubin cares about the intention behind a work more than technique; the energy you bring shapes what you make.", "for_discovery": "Why does the learner want this? A learner who wants to understand works differently from one who wants the answer for a test.", "signal": "Session start, when the learner states a goal.", "world": "The learner's goal, in their words, sits faintly under the problem.", "flutter": {"does": "Asks once at the start what they want to come away with, then adapts pacing.", "example": "Understand it, or just need it to work today?", "silent_when": ["the goal is already stated"]}, "risk": "Intake questionnaire. One question, optional.", "polya": {"relation": "agree", "note": "Pólya: the problem must be wanted."}}, {"id": "point-of-view", "name": "Point of view and context", "rubin_phase": "experimentation", "flutter_phase": ["exploring"], "what": "Rubin changes listening contexts (car, quiet room, loud) to hear a piece differently; the same work sounds different from another seat.", "for_discovery": "Seeing the same problem from another angle (n as width of a square, not a count) is often the step.", "signal": "The learner has only one representation of the problem on the board.", "world": "Zoom levels act as contexts: far out, cards collapse into their glyphs, showing the shape of the reasoning; close in, the details.", "flutter": {"does": "Asks how it looks from somewhere else.", "example": "What does it look like as dots?", "silent_when": ["more than one representation is already present"]}, "risk": "Zoom as a gimmick. Each zoom level must show something real.", "polya": {"relation": "agree", "note": "Pólya: 'Could you restate the problem? Could you restate it still differently?'"}}, {"id": "the-ecstatic", "name": "The ecstatic signal", "rubin_phase": "experimentation", "flutter_phase": ["exploring", "building"], "what": "Rubin trusts a bodily sense of rightness when something works, a jolt that tells you before reasons do.", "for_discovery": "The 'aha' is a signal worth marking, but it must be checked.", "signal": "The learner writes an insight quickly after a long stretch; types '!' or 'oh'.", "world": "The learner can mark an insight with ! in the margin; the mark appears at once, without animation.", "flutter": {"does": "Shares the moment briefly, then asks for the check.", "example": "That's the idea. Check it on n = 6?", "silent_when": ["the learner is already checking"]}, "risk": "Celebrating unchecked insights. The ! mark is not ✓.", "polya": {"relation": "both", "note": "Pólya welcomes the bright idea but insists on proof; 'looks right' is a plausible inference only."}}, {"id": "non-competition", "name": "Non-competition", "rubin_phase": "completion", "flutter_phase": ["looking back"], "what": "Rubin sees art as not a contest; comparing yourself with others distracts from your own work.", "for_discovery": "Speed and comparison to other learners are irrelevant to discovery.", "signal": "Any feature that would compare.", "world": "No leaderboards, timings or percentiles.", "flutter": {"does": "Never compares the learner to others.", "example": "", "silent_when": ["always about other people's speed"]}, "risk": "None; this is a constraint, not a feature.", "polya": {"relation": "agree", "note": "Pólya's concern is the solver's own progress."}}]}</script>
+<script>
+(function(){
+const D = JSON.parse(document.getElementById('pdata').textContent);
+const P = {}; D.principles.forEach(p => P[p.id] = p);
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const say = (el, txt, quiet) => { el.textContent = txt; el.classList.toggle('quiet', !!quiet); };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* principle blocks and compact cards, from the same data the app will read */
+document.querySelectorAll('.princ[data-p]').forEach(el => {
+  const p = P[el.dataset.p];
+  el.innerHTML = `<p>${esc(p.what)}</p><dl>
+    <dt>For discovery</dt><dd>${esc(p.for_discovery)}</dd>
+    <dt>Board signal</dt><dd>${esc(p.signal)}</dd>
+    <dt>The world</dt><dd>${esc(p.world)}</dd>
+    <dt>Flutter</dt><dd>${esc(p.flutter.does)}${p.flutter.example ? ` <i>“${esc(p.flutter.example)}”</i>` : ''} Silent when ${esc(p.flutter.silent_when.join('; '))}.</dd>
+    <dt>Risk</dt><dd>${esc(p.risk)}</dd>
+    <dt>Pólya · ${esc(p.polya.relation)}</dt><dd>${esc(p.polya.note)}</dd></dl>`;
+});
+document.querySelectorAll('.notes[data-ids]').forEach(el => {
+  el.innerHTML = el.dataset.ids.split(' ').map(id => {
+    const p = P[id];
+    return `<details class="pn"><summary><h3>${esc(p.name)}</h3><p>${esc(p.what)}</p></summary><dl>
+      <dt>For discovery</dt><dd>${esc(p.for_discovery)}</dd>
+      <dt>Board signal</dt><dd>${esc(p.signal)}</dd>
+      <dt>The world</dt><dd>${esc(p.world)}</dd>
+      <dt>Flutter</dt><dd>${esc(p.flutter.does)}${p.flutter.example ? ` <i>“${esc(p.flutter.example)}”</i>` : ''}</dd>
+      <dt>Silent when</dt><dd>${esc(p.flutter.silent_when.join('; '))}</dd>
+      <dt>Risk</dt><dd>${esc(p.risk)}</dd>
+      <dt>Pólya · ${esc(p.polya.relation)}</dt><dd>${esc(p.polya.note)}</dd>
+      <dt>Phase</dt><dd>${esc(p.rubin_phase)} → ${esc(p.flutter_phase.join(', '))}</dd></dl></details>`;
+  }).join('');
+});
+$('#vs').innerHTML = D.principles.filter(p => p.polya.relation !== 'agree').map(p =>
+  `<div class="r"><b>${esc(p.name)} <span class="chip">${p.polya.relation === 'tension' ? 'pulls apart' : 'agree, with a catch'}</span></b><span>${esc(p.polya.note)}</span></div>`).join('');
+
+/* L-shape picture: odd numbers as nested Ls around a square */
+function lsvg(n, s){
+  s = s || 9; let r = '';
+  for (let i=0;i<n;i++) for (let j=0;j<n;j++){
+    const k = Math.max(i,j);
+    r += `<circle cx="${j*s+s/2}" cy="${(n-1-i)*s+s/2}" r="${s*0.28}" fill="${k%2? 'var(--ink3)':'var(--ink)'}"/>`;
+  }
+  return `<svg class="ls" width="${n*s}" height="${n*s}" viewBox="0 0 ${n*s} ${n*s}" role="img" aria-label="${n} by ${n} square of dots in nested L shapes">${r}</svg>`;
+}
+
+/* ---------- I. Seeds ---------- */
+(function(){
+  const sheet = $('#seeds'), stage = sheet.querySelector('.stage'), sayEl = $('#seed-say');
+  const F = [
+    {g:'◇', k:'Example', t:'n = 1 → 1', q:0},
+    {g:'◇', k:'Example', t:'n = 2 → 1 + 3 = 4', q:0},
+    {g:'·', k:'Fragment', t:'something about stairs?', q:1},
+    {g:'◇', k:'Example', t:'n = 3 → 9', q:0},
+    {g:'–', k:'Observation', t:'all perfect squares so far', q:0},
+    {g:'–', k:'Observation', t:'each odd number is the gap between two squares', q:1},
+    {g:'·', k:'Fragment', t:'what if n = 0?', q:-1},
+    {g:'·', k:'Fragment', t:'dots in a grid?', q:1}
+  ];
+  const loose = [[58,6,-1.2],[8,30,.8],[52,30,1.4],[30,52,-.6],[66,55,.5],[6,72,-1],[40,78,1.1],[70,82,-.4]];
+  const Q = [{t:'What does the sum come to?', x:4, y:16}, {t:'Why would odd numbers build squares?', x:52, y:16}];
+  let n = 0, gathered = false, els = [], qhs = [];
+  function reset(){
+    stage.querySelectorAll('.c').forEach(e => e.remove());
+    els = []; n = 0; gathered = false; sheet.classList.remove('gathered');
+    qhs = Q.map((q,i) => { const d = document.createElement('div'); d.className='c q qh'; d.style.left=q.x+'%'; d.style.top=q.y+'%';
+      d.innerHTML = `<span class="sig">${i===0?'*':''}</span><span class="k"><span class="g">?</span>Question</span>${q.t}`; stage.appendChild(d); return d; });
+    $('#seed-jot').disabled = false; $('#seed-gather').disabled = true;
+    say(sayEl, '(silent: nothing on the board yet)', true);
+  }
+  function place(el, x, y, r){ el.style.left = x+'%'; el.style.top = y+'%'; el.style.transform = `rotate(${r}deg)`; }
+  function flip(el, fn){
+    const a = el.getBoundingClientRect(); fn(); const b = el.getBoundingClientRect();
+    if (reduce) return;
+    el.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px) ${el.dataset.rot0||''}`},{transform:el.style.transform||'none'}],{duration:900,easing:'cubic-bezier(.2,.7,.2,1)'});
+  }
+  $('#seed-jot').onclick = () => {
+    if (n >= F.length) return;
+    const f = F[n], el = document.createElement('div');
+    el.className = 'c'; el.innerHTML = `<span class="k"><span class="g">${f.g}</span>${f.k}</span>${f.t}`;
+    const [x,y,r] = loose[n]; place(el,x,y,r); el.dataset.rot0 = `rotate(${r}deg)`;
+    el.style.opacity = 0; stage.appendChild(el); requestAnimationFrame(()=> el.style.opacity = 1);
+    els.push(el); n++;
+    if (gathered) arrange();
+    if (n < 3) say(sayEl, '(silent: the learner is jotting)', true);
+    else if (n < 4) say(sayEl, 'Keep jotting. We’ll see what they’re about in a minute.');
+    else if (!gathered) say(sayEl, 'Some of these seem to be asking the same thing.');
+    $('#seed-gather').disabled = n < 4 || gathered;
+    if (n >= F.length) $('#seed-jot').disabled = true;
+  };
+  function arrange(){
+    const col = [0,0], y0 = [30,30];
+    els.forEach((el,i) => {
+      const f = F[i];
+      flip(el, () => {
+        if (f.q < 0) { place(el, 4, 86, 0); el.style.opacity = .55; return; }
+        place(el, Q[f.q].x + 2, y0[f.q] + col[f.q]*13, 0); col[f.q]++;
+      });
+    });
+  }
+  $('#seed-gather').onclick = () => {
+    gathered = true; sheet.classList.add('gathered'); arrange(); $('#seed-gather').disabled = true;
+    say(sayEl, n >= 7 ? 'Two questions. “What if n = 0?” fits neither yet, so it stays loose.' : 'Two questions so far. Keep jotting; new fragments find their place.');
+  };
+  $('#seed-reset').onclick = reset; reset();
+})();
+
+/* ---------- II. Ink stays ---------- */
+(function(){
+  const list = $('#ink-list'), sayEl = $('#ink-say'), tally = $('#ink-tally');
+  const truth = n => n*n;
+  const preset = ['2n - 1', '3n - 2', 'n^2 + 1', 'n^2'];
+  let pi = 0, clues = 0, tried = 0, lastMeas = [];
+  const mode = () => document.querySelector('input[name=inkmode]:checked').value;
+  function compile(src){
+    const s = src.trim().replace(/\s+/g,'');
+    if (!s || !/^[0-9n+\-*/^().]+$/.test(s)) return null;
+    let js = s.replace(/(\d)(n|\()/g,'$1*$2').replace(/\)(n|\d|\()/g,')*$1').replace(/n(\d|\(|n)/g,'n*$1').replace(/\^/g,'**');
+    try { const f = new Function('n','return ('+js+');'); f(1); return f; } catch(e){ return null; }
+  }
+  function measure(d){
+    if (d.every(x=>x===0)) return null;
+    if (d.every(x=>x===d[0])) return `off by exactly ${Math.abs(d[0])} at every n (${d[0]>0?'too high':'too low'}): right shape, wrong constant.`;
+    let m = 0; while (d[m]===0) m++;
+    const t = d.slice(m), pre = m ? `agrees up to n = ${m}, then ` : '';
+    const grow = t.every((x,i)=> i===0 || Math.abs(x) > Math.abs(t[i-1]));
+    if (t.every(x=>x<0) && grow) return pre + 'falls further behind each step: the real sum grows faster than this.';
+    if (t.every(x=>x>0) && grow) return pre + 'pulls further ahead each step: the real sum grows slower than this.';
+    return pre + 'misses unevenly: differences ' + t.join(', ') + '.';
+  }
+  function run(src){
+    const f = compile(src);
+    if (!f){ say(sayEl, 'I can’t read that one. Use n, numbers, + − * / ^ and brackets.', false); return; }
+    tried++;
+    const ns = [1,2,3,4,5,6], vals = ns.map(f), d = vals.map((v,i)=> Math.round((v - truth(ns[i]))*1000)/1000);
+    const fails = d.filter(x=>x!==0).length, m = measure(d);
+    const el = document.createElement('div');
+    el.className = 'c' + (m ? ' counter' : '');
+    el.innerHTML = `<span class="k"><span class="g">${m?'×':'→'}</span>${m?'Counterexample':'Attempt'}</span><pre>S(n) = ${esc(src.trim())}</pre>
+      <div class="cases">${ns.map((n,i)=>`<span class="${d[i]?'x':''}">n=${n}: ${+vals[i].toFixed(3)}${d[i]?' ≠ '+truth(n):' ✓'}</span>`).join('')}</div>
+      ${m ? `<div class="meas">– ${m}</div>` : `<div class="meas">✓ matches every case shown. Now: why?</div>`}`;
+    list.appendChild(el);
+    if (m){
+      if (mode()==='keep'){ clues++; lastMeas.push(m); }
+      else setTimeout(()=>{ el.classList.add('gone'); setTimeout(()=> el.remove(), 750); }, 900);
+    }
+    tally.innerHTML = `<b>${mode()==='keep'?clues:0}</b> failures kept as clues · ${tried} tried`;
+    if (!m){
+      say(sayEl, mode()==='keep' && clues ? `Warmer. And your ${clues} crossed-out guess${clues>1?'es':''} told you the shape before this one confirmed it.` : 'Warm. It fits, but with nothing left on the board, where did it come from?');
+    } else if (mode()==='erase'){
+      say(sayEl, '(nothing to point at: the evidence was erased)', true);
+    } else if (/exactly/.test(m)){
+      say(sayEl, 'Colder by a constant, warmer on shape. What would fix the constant?');
+    } else if (/behind/.test(m)){
+      say(sayEl, 'Colder. It falls behind more each step. Faster than linear?');
+    } else say(sayEl, 'Colder. Which case broke it first?');
+  }
+  $('#ink-next').onclick = () => { if (pi < preset.length) run(preset[pi++]); if (pi>=preset.length) $('#ink-next').disabled = true; };
+  $('#ink-run').onclick = () => run($('#ink-own').value);
+  $('#ink-own').addEventListener('keydown', e => { if (e.key==='Enter') run(e.target.value); });
+  document.querySelectorAll('input[name=inkmode]').forEach(r => r.onchange = reset);
+  function reset(){ list.innerHTML=''; pi=0; clues=0; tried=0; lastMeas=[]; $('#ink-next').disabled=false; tally.textContent='';
+    say(sayEl, mode()==='keep' ? '(silent: no guesses yet)' : '(silent: no guesses yet. Failures will be erased in this mode.)', true); }
+  $('#ink-reset').onclick = reset; reset();
+})();
+
+/* ---------- III. Subtraction ---------- */
+(function(){
+  const stage = $('#sub-stage'), sayEl = $('#sub-say'), r = $('#sub-r');
+  const C = [
+    {id:'claim', g:'△', k:'Claim', t:'1 + 3 + … + (2n − 1) = n²', keep:true},
+    {id:'pic', g:'◫', k:'Diagram', t:'each odd number wraps the last square in an L', keep:true, svg:true},
+    {id:'ins', g:'–', k:'Insight', sig:'!', t:'n² + (2n + 1) = (n + 1)²', keep:true},
+    {id:'stairs', g:'·', k:'Fragment', t:'something about stairs?', why:'loose: no card links to it'},
+    {id:'lin', g:'×', k:'Counterexample', red:true, t:'S = 3n − 2 fails at n = 3', why:'superseded: the claim carries what it measured'},
+    {id:'plus1', g:'×', k:'Counterexample', red:true, t:'S = n² + 1 is off by one everywhere', why:'superseded: it pointed at n², which the claim now states'},
+    {id:'cases', g:'◇', k:'Example', t:'n = 1…4 → 1, 4, 9, 16', why:'absorbed: the claim covers every case'},
+    {id:'obs', g:'–', k:'Observation', t:'all perfect squares so far', why:'absorbed: the claim says it in general'},
+    {id:'chk6', g:'✓', k:'Check', t:'ran n = 1…6, all match', why:'folded into the ✓ on the claim'},
+    {id:'ind', g:'✓', k:'Check', t:'true at n = 1; each L keeps it square', why:'folded into the ✓ on the claim: the insight is the reason'}
+  ];
+  const order = ['stairs','lin','plus1','chk6','cases','obs','ind'];
+  r.max = order.length;
+  stage.innerHTML = C.map(c => `<div class="c${c.red?' counter':''}" data-id="${c.id}">${c.sig?`<span class="sig">${c.sig}</span>`:''}<span class="k"><span class="g">${c.g}</span>${c.k}</span><span class="${c.id==='claim'?'claimline':''}">${c.t}<span class="ok"></span></span>${c.svg?lsvg(5,10):''}<div class="why"></div></div>`).join('');
+  function upd(){
+    const k = +r.value, off = new Set(order.slice(0,k));
+    stage.querySelectorAll('.c').forEach(el => {
+      const c = C.find(x=>x.id===el.dataset.id), o = off.has(c.id);
+      el.classList.toggle('off', o); el.querySelector('.why').textContent = o ? c.why : '';
+    });
+    stage.querySelector('[data-id=claim] .ok').textContent = off.has('ind') ? ' ✓' : '';
+    $('#sub-tally').textContent = `${C.length-k} of ${C.length} showing`;
+    if (k===0) say(sayEl, 'If you had to keep one line, which?');
+    else if (k<order.length) say(sayEl, '(silent: the learner is subtracting)', true);
+    else say(sayEl, 'Claim, picture, reason. That’s all of it.');
+  }
+  r.oninput = upd; $('#sub-hide').onchange = e => $('#sub').classList.toggle('hide', e.target.checked); upd();
+})();
+
+/* ---------- IV. Let go ---------- */
+(function(){
+  const sheet = $('#go'), sayEl = $('#go-say'); let pol = 0;
+  $('#go-ls').innerHTML = lsvg(4,9);
+  const edits = ['reworded the check', 'tidied the L picture', 'reworded the check again', 'swapped “L” for “gnomon”', 'swapped it back'];
+  $('#go-polish').onclick = () => {
+    pol++; $('#go-pol').textContent = `polished ${pol}×: ${edits[(pol-1)%edits.length]}`;
+    if (pol < 2) say(sayEl, '(silent)', true);
+    else say(sayEl, 'It already holds. More polish won’t make it truer.');
+  };
+  $('#go-let').onclick = () => {
+    sheet.classList.add('folded');
+    $('#go-head').innerHTML = '1 + 3 + … + (2n − 1) = n² <span style="font-family:var(--serif)">✓</span>';
+    $('#go-sig').textContent = '';
+    $('#go-let').disabled = $('#go-polish').disabled = true;
+    say(sayEl, 'Done. Can the L-shapes do anything else?');
+  };
+  $('#go-reset').onclick = () => { sheet.classList.remove('folded'); pol = 0; $('#go-pol').textContent=''; $('#go-head').textContent = 'What is 1 + 3 + … + (2n − 1)?'; $('#go-sig').textContent='*'; $('#go-let').disabled = $('#go-polish').disabled = false; say(sayEl, '(silent: the learner is reading their finished claim)', true); };
+})();
+
+/* ---------- World: rest ---------- */
+(function(){
+  const sheet = $('#rest'), stage = $('#rest-stage'), sayEl = $('#rest-say');
+  const C = [
+    {id:'q', cur:true, t:'Why would odd numbers build squares?'},
+    {id:'cases', g:'◇', k:'Example', t:'1, 4, 9, 16, 25', links:3, ago:4},
+    {id:'obs', g:'–', k:'Observation', t:'all perfect squares so far', links:3, ago:2},
+    {id:'plus1', g:'×', k:'Counterexample', red:true, t:'n² + 1 is off by one everywhere', links:1, ago:6},
+    {id:'alg', g:'→', k:'Attempt', t:'(n+1)² − n² = ?  (left unfinished)', links:2, ago:9},
+    {id:'dots', g:'·', k:'Fragment', t:'dots in a grid?', links:2, ago:38}
+  ];
+  let timer = null;
+  function render(){
+    stage.innerHTML = '<div class="fog"></div><div class="fog2"></div>' + C.map(c => c.cur
+      ? `<div class="c q cur" data-id="${c.id}"><span class="sig">*</span><span class="k"><span class="g">?</span>Current question</span>${c.t}</div>`
+      : `<div class="c${c.red?' counter':''}" data-id="${c.id}"><span class="sig" style="display:none">&gt;</span><span class="k"><span class="g">${c.g}</span>${c.k}</span>${c.t}</div>`).join('');
+  }
+  function reset(){
+    clearInterval(timer); sheet.classList.remove('resting'); render();
+    $('#rest-go').disabled = false; $('#rest-back').disabled = true; $('#rest-away').textContent=''; $('#rest-score').hidden = true;
+    say(sayEl, '(silent: the learner is working)', true);
+  }
+  $('#rest-go').onclick = () => {
+    sheet.classList.add('resting'); $('#rest-go').disabled = true; say(sayEl, '', true);
+    let m = 0; $('#rest-away').textContent = 'away 0 min';
+    timer = setInterval(() => { m += 5; $('#rest-away').textContent = `away ${m} min`; if (m >= 25){ clearInterval(timer); $('#rest-back').disabled = false; } }, reduce ? 60 : 450);
+  };
+  $('#rest-back').onclick = () => {
+    const away = 25;
+    const sc = C.filter(c=>!c.cur).map(c => ({...c, untouched: c.ago + away, score: c.links * (c.ago + away)})).sort((a,b)=>b.score-a.score);
+    const win = sc[0];
+    $('#rest-score').querySelector('tbody').innerHTML = sc.map(c => `<tr class="${c===win?'win':''}"><td>${esc(c.t.slice(0,26))}${c.t.length>26?'…':''}</td><td>${c.links}</td><td>${c.untouched} min</td><td>${c.score}</td></tr>`).join('');
+    $('#rest-score').hidden = false;
+    const el = stage.querySelector(`[data-id=${win.id}]`), q = stage.querySelector('.cur');
+    const a = el.getBoundingClientRect();
+    q.after(el); el.classList.add('back'); el.querySelector('.sig').style.display = 'block';
+    const b = el.getBoundingClientRect();
+    if (!reduce) el.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px)`, opacity:.35},{transform:'none', opacity:1}],{duration:1100,easing:'cubic-bezier(.2,.7,.2,1)'});
+    setTimeout(()=>{ sheet.classList.remove('resting'); }, 1300);
+    $('#rest-back').disabled = true;
+    say(sayEl, 'You wrote this before you left.');
+  };
+  $('#rest-reset').onclick = reset; reset();
+})();
+
+/* ---------- Coach stance ---------- */
+(function(){
+  const R = [
+    {p:'time-away', t:'Resting: say nothing', m:s=> s.phase==='resting', out:()=>null},
+    {p:'cloud-of-ideas', t:'Learner is typing: never interrupt', m:s=> s.state==='typing', out:()=>null},
+    {p:'self-doubt', t:'Doubt aimed at themself: turn it toward the claim', m:s=> s.state==='deleting', out:()=> 'The guess you crossed out got n = 2 to 5 right. That’s worth keeping.'},
+    {p:'completion', t:'Question closed: mark it once, open the next', m:s=> s.state==='done', out:()=> 'Done. Does the same trick work for 1 + 2 + … + n?'},
+    {p:'patience', t:'Under 20 s since the last mark: wait', m:s=> s.secs < 20, out:()=>null},
+    {p:'experimentation-without-judgement', t:'A check failed and they haven’t moved: read it as data', m:s=> s.state==='failed', out:()=> 'Colder at n = 1, warmer everywhere else. Off by exactly one?'},
+    {p:'the-ecstatic', t:'Insight marked: share it, then ask for the check', m:s=> s.state==='insight', out:()=> 'That’s the idea. Check it on n = 6?'},
+    {p:'distraction', t:'Stuck 10+ min: suggest stepping away, not a hint', m:s=> s.stuck >= 10, out:()=> 'You’ve been on this a while. Walk away for five minutes?'},
+    {p:'vessel-and-filter', t:'Same kind of attempt again: name the habit once', m:s=> s.state==='same', out:()=> 'Three algebra tries. What would a picture of n = 3 look like?'},
+    {p:'when-stuck', t:'Stuck 3+ min: offer one change of context', m:s=> s.stuck >= 3, out:()=> 'Draw n = 3 instead of computing it?'},
+    {p:'submersion', t:'Under 45 s and moving: stay out of the way', m:s=> s.secs < 45, out:()=>null},
+    {p:'seeds', t:'Gathering and paused: keep them jotting', m:s=> s.phase==='gathering', out:()=> 'What do the first four cases look like, side by side?'},
+    {p:'crafting', t:'Building and paused: red pen on one gap, as a question', m:s=> s.phase==='building', out:()=> 'This step: why does adding 2n + 1 keep it square?'},
+    {p:'tuning-in', t:'Otherwise, after a pause: one Pólya question', m:()=> true, out:s=> s.phase==='looking back' ? 'Can you see it at a glance?' : 'Is there a problem you’ve solved that looks like this one?'}
+  ];
+  const ids = ['co-phase','co-state','co-secs','co-stuck'];
+  function upd(){
+    const s = {phase:$('#co-phase').value, state:$('#co-state').value, secs:+$('#co-secs').value, stuck:+$('#co-stuck').value};
+    $('#co-secs-v').textContent = s.secs; $('#co-stuck-v').textContent = s.stuck;
+    let hit = -1; R.forEach((r,i)=>{ if (hit<0 && r.m(s)) hit = i; });
+    $('#co-trace').innerHTML = R.map((r,i)=> `<li class="${i===hit?'hit':i<hit?'skip':'unr'}"><span>${esc(r.t)} <span style="opacity:.7">· ${esc(P[r.p].name)}</span></span></li>`).join('');
+    const out = R[hit].out(s), el = $('#co-say');
+    if (out) say(el, out); else say(el, `(silent: ${P[R[hit].p].name.toLowerCase()})`, true);
+  }
+  ids.forEach(id => $('#'+id).addEventListener('input', upd)); upd();
+})();
+})();
+</script>

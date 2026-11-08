@@ -1,0 +1,828 @@
+<meta charset="utf-8">
+<title>Pólya for Flutter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one long sheet of the Lantern's paper. A left margin carries the bullet-journal glyphs;
+   each phase is a chapter with its working demos (small boards with real fog) above compact cards. */
+:root{--paper:#f5f1e8;--ink:#1b1916;--ink2:#5c5750;--ink3:#9a948a;--rule:#d9d2c4;--red:#b3362c;--fog:214,207,193;--codebg:rgba(27,25,22,.035);--lit:#fbf8f1;
+--serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);--lit:#1e1b16;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#171511;--ink:#ece6da;--ink2:#b3ab9d;--ink3:#7a7366;--rule:#3a352d;--red:#e0705f;--fog:46,42,35;--codebg:rgba(236,230,218,.045);--lit:#1e1b16;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--serif);-webkit-font-smoothing:antialiased}
+.sheet{max-width:1080px;margin:0 auto;padding-block:56px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.col{max-width:680px}
+h1,h2,h3,h4{font-weight:400;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,7vw,64px);line-height:1.02;letter-spacing:-.02em}
+h1 em{font-style:italic;font-weight:300}
+h2{font-size:clamp(28px,4vw,36px);line-height:1.1;letter-spacing:-.01em}
+h3{font-size:22px;line-height:1.2}
+.k{font:500 10.5px/1.3 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.lede{font-size:20px;line-height:1.5;color:var(--ink2);margin:18px 0 0}
+p{margin:0}
+.stack{display:flex;flex-direction:column;gap:14px}
+a{color:inherit;text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+a:hover{text-decoration-color:var(--ink)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.mono{font-family:var(--mono);font-size:.82em}
+.red{color:var(--red)}
+hr{border:0;border-top:1px solid var(--rule);margin:0}
+
+/* top: phase map */
+.phasemap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:40px;border-top:1px solid var(--ink);border-bottom:1px solid var(--rule)}
+.phasemap a{display:block;text-decoration:none;padding:12px 12px 14px;border-left:1px solid var(--rule)}
+.phasemap a:first-child{border-left:0}
+.phasemap a:hover{background:var(--lit)}
+.phasemap .p{font-size:18px;line-height:1.2}
+.phasemap .l{font:400 12px/1.3 var(--mono);color:var(--ink2);margin-top:6px}
+.phasemap .l::before{content:"→ ";color:var(--ink3)}
+@media (max-width:720px){.phasemap{grid-template-columns:repeat(2,minmax(0,1fr))}.phasemap a{border-left:0;border-top:1px solid var(--rule)}.phasemap a:nth-child(even){border-left:1px solid var(--rule)}}
+
+/* five ideas */
+.five{margin-top:56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px}
+.five li{list-style:none;display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px}
+.five ol{margin:0;padding:0;display:contents}
+.five .n{font:400 30px/1 var(--serif);font-style:italic;color:var(--ink3);grid-row:span 2}
+.five b{font-weight:500;font-size:19px;line-height:1.3}
+.five p{color:var(--ink2);font-size:16px}
+
+/* chapters */
+.chapter{margin-top:96px;display:flex;flex-direction:column;gap:28px}
+.chapter>header{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--ink);padding-top:18px}
+.chapter>header .k b{color:var(--ink);font-weight:500}
+.chapter>header p{color:var(--ink2);max-width:680px}
+
+/* demo frame */
+.demo{border:1px solid var(--ink);border-radius:3px;background:var(--paper);display:flex;flex-direction:column}
+.demo>.dh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding:12px 18px 10px;border-bottom:1px solid var(--rule)}
+.demo>.dh h3{font-size:20px}
+.demo>.dh .k{align-self:center}
+.demo .problem{padding:14px 18px 0;font-size:18px;line-height:1.5}
+.demo .body{padding:14px 18px 18px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px 24px}
+@media (max-width:760px){.demo .body{grid-template-columns:minmax(0,1fr)}}
+.board{position:relative;min-height:210px;border-radius:2px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;
+  --lx:50%;--ly:50%;--lr:40px;
+  background:radial-gradient(circle at var(--lx) var(--ly),var(--lit) 0,var(--lit) var(--lr),rgba(var(--fog),.75) calc(var(--lr) + 120px));
+  transition:--lr 1s}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.flutter{font:italic 400 18px/1.45 var(--serif);color:var(--ink);min-height:2.9em}
+.flutter::before{content:"Flutter";display:block;font:500 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;font-style:normal;color:var(--ink3);margin-bottom:6px}
+.flutter.ink{animation:ink .7s ease}
+@keyframes ink{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:none}}
+.why{font:400 12px/1.5 var(--mono);color:var(--ink2);border-left:2px solid var(--rule);padding:2px 0 2px 10px;white-space:pre-wrap}
+.why::before{content:"what the engine saw";display:block;font:500 9.5px/1.4 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{all:unset;cursor:pointer;font:500 13px/1.2 var(--sans);padding:7px 11px;border:1px solid var(--ink);border-radius:2px;background:var(--paper)}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.btn.q{border-color:var(--rule);color:var(--ink2)}
+.btn.q:hover{background:var(--lit);color:var(--ink);border-color:var(--ink)}
+.btn[disabled]{opacity:.35;pointer-events:none}
+.lnk{all:unset;cursor:pointer;font:400 12.5px var(--sans);color:var(--ink2);text-decoration:underline 1px var(--rule);text-underline-offset:3px}
+.lnk:hover,.lnk:focus-visible{color:var(--ink);text-decoration-color:var(--ink)}
+.shows{font:400 13px/1.4 var(--sans);color:var(--ink2);padding:0 18px 14px}
+.shows a{color:var(--ink)}
+
+/* ideas on a board */
+.idea{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:baseline;font-size:15.5px;line-height:1.4;animation:ink .7s ease}
+.idea .g{text-align:center;font-size:16px}
+.idea.x,.idea.x .g{color:var(--red)}
+.idea.struck .t{text-decoration:line-through 1px var(--ink3);color:var(--ink3)}
+.idea.dim{opacity:.45}
+.idea .sub{display:block;font:400 12px/1.4 var(--mono);color:var(--ink2);margin-top:1px}
+.idea.x .sub{color:var(--red)}
+.idea .m{position:relative}
+.margin{position:absolute;left:-14px;font-weight:500}
+.claim{border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);padding:6px 0;font-size:16px}
+
+/* cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:30px 34px}
+.h{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--rule);padding-top:12px;scroll-margin-top:24px;min-width:0}
+.h:target{border-top-color:var(--ink)}
+.h>header{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;align-items:baseline}
+.h>header .g{font-size:18px;text-align:center}
+.h h4{font-size:19px;line-height:1.25}
+.h .what{font-size:15.5px;line-height:1.5}
+.h dl{margin:0;display:grid;grid-template-columns:62px minmax(0,1fr);gap:6px 10px;font-size:14.5px;line-height:1.45}
+.h dt{font:500 9.5px/1.9 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+.h dt.av{color:var(--red)}
+.h dd{margin:0;color:var(--ink2);min-width:0}
+.h dd.fl{font-style:italic;color:var(--ink)}
+.h ol{margin:0;padding-left:18px}
+.h ol li{padding-left:2px}
+.h .foot{display:flex;justify-content:space-between;gap:10px;font:400 11.5px/1.4 var(--sans);color:var(--ink3)}
+.lp{font-family:var(--mono);font-size:11px}
+
+/* demo-specific */
+.tok{cursor:pointer;border-bottom:1.5px dotted var(--ink3);padding:0 1px;border-radius:2px}
+.tok:hover{background:var(--lit)}
+.tok[data-tag]::after{content:attr(data-tag);font:500 9px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;vertical-align:super;margin-left:2px;color:var(--ink2)}
+.tok[data-tag="unknown"]{border-bottom:2px solid var(--ink)}
+.tok[data-tag="data"]{border-bottom:1.5px solid var(--ink2)}
+.tok[data-tag="condition"]{border-bottom:1.5px dashed var(--ink)}
+.tok .nm{font-family:var(--mono);font-size:.8em;color:var(--ink);margin-left:3px}
+.anat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.anat>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pill{font:400 13px/1.3 var(--mono);padding:3px 7px;border:1px solid var(--ink);border-radius:10px;align-self:flex-start;animation:ink .6s}
+.pill.hollow{border-style:dashed;color:var(--ink2)}
+.pill.wrong{border-color:var(--red);color:var(--red)}
+.rungs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;counter-reset:r}
+.rungs li{counter-increment:r;display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;font-size:15px;line-height:1.4}
+.rungs li::before{content:counter(r);font:400 11px/1.9 var(--mono);color:var(--ink3)}
+.rungs li.fogged span{display:block;height:1.1em;margin-top:.2em;border-radius:2px;background:rgba(var(--fog),.9)}
+.rungs li .gen{font:500 9px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);margin-left:6px}
+.meter{display:grid;gap:4px}
+.meter .bar{height:6px;border:1px solid var(--ink);border-radius:3px;overflow:hidden}
+.meter .bar i{display:block;height:100%;background:var(--ink);transition:width .6s}
+.meter .lab{display:flex;justify-content:space-between;font:400 12px var(--mono);color:var(--ink2)}
+.chain{display:flex;flex-direction:row-reverse;flex-wrap:wrap-reverse;justify-content:flex-start;gap:6px 4px;align-items:center}
+.st{font:400 12.5px/1.2 var(--mono);padding:5px 7px;border:1px solid var(--ink);border-radius:3px;background:var(--lit);animation:ink .6s;white-space:nowrap}
+.st.goal{border-width:2px}
+.st.start{border-style:double;border-width:3px}
+.arr{font:400 13px var(--mono);color:var(--ink3)}
+.jug{display:inline-flex;gap:3px;align-items:flex-end;vertical-align:-3px;margin-right:4px}
+.jug b{display:block;width:7px;border:1px solid var(--ink);border-top:0;position:relative;background:linear-gradient(to top,var(--ink) var(--f),transparent var(--f))}
+.cand{display:flex;flex-direction:column;gap:6px}
+.cand .btn{display:flex;gap:6px;align-items:center;font-weight:400;font-family:var(--mono);font-size:12.5px}
+.synth{margin:0;padding-left:22px;font-size:15px;line-height:1.5}
+canvas{display:block;width:100%;max-width:100%;height:auto;border-radius:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=range]{accent-color:var(--ink);width:100%}
+input[type=number],input[type=text]{font:400 14px var(--mono);color:var(--ink);background:var(--lit);border:1px solid var(--ink3);border-radius:2px;padding:6px 8px;min-width:0}
+input[type=number]{width:80px}
+label.chk{display:flex;gap:6px;align-items:center;font:400 13.5px var(--sans);color:var(--ink2);cursor:pointer}
+.dots{display:grid;gap:2px;align-self:flex-start;margin-top:4px}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--ink)}
+.dots i.o{background:var(--ink3)}
+.dots i.new{animation:ink .6s}
+.forms{display:flex;flex-direction:column;gap:6px}
+.forms label{display:flex;gap:8px;align-items:center;font:400 15px var(--serif);cursor:pointer}
+.forms input{accent-color:var(--ink)}
+.checks{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.fogedge{margin-top:auto;padding-top:10px;display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--ink3)}
+.never{font-size:14.5px;color:var(--ink2);border-left:2px solid var(--red);padding-left:10px}
+.never b{color:var(--red);font:500 9.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;display:block}
+footer.end{margin-top:96px;border-top:1px solid var(--ink);padding-top:16px;color:var(--ink2);font-size:14.5px;display:flex;flex-direction:column;gap:8px;max-width:680px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:480px){body{font-size:16px}.anat{grid-template-columns:minmax(0,1fr)}.h dl{grid-template-columns:minmax(0,1fr)}.h dt{line-height:1.2;margin-top:4px}}
+</style>
+
+<main class="sheet">
+  <header class="col">
+    <div class="k">Research for the Flutter coach · George Pólya, <i>How to Solve It</i> (1945)</div>
+    <h1 style="margin-top:14px">Pólya <em>for</em> Flutter</h1>
+    <p class="lede">Every useful idea in the book, mapped onto the Lantern: what it is, the board signal that calls for it, what Flutter says, how it shows on the paper, and how it can give too much away. Eight small boards below run the important ones on real problems.</p>
+  </header>
+
+  <nav class="phasemap" aria-label="Pólya's phases and the Lantern's">
+    <a href="#understanding"><div class="k">Pólya 1</div><div class="p">Understanding the problem</div><div class="l">gathering</div></a>
+    <a href="#planning"><div class="k">Pólya 2</div><div class="p">Devising a plan</div><div class="l">exploring</div></a>
+    <a href="#carrying-out"><div class="k">Pólya 3</div><div class="p">Carrying out the plan</div><div class="l">building</div></a>
+    <a href="#resting"><div class="k">Dictionary</div><div class="p">Subconscious work</div><div class="l">resting</div></a>
+    <a href="#looking-back"><div class="k">Pólya 4</div><div class="p">Looking back</div><div class="l">looking back</div></a>
+  </nav>
+
+  <section class="five" aria-labelledby="five-h">
+    <div style="grid-column:1/-1" class="stack">
+      <div class="k">If Flutter takes only five things from the book</div>
+      <h2 id="five-h">The ideas that would change him most</h2>
+    </div>
+    <ol>
+      <li><span class="n">1</span><b>Warmer and colder must be read off the board</b><p>Pólya's signs of progress (more data brought in, the unknown connected, a sub-result that looks like the unknown) become the engine behind every warmer. No signal, no word. <a href="#demo-progress">Board</a></p></li>
+      <li><span class="n">2</span><b>A visible hint ladder, earned one rung at a time</b><p>General question first, specific last, each rung only after a real try. The learner sees how much of the work is still theirs, and the questions that worked collect in the margin until they ask them unprompted. <a href="#demo-ladder">Board</a></p></li>
+      <li><span class="n">3</span><b>Unknown, data and condition as the board's skeleton</b><p>The unknown is the anchor, the givens are hollow until a card uses them, and the condition is split into strands. "Did you use all the data?" is then visible without Flutter saying a thing. <a href="#demo-anatomy">Board</a></p></li>
+      <li><span class="n">4</span><b>Grow into the fog from the unknown</b><p>Working backwards is how the Lantern lights: suppose it found, ask what comes just before, until the chain touches the data. Detours are Pólya's auxiliary problems and come home as lemmas. <a href="#demo-backwards">Board</a></p></li>
+      <li><span class="n">5</span><b>Looking back is where the next question comes from</b><p>Special cases, symmetry and dimension run as real tests on the answer; then "can you use it for something else?" spawns new questions at the edge of the fog. A session never ends at the answer. <a href="#demo-lookback">Board</a></p></li>
+    </ol>
+  </section>
+
+  <!-- TEACHER -->
+  <section class="chapter" id="teacher">
+    <header>
+      <div class="k"><b>The teacher</b> · how Flutter helps</div>
+      <h2>Help unobtrusively, from general to specific</h2>
+      <p>Pólya's coach asks questions the learner could have asked themselves, starts with the most general, and gets specific only when the general one fails. The aim is to leave the learner "a reasonable share of the work" and, in time, to make the questions theirs.</p>
+    </header>
+
+    <div class="demo" id="demo-ladder">
+      <div class="dh"><h3>The hint ladder</h3><span class="k">teacher · any phase</span></div>
+      <p class="problem">Find the diagonal of a rectangular box, given its length <i>a</i>, width <i>b</i> and height <i>c</i>.</p>
+      <div class="body">
+        <div class="board" id="lad-board" style="--lx:20%;--ly:20%;--lr:30px">
+          <div class="k">the learner's board</div>
+          <div id="lad-cards" class="stack" style="gap:8px"></div>
+        </div>
+        <div class="side">
+          <div class="flutter" id="lad-say">…</div>
+          <ol class="rungs" id="lad-rungs"></ol>
+          <div class="meter"><div class="lab"><span>learner's share of the work</span><span id="lad-pct">100%</span></div><div class="bar"><i id="lad-bar" style="width:100%"></i></div></div>
+          <div class="btns"><button class="btn" id="lad-try">Learner keeps trying</button><button class="btn q" id="lad-ask">Ask Flutter for a nudge</button><button class="lnk" id="lad-reset">Start over</button></div>
+          <div class="never"><b>Flutter never says</b>Draw the floor's diagonal and use Pythagoras twice.</div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-general-to-specific">general to specific</a>, <a href="#h-help-unobtrusively">help unobtrusively</a>, <a href="#h-two-aims">the two aims</a>, <a href="#h-related-problem">look at the unknown</a>. The rungs paraphrase Pólya's own worked dialogue for this problem.</p>
+    </div>
+    <div class="cards" data-phase="teacher"></div>
+  </section>
+
+  <!-- UNDERSTANDING -->
+  <section class="chapter" id="understanding">
+    <header>
+      <div class="k"><b>Pólya 1</b> · understanding the problem · Lantern: gathering</div>
+      <h2>What is the unknown? What are the data? What is the condition?</h2>
+      <p>Before any plan, the learner must see the problem's parts and want to solve it. Pólya's three questions are the anatomy every later move hangs on, so on the Lantern they become structure rather than talk.</p>
+    </header>
+    <div class="demo" id="demo-anatomy">
+      <div class="dh"><h3>Tag the problem</h3><span class="k">gathering</span></div>
+      <p class="problem" id="an-prob">Find <span class="tok" data-w="unknown" data-n="d">the diagonal</span> of a <span class="tok" data-w="condition">rectangular box</span>, given its <span class="tok" data-w="data" data-n="a">length</span>, <span class="tok" data-w="data" data-n="b">width</span> and <span class="tok" data-w="data" data-n="c">height</span>, <span class="tok" data-w="none">measured in metres</span>.</p>
+      <div class="body">
+        <div class="board" style="--lx:50%;--ly:30%;--lr:60px">
+          <div class="k">click a dotted phrase to tag it · click again to change</div>
+          <div class="anat">
+            <div><div class="k">* unknown</div><div id="an-u"></div></div>
+            <div><div class="k">– data</div><div id="an-d"></div></div>
+            <div><div class="k">– condition</div><div id="an-c"></div></div>
+          </div>
+        </div>
+        <div class="side">
+          <div class="flutter" id="an-say">What is it we want to find?</div>
+          <div class="btns"><button class="btn q" id="an-name" disabled>Learner names them with letters</button><button class="lnk" id="an-reset">Clear tags</button></div>
+          <div class="why" id="an-why">nothing tagged yet</div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-what-is-the-unknown">the unknown</a>, <a href="#h-what-are-the-data">the data</a>, <a href="#h-what-is-the-condition">the condition</a>, <a href="#h-notation">notation</a>. Flutter's reply depends on what is actually tagged and whether it is right.</p>
+    </div>
+    <div class="cards" data-phase="understanding"></div>
+  </section>
+
+  <!-- PLANNING -->
+  <section class="chapter" id="planning">
+    <header>
+      <div class="k"><b>Pólya 2</b> · devising a plan · Lantern: exploring</div>
+      <h2>Find the connection between the data and the unknown</h2>
+      <p>The longest part of the book. A plan usually comes from a related problem: look at the unknown, recall one with the same unknown, use its result or method. When nothing comes, vary the problem: specialise, generalise, work backwards, drop part of the condition.</p>
+    </header>
+
+    <div class="demo" id="demo-backwards">
+      <div class="dh"><h3>Work backwards from the unknown</h3><span class="k">exploring · Pólya's jug puzzle</span></div>
+      <p class="problem">With a 9-quart jug and a 4-quart jug, and a tap, measure exactly 6 quarts.</p>
+      <div class="body">
+        <div class="board" id="bw-board" style="--lx:92%;--ly:30%;--lr:40px">
+          <div class="k" style="text-align:right">the board grows from the unknown (right) into the fog, toward the data</div>
+          <div class="chain" id="bw-chain"></div>
+          <ol class="synth" id="bw-synth" hidden></ol>
+        </div>
+        <div class="side">
+          <div class="flutter" id="bw-say">Suppose you had it. What was the step just before?</div>
+          <div class="cand" id="bw-cand"></div>
+          <div class="btns"><button class="lnk" id="bw-undo">Step back</button><button class="lnk" id="bw-reset">Start over</button></div>
+          <div class="why" id="bw-why">steps from empty jugs, by search: unknown is 7 away</div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-working-backwards">working backwards</a> (Pappus' analysis, then synthesis), <a href="#h-auxiliary-problem">auxiliary problems</a>, <a href="#h-signs-of-progress">signs of progress</a>. Warmer means the chosen state is truly fewer moves from empty jugs.</p>
+    </div>
+
+    <div class="demo" id="demo-specialise">
+      <div class="dh"><h3>Specialise, then examine the guess</h3><span class="k">exploring</span></div>
+      <p class="problem">Conjecture on the board: <span class="mono">n² + n + 41</span> is prime for every whole number <i>n</i>.</p>
+      <div class="body">
+        <div class="board" id="sp-board" style="--lx:15%;--ly:15%;--lr:50px">
+          <div class="idea" id="sp-conj"><span class="g">△</span><span class="t">n² + n + 41 is prime for every n ≥ 0</span></div>
+          <div id="sp-cases" class="stack" style="gap:4px;padding-left:18px"></div>
+        </div>
+        <div class="side">
+          <div class="flutter" id="sp-say">Could you try a small case?</div>
+          <div class="row"><label for="sp-n" class="k">n =</label><input type="number" id="sp-n" min="0" max="999" value="0"><button class="btn" id="sp-go">Try it</button><button class="btn q" id="sp-next">Next n</button></div>
+          <div class="btns"><button class="lnk" id="sp-reset">Start over</button></div>
+          <div class="why" id="sp-why">no cases yet</div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-specialization">specialisation</a>, <a href="#h-examine-your-guess">examine your guess</a>, <a href="#h-heuristic-reasoning">heuristic reasoning</a>, <a href="#h-why-proofs">why proofs</a>. Flutter's rungs climb with the number of confirming cases; he never names the breaking value.</p>
+    </div>
+
+    <div class="demo" id="demo-vary">
+      <div class="dh"><h3>Keep only part of the condition</h3><span class="k">exploring · Pólya's inscribed square</span></div>
+      <p class="problem">Inscribe a square in the triangle: two corners on the base, one on each of the other two sides.</p>
+      <div class="body">
+        <div class="board" style="--lx:30%;--ly:70%;--lr:120px;padding:10px">
+          <canvas id="vy-cv" width="560" height="300" aria-label="Triangle with a square standing on its base"></canvas>
+        </div>
+        <div class="side">
+          <div class="flutter" id="vy-say">Hard to make all four corners behave at once?</div>
+          <label class="chk"><input type="checkbox" id="vy-drop"> Drop one demand: the right corner may float</label>
+          <div><label for="vy-s" class="k">square's side</label><input type="range" id="vy-s" min="20" max="200" value="70"></div>
+          <div class="btns"><button class="btn q" id="vy-line" disabled>Learner draws a line through the traced corners</button><button class="lnk" id="vy-reset">Clear trace</button></div>
+          <div class="why" id="vy-why"></div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-drop-part-of-condition">keep part of the condition</a>, <a href="#h-separate-the-condition">separate its parts</a>, <a href="#h-variation">variation</a>. Warmer and colder track the real gap between the floating corner and the third side.</p>
+    </div>
+
+    <div class="demo" id="demo-induction">
+      <div class="dh"><h3>Cases, a pattern, then a reason</h3><span class="k">exploring → building</span></div>
+      <p class="problem">What is 1 + 3 + 5 + … up to the <i>n</i>-th odd number?</p>
+      <div class="body">
+        <div class="board" style="--lx:20%;--ly:30%;--lr:70px">
+          <div id="in-cases" class="stack" style="gap:4px"></div>
+          <div class="dots" id="in-dots" aria-label="dot picture of the sum"></div>
+          <div id="in-claims" class="stack" style="gap:6px"></div>
+        </div>
+        <div class="side">
+          <div class="flutter" id="in-say">Try the first few?</div>
+          <div class="btns"><button class="btn" id="in-next">Learner adds the next case</button></div>
+          <div class="k">learner's guess for the sum</div>
+          <div class="btns" id="in-guess"><button class="btn q" data-g="sq">n²</button><button class="btn q" data-g="odd">2n − 1</button><button class="btn q" data-g="tri">n(n+1)/2</button></div>
+          <div class="btns"><button class="btn q" id="in-step" disabled>Learner looks at the newest L of dots</button><button class="lnk" id="in-reset">Start over</button></div>
+          <div class="why" id="in-why">no cases yet</div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-induction">induction</a>, <a href="#h-generalization">generalisation</a>, <a href="#h-derive-differently">a see-at-a-glance argument</a>. A guess is tested against every case on the board, not against Flutter's answer key.</p>
+    </div>
+
+    <div class="demo" id="demo-progress">
+      <div class="dh"><h3>Signs of progress behind warmer and colder</h3><span class="k">any phase · the box again</span></div>
+      <p class="problem">Columbus's crew read birds and seaweed as signs of land. Flutter reads the board. Play learner moves in any order.</p>
+      <div class="body">
+        <div class="board" id="pg-board" style="--lx:50%;--ly:50%;--lr:10px">
+          <div id="pg-cards" class="stack" style="gap:6px"></div>
+        </div>
+        <div class="side">
+          <div class="flutter" id="pg-say">(watching)</div>
+          <div class="btns" id="pg-moves"></div>
+          <div class="btns"><button class="lnk" id="pg-reset">Start over</button></div>
+          <div class="why" id="pg-why">no moves yet</div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-signs-of-progress">signs of progress</a>, <a href="#h-used-all-data">did you use all the data</a>, <a href="#h-test-by-dimension">test by dimension</a>, <a href="#h-determination-hope-success">determination and hope</a>. A move with no signal gets silence, not praise.</p>
+    </div>
+    <div class="cards" data-phase="planning"></div>
+  </section>
+
+  <!-- CARRYING OUT -->
+  <section class="chapter" id="carrying-out">
+    <header>
+      <div class="k"><b>Pólya 3</b> · carrying out the plan · Lantern: building</div>
+      <h2>Check each step. Can you see it? Can you prove it?</h2>
+      <p>With a plan in hand the work is patience. Flutter's red pen appears here: a failing test beside a step the learner has not justified, never the corrected line.</p>
+    </header>
+    <div class="cards" data-phase="carrying-out"></div>
+  </section>
+
+  <section class="chapter" id="resting">
+    <header>
+      <div class="k"><b>From the dictionary</b> · Lantern: resting</div>
+      <h2>Let it sit</h2>
+      <p>Pólya treats the pause as part of the method, but only for a problem one has really worked on.</p>
+    </header>
+    <div class="cards" data-phase="resting"></div>
+  </section>
+
+  <!-- LOOKING BACK -->
+  <section class="chapter" id="looking-back">
+    <header>
+      <div class="k"><b>Pólya 4</b> · looking back · Lantern: looking back</div>
+      <h2>Check the result, then use it for something else</h2>
+      <p>Pólya thought this the phase students skip most and the one that teaches most. On the Lantern it closes a question into a claim and opens the next questions at the edge of the fog.</p>
+    </header>
+    <div class="demo" id="demo-lookback">
+      <div class="dh"><h3>Check by special cases, then transfer</h3><span class="k">looking back · the box</span></div>
+      <p class="problem">The learner's answer for the box's diagonal. Pick one and run the checks.</p>
+      <div class="body">
+        <div class="board" id="lb-board" style="--lx:30%;--ly:20%;--lr:80px">
+          <div class="forms" id="lb-forms"></div>
+          <div class="checks" id="lb-res"></div>
+          <div class="fogedge" id="lb-edge" hidden><div class="k">edge of the fog</div></div>
+        </div>
+        <div class="side">
+          <div class="flutter" id="lb-say">Can you check it?</div>
+          <div class="btns" id="lb-checks"></div>
+          <div class="btns"><button class="btn" id="lb-fold" disabled>Fold the question into a claim</button></div>
+          <div id="lb-transfer" class="stack" hidden style="gap:8px">
+            <div class="btns" id="lb-tbtn"></div>
+            <div class="row"><label for="lb-own" class="k">or the learner's own</label><input type="text" id="lb-own" placeholder="a question of your own" style="flex:1"><button class="btn q" id="lb-ownb">Add</button></div>
+          </div>
+        </div>
+      </div>
+      <p class="shows">Shows <a href="#h-check-the-result">check the result</a>, <a href="#h-test-by-dimension">test by dimension</a>, <a href="#h-symmetry">symmetry</a>, <a href="#h-corollary">corollary</a>, <a href="#h-use-the-result">use the result elsewhere</a>. Each check really computes on the chosen formula.</p>
+    </div>
+    <div class="cards" data-phase="looking-back"></div>
+  </section>
+
+  <section class="chapter" id="dictionary">
+    <header>
+      <div class="k"><b>The rest of the dictionary</b></div>
+      <h2>Odds and ends worth keeping</h2>
+      <p>Entries that set Flutter's tone, or that apply outside mathematics.</p>
+    </header>
+    <div class="cards" data-phase="dictionary"></div>
+  </section>
+
+  <footer class="end">
+    <div class="k">About this page</div>
+    <p>All descriptions are our own summaries; only short phrases are quoted. The same entries, with question ladders for the coach prompt, live in <span class="mono">research/polya/heuristics.json</span>.</p>
+    <p>Glyphs follow the Lantern: ◇ example, – observation, △ conjecture, → attempt, ✓ check, <span class="red">×</span> counterexample, ↻ reframing, ◫ diagram; in the margin * current question, ! insight, &gt; carried forward.</p>
+  </footer>
+</main>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const say=(node,text)=>{if(node.textContent===text)return;node.textContent=text;node.classList.remove('ink');void node.offsetWidth;node.classList.add('ink')};
+const idea=(g,t,opts={})=>{const d=el('div','idea'+(opts.cls?' '+opts.cls:''));d.innerHTML=`<span class="g">${g}</span><span class="t">${t}${opts.sub?`<span class="sub">${opts.sub}</span>`:''}</span>`;return d};
+const light=(board,r)=>board.style.setProperty('--lr',r+'px');
+
+/* ---------- cards from the JSON ---------- */
+const DATA=JSON.parse($('#data').textContent);
+const DEMO_NAMES={ladder:'hint ladder',anatomy:'tag the problem',backwards:'work backwards',specialise:'specialise',vary:'part of the condition',induction:'cases to reason',progress:'signs of progress',lookback:'look back'};
+document.querySelectorAll('.cards').forEach(box=>{
+  DATA.heuristics.filter(h=>h.phase===box.dataset.phase).forEach(h=>{
+    const a=el('article','h');a.id='h-'+h.id;
+    const says=(h.says||[]).filter(Boolean);
+    a.innerHTML=`<header><span class="g">${esc(h.board&&h.board.glyph||'·')}</span><h4>${esc(h.name)}</h4></header>
+      <p class="what">${esc(h.what)}</p>
+      <dl>
+        <dt>When</dt><dd>${h.triggers.map(esc).join(' · ')}</dd>
+        ${says.length?`<dt>Flutter</dt><dd class="fl">${says.map(s=>esc(s)).join('<br>')}</dd>`:''}
+        ${h.ladder&&h.ladder.length>1?`<dt>Ladder</dt><dd><ol>${h.ladder.map(r=>`<li>${esc(r)}</li>`).join('')}</ol></dd>`:''}
+        <dt>Board</dt><dd>${esc(h.board.effect)}</dd>
+        <dt class="av">Avoid</dt><dd>${esc(h.pitfall)}</dd>
+      </dl>
+      <div class="foot"><span class="lp">${esc(h.lantern_phase)}</span>${h.demo?`<a href="#demo-${h.demo}">see it on the ${DEMO_NAMES[h.demo]} board</a>`:`<span>${esc(h.book)}</span>`}</div>`;
+    box.appendChild(a);
+  });
+});
+
+/* ---------- 1. hint ladder ---------- */
+(function(){
+  const RUNGS=[
+    ['What is the unknown?','general'],
+    ['Do you know a problem with the same unknown?','general'],
+    ['Have you found the diagonal of anything flat? Could you use that here?','this problem'],
+    ['Is there a triangle in your figure with d as one of its sides?','nearly closed']];
+  const SCRIPT=[
+    {need:0,g:'–',t:'The box has twelve edges and eight corners.'},
+    {need:0,g:'◇',t:'For a 1 × 1 × 1 cube the diagonal is longer than 1 and shorter than 3.'},
+    {need:1,g:'*',t:'The unknown is the length of the diagonal. Call it d.'},
+    {need:2,g:'↻',t:'I have found a diagonal before: a rectangle’s is √(x² + y²).'},
+    {need:3,g:'◫',t:'The floor of the box is a rectangle; its diagonal is √(a² + b²).'},
+    {need:3,g:'!',t:'The floor diagonal, the height c and d make a right triangle, so d = √(a² + b² + c²).',solve:true}];
+  let rungs,next,stuck,done;
+  const cards=$('#lad-cards'),list=$('#lad-rungs'),sayN=$('#lad-say'),board=$('#lad-board');
+  function draw(){
+    list.innerHTML='';
+    RUNGS.forEach((r,i)=>{const li=el('li',i<rungs?'':'fogged');li.innerHTML=i<rungs?`<span>${r[0]}<span class="gen">${r[1]}</span></span>`:'<span></span>';list.appendChild(li)});
+    const share=Math.max(0,100-rungs*16);
+    $('#lad-pct').textContent=share+'%';$('#lad-bar').style.width=share+'%';
+    $('#lad-ask').disabled=done||rungs>=RUNGS.length;$('#lad-try').disabled=done;
+    light(board,30+cards.children.length*28);
+  }
+  function reset(){rungs=0;next=0;stuck=0;done=false;cards.innerHTML='';say(sayN,'(quiet; the learner has just started)');draw()}
+  $('#lad-try').onclick=()=>{
+    const s=SCRIPT[next];
+    if(s&&s.need<=rungs){cards.appendChild(idea(s.g,s.t));next++;stuck=0;
+      if(s.solve){done=true;say(sayN,rungs?`!  In the margin: “${RUNGS[Math.min(rungs,2)-1]?.[0]||RUNGS[0][0]}”. That question worked; keep it.`:'!  You did all of it yourself.');}
+      else say(sayN,rungs===0?'(says nothing; it is going fine)':'(nods, waits)');
+    }else{stuck++;
+      cards.appendChild(idea('·','The learner circles the same cards.',{cls:'dim'}));
+      say(sayN,stuck<2?'(waits; silence is often the help)':'Flutter would offer a nudge now, if asked.');}
+    draw()};
+  $('#lad-ask').onclick=()=>{
+    const s=SCRIPT[next];
+    if(stuck===0&&s&&s.need<=rungs){say(sayN,'Have a go yourself first? You were moving.');return}
+    rungs++;stuck=0;say(sayN,RUNGS[rungs-1][0]);draw()};
+  $('#lad-reset').onclick=reset;reset();
+})();
+
+/* ---------- 2. anatomy ---------- */
+(function(){
+  const toks=[...document.querySelectorAll('#an-prob .tok')];
+  const ORDER=[undefined,'unknown','data','condition','irrelevant'];
+  let named=false;
+  function draw(){
+    const cols={unknown:$('#an-u'),data:$('#an-d'),condition:$('#an-c')};
+    Object.values(cols).forEach(c=>c.innerHTML='');
+    const tagged=toks.filter(t=>t.dataset.tag&&t.dataset.tag!=='irrelevant');
+    tagged.forEach(t=>{const p=el('span','pill'+(t.dataset.tag!==t.dataset.w?' wrong':'')+(t.dataset.tag==='data'?' hollow':''));
+      p.textContent=(named&&t.dataset.n?t.dataset.n+' = ':'')+t.textContent.replace(/\s*[a-d]$/,'');cols[t.dataset.tag].appendChild(p)});
+    toks.forEach(t=>{let nm=t.querySelector('.nm');if(named&&t.dataset.n&&t.dataset.tag===t.dataset.w){if(!nm){nm=el('span','nm');t.appendChild(nm)}nm.textContent=t.dataset.n}else if(nm)nm.remove()});
+    // Flutter reads real state
+    const u=toks.filter(t=>t.dataset.tag==='unknown'),d=toks.filter(t=>t.dataset.tag==='data'),c=toks.filter(t=>t.dataset.tag==='condition');
+    const wrong=toks.filter(t=>t.dataset.tag&&t.dataset.tag!==(t.dataset.w==='none'?'irrelevant':t.dataset.w));
+    const needD=toks.filter(t=>t.dataset.w==='data');
+    const okU=u.length===1&&u[0].dataset.w==='unknown';
+    const okD=needD.every(t=>t.dataset.tag==='data');
+    const okC=c.some(t=>t.dataset.w==='condition');
+    const notes=[];
+    notes.push('unknown: '+(u.length?u.map(t=>t.dataset.w==='unknown'?'right':'wrong').join(', '):'none'));
+    notes.push('data: '+needD.filter(t=>t.dataset.tag==='data').length+' of 3');
+    notes.push('condition: '+(okC?'found':'none'));
+    if(wrong.length)notes.push('mis-tagged: '+wrong.map(t=>'"'+t.textContent.replace(/\s*[a-d]$/,'')+'" as '+t.dataset.tag).join(', '));
+    $('#an-why').textContent=notes.join('\n');
+    let line;
+    const w=wrong[0];
+    if(w&&w.dataset.w==='data'&&w.dataset.tag==='unknown')line='Is that what we want, or what we’re given?';
+    else if(w&&w.dataset.w==='unknown')line='Is the diagonal given to us, or do we have to find it?';
+    else if(w&&w.dataset.w==='none')line='Does the answer change if it’s in feet?';
+    else if(w)line='Read that phrase once more. What job is it doing?';
+    else if(!u.length)line='What is it we want to find?';
+    else if(!okD&&!d.length)line='And what do we have to work with?';
+    else if(!okD)line='Is that everything we’re given?';
+    else if(!okC)line='What ties the diagonal to those three numbers?';
+    else if(!named)line='Warmer. Every part has a place. Want to give them names?';
+    else line='Good names. Now: do you know a problem with the same unknown?';
+    say($('#an-say'),line);
+    $('#an-name').disabled=!(okU&&okD&&okC&&!wrong.length)||named;
+  }
+  toks.forEach(t=>{t.tabIndex=0;t.setAttribute('role','button');
+    const cyc=()=>{const i=ORDER.indexOf(t.dataset.tag);const n=ORDER[(i+1)%ORDER.length];if(n)t.dataset.tag=n;else delete t.dataset.tag;draw()};
+    t.onclick=cyc;t.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cyc()}}});
+  $('#an-name').onclick=()=>{named=true;draw()};
+  $('#an-reset').onclick=()=>{toks.forEach(t=>delete t.dataset.tag);named=false;draw()};
+  draw();
+})();
+
+/* ---------- 3. working backwards ---------- */
+(function(){
+  const B=9,S=4,key=s=>s[0]+','+s[1];
+  function moves(s){const[b,m]=s,o=[];
+    o.push([[B,m],'fill the big jug'],[[b,S],'fill the small jug'],[[0,m],'empty the big jug'],[[b,0],'empty the small jug']);
+    let t=Math.min(b,S-m);o.push([[b-t,m+t],'pour big into small']);t=Math.min(m,B-b);o.push([[b+t,m-t],'pour small into big']);
+    return o.filter(([n])=>key(n)!==key(s))}
+  const all=[];for(let b=0;b<=B;b++)for(let m=0;m<=S;m++)all.push([b,m]);
+  const dist={};dist['0,0']=0;const q=[[0,0]];
+  while(q.length){const s=q.shift();for(const[n]of moves(s))if(!(key(n)in dist)){dist[key(n)]=dist[key(s)]+1;q.push(n)}}
+  const D=k=>k in dist?dist[k]:Infinity;
+  const isGoal=s=>s[0]===6;
+  const goalDist=Math.min(...all.filter(isGoal).map(s=>D(key(s))));
+  const jug=s=>`<span class="jug"><b style="height:18px;--f:${s[0]/9*100}%"></b><b style="height:9px;--f:${s[1]/4*100}%"></b></span>`;
+  const lab=s=>`${jug(s)}big ${s[0]} · small ${s[1]}`;
+  let chain;
+  function preds(targetKeys){
+    const used=new Set(chain.filter(c=>c.s).map(c=>key(c.s)));
+    const out=[];
+    for(const s of all){if(isGoal(s)||used.has(key(s)))continue;
+      for(const[n,mv]of moves(s))if(targetKeys.has(key(n))){out.push({s,mv,d:D(key(s))});break}}
+    return out}
+  function pick(c){
+    c.sort((x,y)=>x.d-y.d||key(x.s).localeCompare(key(y.s)));
+    const best=c.filter(x=>x.d<Infinity).slice(0,1);
+    const dead=c.filter(x=>x.d===Infinity).slice(0,1);
+    const rest=c.filter(x=>!best.includes(x)&&!dead.includes(x));
+    const step=Math.max(1,Math.floor(rest.length/2));
+    const extra=[];for(let i=rest.length-1;i>=0&&extra.length<2;i-=step)extra.push(rest[i]);
+    // stable but shuffled-looking order
+    return [...best,...dead,...extra].sort((x,y)=>key(x.s).localeCompare(key(y.s)));
+  }
+  function draw(msg,why){
+    const ch=$('#bw-chain');ch.innerHTML='';
+    chain.forEach((c,i)=>{if(i)ch.appendChild(el('span','arr','←'));
+      ch.appendChild(el('span','st'+(i===0?' goal':'')+(c.s&&key(c.s)==='0,0'?' start':''),c.s?lab(c.s):'* 6 quarts in the big jug'))});
+    const last=chain[chain.length-1];
+    const cand=$('#bw-cand');cand.innerHTML='';
+    const synth=$('#bw-synth');
+    const atStart=last.s&&key(last.s)==='0,0';
+    synth.hidden=!atStart;
+    if(atStart){
+      synth.innerHTML='';
+      for(let i=chain.length-1;i>0;i--){const nx=chain[i-1].s;synth.appendChild(el('li','',`→ ${chain[i].mv}<span class="mono" style="color:var(--ink3)">  ${nx?`big ${nx[0]} · small ${nx[1]}`:'6 in the big jug'}</span>`))}
+      say($('#bw-say'),'You reached the data: two empty jugs. Now read it forwards. Does every step hold?');
+      $('#bw-why').textContent=`chain length ${chain.length-1} moves (shortest possible: ${goalDist})`;
+    }else{
+      const targets=last.s?new Set([key(last.s)]):new Set(all.filter(isGoal).map(key));
+      const c=last.s&&D(key(last.s))===Infinity?[]:pick(preds(targets));
+      if(last.s&&D(key(last.s))===Infinity){
+        cand.appendChild(el('div','idea x','<span class="g">×</span><span class="t">Nothing comes before this state: neither jug is full or empty, and every move leaves one so.</span>'));
+      }
+      c.forEach(o=>{const b=el('button','btn q',lab(o.s)+`<span style="color:var(--ink3)">, then ${o.mv}</span>`);
+        b.onclick=()=>{const prev=chain[chain.length-1];chain.push({s:o.s,mv:o.mv});
+          const pd=prev.s?D(key(prev.s)):goalDist,nd=o.d;
+          if(nd===Infinity)draw('Can you ever get there from empty jugs? Look at what each move leaves behind.',`steps from empty jugs: ${pd} → unreachable`);
+          else if(nd<pd)draw(nd===0?'':'Warmer. And just before that?',`steps from empty jugs: ${pd} → ${nd}`);
+          else draw('Colder. That one is further from empty jugs. Still legal; your call.',`steps from empty jugs: ${pd} → ${nd}`);};
+        cand.appendChild(b)});
+      if(msg)say($('#bw-say'),msg);
+      if(why)$('#bw-why').textContent=why;
+    }
+    const lit=chain.length;light($('#bw-board'),40+lit*34);
+    $('#bw-board').style.setProperty('--lx',Math.max(20,92-lit*9)+'%');
+  }
+  function reset(){chain=[{s:null}];draw('Suppose you had it. What was the step just before?',`steps from empty jugs, by search: the unknown is ${goalDist} away`)}
+  $('#bw-undo').onclick=()=>{if(chain.length>1){chain.pop();draw('Back one. Which other state could come before?','')}};
+  $('#bw-reset').onclick=reset;reset();
+})();
+
+/* ---------- 4. specialise ---------- */
+(function(){
+  const isP=n=>{if(n<2)return false;for(let i=2;i*i<=n;i++)if(n%i===0)return false;return true};
+  const fac=n=>{for(let i=2;i*i<=n;i++)if(n%i===0)return i+' × '+(n/i);return ''};
+  let tried,broken;
+  const cases=$('#sp-cases'),sayN=$('#sp-say');
+  function run(n){
+    if(!Number.isInteger(n)||n<0||n>999){say(sayN,'A whole number from 0 to 999, please.');return}
+    if(tried.has(n)){say(sayN,'Already on the board. Somewhere new?');return}
+    tried.add(n);const v=n*n+n+41,p=isP(v);
+    cases.appendChild(idea(p?'◇':'×',`n = ${n}: ${v}`,{cls:p?'':'x',sub:p?'prime ✓':'not prime: '+fac(v)}));
+    const ok=[...tried].filter(k=>isP(k*k+k+41)).length;
+    if(!p&&!broken){broken=true;$('#sp-conj').classList.add('struck');
+      cases.appendChild(idea('↻','What made it fail? Does that tell you where else it fails?',{cls:'dim'}));
+      say(sayN,ok?`There it is. ${ok} case${ok>1?'s':''} agreed and one disagreed; the one wins. What made ${n} special?`:`Broken on the first try. What made ${n} special?`)}
+    else if(broken)say(sayN,p?'Still prime, but the conjecture is already gone. Can you predict the next failure?':'Another. Do you see what the failures share?');
+    else if(ok<3)say(sayN,'Holding. Another one?');
+    else if(ok<6)say(sayN,'Holding up nicely. Where would you try to break it?');
+    else if(ok<10)say(sayN,'Small n all behave. Would a bigger, cleverer n behave too?');
+    else say(sayN,'Many cases agree. Look at the formula itself: is there an n that makes every term share a factor?');
+    $('#sp-why').textContent=`cases: ${tried.size}, agreeing: ${ok}${broken?', counterexample found':''}\nladder rung: ${broken?'looking back':ok<3?1:ok<6?2:ok<10?3:4}`;
+    light($('#sp-board'),50+tried.size*14);
+    $('#sp-n').value=n+1;
+  }
+  function reset(){tried=new Set();broken=false;cases.innerHTML='';$('#sp-conj').classList.remove('struck');say(sayN,'Could you try a small case?');$('#sp-why').textContent='no cases yet';$('#sp-n').value=0;light($('#sp-board'),50)}
+  $('#sp-go').onclick=()=>run(parseInt($('#sp-n').value,10));
+  $('#sp-n').onkeydown=e=>{if(e.key==='Enter')run(parseInt($('#sp-n').value,10))};
+  $('#sp-next').onclick=()=>{let n=0;while(tried.has(n))n++;run(n)};
+  $('#sp-reset').onclick=reset;reset();
+})();
+
+/* ---------- 5. part of the condition ---------- */
+(function(){
+  const cv=$('#vy-cv'),cx=cv.getContext('2d');
+  const W=560,Hh=300,dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=W*dpr;cv.height=Hh*dpr;cx.scale(dpr,dpr);
+  const A=[40,270],Bp=[520,270],C=[200,45],h=A[1]-C[1];
+  const xAC=s=>A[0]+(C[0]-A[0])*s/h, xBC=s=>Bp[0]+(C[0]-Bp[0])*s/h;
+  const sStar=(Bp[0]-A[0])/(1+(C[0]-A[0])/h+(Bp[0]-C[0])/h);
+  let trace=[],lineDrawn=false,found=false,lastGap=null;
+  const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  function draw(){
+    const s=+$('#vy-s').value,drop=$('#vy-drop').checked;
+    const ink=css('--ink'),ink3=css('--ink3'),red=css('--red');
+    cx.clearRect(0,0,W,Hh);cx.lineWidth=1.5;cx.strokeStyle=ink;cx.fillStyle='transparent';
+    cx.beginPath();cx.moveTo(...A);cx.lineTo(...Bp);cx.lineTo(...C);cx.closePath();cx.stroke();
+    cx.font='13px "JetBrains Mono", monospace';cx.fillStyle=ink3;cx.fillText('A',A[0]-16,A[1]+4);cx.fillText('B',Bp[0]+6,Bp[1]+4);cx.fillText('C',C[0]-4,C[1]-8);
+    const xl=xAC(s),y=A[1]-s,tr=[xl+s,y],gap=xBC(s)-tr[0];
+    if(lineDrawn){cx.setLineDash([4,5]);cx.strokeStyle=ink3;cx.beginPath();cx.moveTo(...A);const k=(Bp[0]-A[0])*0.95/(1+(C[0]-A[0])/h);cx.lineTo(A[0]+k*(1+(C[0]-A[0])/h),A[1]-k);cx.stroke();cx.setLineDash([])}
+    if(drop){cx.fillStyle=ink3;trace.forEach(p=>{cx.beginPath();cx.arc(p[0],p[1],2.2,0,7);cx.fill()})}
+    const onBC=Math.abs(gap)<2.5;
+    cx.strokeStyle=ink;cx.lineWidth=1.8;
+    cx.beginPath();cx.moveTo(xl,A[1]);cx.lineTo(xl+s,A[1]);cx.lineTo(xl+s,y);cx.lineTo(xl,y);cx.closePath();cx.stroke();
+    // corners
+    const dot=(p,c,r=4)=>{cx.fillStyle=c;cx.beginPath();cx.arc(p[0],p[1],r,0,7);cx.fill()};
+    dot([xl,A[1]],ink);dot([xl+s,A[1]],ink);dot([xl,y],ink);
+    dot(tr,onBC?ink:(drop?ink3:red),onBC?5.5:4.5);
+    return {s,gap,onBC,drop}
+  }
+  function update(addTrace){
+    const r=draw();
+    if(addTrace&&r.drop){const s=r.s;const p=[xAC(s)+s,A[1]-s];if(!trace.some(q=>Math.abs(q[1]-p[1])<3))trace.push(p);draw()}
+    const why=[`gap from free corner to side BC: ${r.gap.toFixed(1)} px`,`traced corners: ${trace.length}`];
+    let line;
+    if(r.onBC){found=true;line=r.drop?'✓ The free corner lands on the third side. All four demands hold.':'✓ All four corners are on the triangle. How did you find that side length?'}
+    else if(!r.drop)line=found?'Found it once. Could you construct it with ruler and compass?':(trace.length?'Hard to make all four corners behave at once?':'Hard to make all four corners behave at once? What if you let one go?');
+    else if(trace.length<4)line='Now only three corners must behave. Slide it. How does the free corner move?';
+    else if(!lineDrawn)line='Look at the dots the free corner left. What shape are they making?';
+    else if(lastGap!=null&&Math.abs(r.gap)<Math.abs(lastGap))line='Warmer. Where does that line cross the third side?';
+    else line=lastGap==null?'Where does that line cross the third side?':'Colder.';
+    lastGap=r.gap;
+    say($('#vy-say'),line);$('#vy-why').textContent=why.join('\n');
+    $('#vy-line').disabled=!(r.drop&&trace.length>=4)||lineDrawn;
+  }
+  $('#vy-s').oninput=()=>update(true);
+  $('#vy-drop').onchange=()=>update(true);
+  $('#vy-line').onclick=()=>{lineDrawn=true;update(false)};
+  $('#vy-reset').onclick=()=>{trace=[];lineDrawn=false;found=false;lastGap=null;update(false)};
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>update(false));
+  new MutationObserver(()=>update(false)).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  update(false);
+  window.__sStar=sStar;
+})();
+
+/* ---------- 6. induction ---------- */
+(function(){
+  let n,guessed,stepped;
+  const F={sq:k=>k*k,odd:k=>2*k-1,tri:k=>k*(k+1)/2},LAB={sq:'n²',odd:'2n − 1',tri:'n(n+1)/2'};
+  const sum=k=>{let s=0;for(let i=1;i<=k;i++)s+=2*i-1;return s};
+  function dots(){const d=$('#in-dots');d.innerHTML='';d.style.gridTemplateColumns=`repeat(${n},12px)`;
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++){const L=Math.max(r,c);const i=el('i',(L%2?'o':'')+(L===n-1?' new':''));d.appendChild(i)}}
+  function draw(){
+    const cs=$('#in-cases');cs.innerHTML='';
+    for(let k=1;k<=n;k++)cs.appendChild(idea('◇',[...Array(k)].map((_,i)=>2*i+1).join(' + ')+' = '+sum(k)));
+    dots();$('#in-step').disabled=!guessed||stepped||n<3;
+    $('#in-why').textContent=n?`cases on the board: ${n}`:'no cases yet';
+  }
+  function reset(){n=0;guessed=false;stepped=false;$('#in-claims').innerHTML='';draw();say($('#in-say'),'Try the first few?')}
+  $('#in-next').onclick=()=>{if(n>=7){say($('#in-say'),'Seven cases is plenty. Do you see it?');return}n++;draw();
+    say($('#in-say'),n<3?'And the next?':guessed?'Does your guess still hold?':'See anything in the sums?');
+    if(guessed){const ok=F.sq(n)===sum(n);if(!ok)say($('#in-say'),'×')}};
+  document.querySelectorAll('#in-guess .btn').forEach(b=>b.onclick=()=>{
+    const g=b.dataset.g,f=F[g];if(!n){say($('#in-say'),'With no cases, any guess fits. Try a few first?');return}
+    const bad=[];for(let k=1;k<=n;k++)if(f(k)!==sum(k))bad.push(k);
+    const cl=$('#in-claims');
+    if(bad.length){cl.appendChild(idea('×',`Guess ${LAB[g]} fails at n = ${bad[0]}: ${f(bad[0])} ≠ ${sum(bad[0])}`,{cls:'x'}));say($('#in-say'),'The board disagrees. Which case broke it?')}
+    else if(n<3){cl.appendChild(idea('△',`Guess ${LAB[g]} fits ${n} case${n>1?'s':''}`,{cls:'dim'}));say($('#in-say'),`Fits ${n===1?'one case. So do the others':'two cases'}. Enough to choose?`)}
+    else if(!guessed){guessed=true;cl.appendChild(idea('△',`1 + 3 + … + (2n − 1) = ${LAB[g]}`,{sub:`fits all ${n} cases on the board`}));say($('#in-say'),'Warmer. Would you bet it holds for n = 100? Look at the picture.')}
+    draw()});
+  $('#in-step').onclick=()=>{stepped=true;const cl=$('#in-claims');
+    cl.appendChild(idea('→',`The newest L adds ${2*n-1} dots and turns a ${n-1} × ${n-1} square into ${n} × ${n}.`));
+    cl.appendChild(idea('✓','Each odd number adds one L, so n odd numbers make an n × n square.',{sub:'the step from n to n + 1 holds; the conjecture is now a claim'}));
+    say($('#in-say'),'!  You can see it at a glance now. Could the same picture count anything else?');draw()};
+  $('#in-reset').onclick=reset;reset();
+})();
+
+/* ---------- 7. signs of progress ---------- */
+(function(){
+  const MOVES=[
+    {id:'name',g:'*',t:'Call the diagonal d.',sig:{unknown:1}},
+    {id:'fig',g:'◫',t:'Sketch the box; mark a, b, c and d.',sig:{figure:1}},
+    {id:'vol',g:'△',t:'Maybe d = a·b·c?',sig:{guess:'volume'}},
+    {id:'edges',g:'–',t:'The box has twelve edges.',sig:{}},
+    {id:'rect',g:'↻',t:'A rectangle’s diagonal is √(x² + y²).',sig:{related:1}},
+    {id:'floor',g:'→',t:'Floor diagonal: √(a² + b²).',sig:{use:['a','b'],sub:1}},
+    {id:'tri',g:'→',t:'Floor diagonal, c and d form a right triangle.',sig:{use:['c'],link:1}},
+    {id:'done',g:'✓',t:'d = √(a² + b² + c²).',sig:{closed:1}}];
+  let played,prev;
+  function score(){
+    const s={unknown:0,figure:0,related:0,used:new Set(),sub:0,link:0,closed:0,volume:0};
+    played.forEach(m=>{const g=m.sig;if(g.unknown)s.unknown=1;if(g.figure)s.figure=1;if(g.related)s.related=1;(g.use||[]).forEach(x=>s.used.add(x));if(g.sub)s.sub=1;if(g.link)s.link=1;if(g.closed)s.closed=1;if(g.guess==='volume')s.volume=1});
+    // a volume guess is live until something better replaces it
+    const volLive=s.volume&&!s.link&&!s.closed;
+    const parts={'unknown named':s.unknown,'figure drawn':s.figure,'same-unknown problem recalled':s.related*2,'data used':s.used.size,'sub-result looks like the unknown':s.sub*2,'unknown linked to all data':(s.link&&s.used.size===3)?3:0,'question closed':s.closed&&s.link?3:0,'live guess has wrong units (volume, not length)':volLive?-2:0};
+    const total=Object.values(parts).reduce((a,b)=>a+b,0);
+    return {total,parts,s}
+  }
+  function draw(m){
+    const cards=$('#pg-cards');cards.innerHTML='';
+    const {total,parts,s}=score();
+    played.forEach(p=>{const live=p.id==='vol'&&(s.link||s.closed);const d=idea(p.g,p.t,{cls:p.id==='vol'?(live?'struck':'x'):'',sub:p.id==='vol'&&!live?'units: m³, but d is in m':''});cards.appendChild(d)});
+    const moves=$('#pg-moves');moves.innerHTML='';
+    MOVES.forEach(mv=>{const b=el('button','btn q',`<span style="margin-right:4px">${mv.g}</span>${mv.t}`);b.disabled=played.includes(mv)&&mv.id!=='edges';
+      if(mv.id==='done'&&!(s.link)){b.disabled=true}
+      b.onclick=()=>{played.push(mv);draw(mv)};moves.appendChild(b)});
+    const delta=total-prev;
+    if(m){
+      let line;
+      if(m.id==='done'&&s.used.size===3)line='Warmer than ever. Now: can you check it?';
+      else if(delta>0)line=delta>=3?'Much warmer.':'Warmer.';
+      else if(delta<0)line='Colder. Is that the kind of thing d is?';
+      else line=m.id==='edges'&&played.filter(x=>x.id==='edges').length>1?'(silence; that card is already on the board)':'(silence; no sign either way)';
+      if(s.used.size>0&&s.used.size<3&&delta>0&&!s.link)line+=' One of your givens is still waiting.';
+      say($('#pg-say'),line);
+    }else say($('#pg-say'),'(watching)');
+    $('#pg-why').textContent=played.length?Object.entries(parts).filter(([,v])=>v).map(([k,v])=>(v>0?'+':'')+v+'  '+k).join('\n')+`\n= ${total}  (was ${prev})`:'no moves yet';
+    prev=total;
+    light($('#pg-board'),10+Math.max(0,total)*18);
+  }
+  function reset(){played=[];prev=0;draw(null)}
+  $('#pg-reset').onclick=reset;reset();
+})();
+
+/* ---------- 8. looking back ---------- */
+(function(){
+  const FS=[
+    {id:'A',lab:'d = √(a² + b² + c²)',f:(a,b,c)=>Math.sqrt(a*a+b*b+c*c)},
+    {id:'B',lab:'d = a + b + c',f:(a,b,c)=>a+b+c},
+    {id:'C',lab:'d = √(a² + b²) + c',f:(a,b,c)=>Math.sqrt(a*a+b*b)+c},
+    {id:'D',lab:'d = √(a·b·c)',f:(a,b,c)=>Math.sqrt(a*b*c)}];
+  const CHECKS=[
+    {id:'rod',lab:'A thin rod: b = c = 0',run:f=>{const v=f(5,0,0);return[Math.abs(v-5)<1e-9,`a = 5 gives ${r(v)}; a rod's diagonal is its length, 5`]}},
+    {id:'flat',lab:'A flat box: c = 0',run:f=>{const v=f(3,4,0);return[Math.abs(v-5)<1e-9,`3 × 4 × 0 gives ${r(v)}; the rectangle's diagonal is 5`]}},
+    {id:'sym',lab:'Symmetry: swap a, b, c',run:f=>{const x=f(1,2,3),y=f(3,1,2),z=f(2,3,1);return[Math.abs(x-y)<1e-9&&Math.abs(x-z)<1e-9,`(1,2,3) ${r(x)} · (3,1,2) ${r(y)} · (2,3,1) ${r(z)}`]}},
+    {id:'dim',lab:'Dimension: double every length',run:f=>{const x=f(1,2,3),y=f(2,4,6);return[Math.abs(y-2*x)<1e-9,`d goes ${r(x)} → ${r(y)}; a length should double to ${r(2*x)}`]}}];
+  const r=v=>(Math.round(v*1000)/1000).toString();
+  const TR=[
+    'What is the diagonal of a box in four dimensions?',
+    'What angle does the diagonal make with the floor?',
+    'What is the longest stick that fits in this room?'];
+  let cur,done,folded;
+  function drawForms(){const f=$('#lb-forms');f.innerHTML='';
+    FS.forEach(o=>{const l=el('label','',`<input type="radio" name="lbf" id="lbf-${o.id}" ${cur===o?'checked':''}> <span>${o.lab}</span>`);
+      l.querySelector('input').onchange=()=>{cur=o;done={};draw();say($('#lb-say'),'A fresh answer. Can you check it?')};f.appendChild(l)})}
+  function draw(){
+    const res=$('#lb-res');res.innerHTML='';
+    CHECKS.forEach(c=>{if(!(c.id in done))return;const[ok,txt]=done[c.id];res.appendChild(idea(ok?'✓':'×',c.lab,{cls:ok?'':'x',sub:txt}))});
+    const b=$('#lb-checks');b.innerHTML='';
+    CHECKS.forEach(c=>{const x=el('button','btn q',c.lab);x.disabled=c.id in done||folded;x.onclick=()=>{done[c.id]=c.run(cur.f);
+      const fails=Object.values(done).filter(v=>!v[0]).length,n=Object.keys(done).length;
+      say($('#lb-say'),!done[c.id][0]?'That case disagrees. What does it tell you about the formula?':n===CHECKS.length&&!fails?'Four independent checks agree. Ready to close the question?':'It survives that one. Another kind of check?');draw()};b.appendChild(x)});
+    const all=CHECKS.every(c=>c.id in done&&done[c.id][0]);
+    $('#lb-fold').disabled=!all||folded;
+    $('#lb-forms').hidden=folded;
+    light($('#lb-board'),80+Object.keys(done).length*25+(folded?80:0));
+  }
+  function spawn(text){const e=$('#lb-edge');e.hidden=false;e.appendChild(idea('*',esc(text),{sub:'> carries forward: d = √(a² + b² + c²)'}))}
+  $('#lb-fold').onclick=()=>{folded=true;
+    const res=$('#lb-res');res.insertAdjacentElement('afterbegin',el('div','claim',`<span class="mono" style="color:var(--ink3)">✓ closed · </span>The diagonal of an a × b × c box is √(a² + b² + c²).`));
+    say($('#lb-say'),'Now that you have it, what else does it open?');
+    $('#lb-transfer').hidden=false;
+    const tb=$('#lb-tbtn');tb.innerHTML='';
+    TR.forEach(t=>{const x=el('button','btn q',t);x.onclick=()=>{spawn(t);x.disabled=true;say($('#lb-say'),'A new question at the edge of the fog. Yours to open, or leave for later.')};tb.appendChild(x)});
+    draw()};
+  $('#lb-ownb').onclick=()=>{const v=$('#lb-own').value.trim();if(!v)return;spawn(v);$('#lb-own').value='';say($('#lb-say'),'Your own question. Those are the best kind.')};
+  $('#lb-own').onkeydown=e=>{if(e.key==='Enter')$('#lb-ownb').click()};
+  cur=FS[1];done={};folded=false;drawForms();draw();
+})();
+})();
+</script>

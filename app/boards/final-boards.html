@@ -1,0 +1,495 @@
+<meta charset="utf-8">
+<title>Flutter Final Boards</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a quiet gallery wall. One finished board at a time, full width, with a small card for your verdict. Single dark look on purpose. */
+:root{
+  --wall:#121211; --ink:#ece9e3; --ink2:#a9a59d; --faint:#6f6c66; --rule:#2c2b28; --accent:#b6c3ec; --gold:#f2c46b;
+  --display:"Newsreader",Georgia,serif; --sans:"Instrument Sans",system-ui,-apple-system,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{background:var(--wall);color:var(--ink)}
+body{font-family:var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+.wrap{max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+header{display:flex;flex-wrap:wrap;gap:10px 40px;align-items:end;justify-content:space-between}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(28px,3.4vw,44px);letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1 em{color:var(--accent)}
+.lede{max-width:62ch;color:var(--ink2);font-size:15px;line-height:1.6;margin:6px 0 0}
+.lede b{color:var(--ink);font-weight:550}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+nav button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:9px 14px 10px;border-radius:10px;border:1px solid var(--rule);min-width:118px}
+nav button .k{font:500 11px var(--mono);color:var(--faint);letter-spacing:.06em}
+nav button .n{font:500 14px var(--sans);color:var(--ink2)}
+nav button:hover .n{color:var(--ink)}
+nav button.on{border-color:#4a4943;background:#1b1b19}nav button.on .n{color:var(--ink)}
+nav button .star{color:var(--gold);font-size:12px;margin-left:4px}
+nav button:focus-visible,.verdict button:focus-visible,.verdict textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+@media (max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}}
+.canvas{overflow-x:auto;border-radius:6px;box-shadow:0 0 0 1px #24231f,0 30px 80px rgba(0,0,0,.45)}
+.canvas svg{display:block;width:100%;min-width:760px;height:auto}
+.verdict{display:flex;flex-direction:column;gap:14px;position:sticky;top:max(16px,env(safe-area-inset-top,0px))}
+.verdict h2{font-family:var(--display);font-weight:400;font-size:28px;margin:0;line-height:1.15}
+.verdict .idea{color:var(--ink2);font-size:14.5px;line-height:1.6;margin:0}
+.verdict ul{margin:0;padding-left:18px;color:var(--ink2);font-size:13.5px;line-height:1.55;display:flex;flex-direction:column;gap:4px}
+.verdict .lbl{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.fav{all:unset;cursor:pointer;align-self:flex-start;font:500 14px var(--sans);color:var(--ink2);border:1px solid var(--rule);border-radius:999px;padding:7px 14px}
+.fav.on{color:#1a1712;background:var(--gold);border-color:var(--gold)}
+.verdict textarea{width:100%;box-sizing:border-box;min-height:96px;background:#191917;border:1px solid var(--rule);border-radius:8px;color:var(--ink);font:400 14px/1.5 var(--sans);padding:10px 12px;resize:vertical}
+.copy{all:unset;cursor:pointer;font:500 13px var(--sans);color:var(--accent);align-self:flex-start}
+.copied{font-size:12.5px;color:var(--ink2);min-height:1em}
+.foot{color:var(--faint);font-size:12.5px;line-height:1.6;max-width:90ch}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>The <em>Gallery</em>, four ways</h1>
+      <p class="lede">The Gallery board you liked, restored, plus three iterations of it. Each keeps the restraint: three numbers, three drawings, lots of space. Each new one also shows the two of you solving it: your wrong turns, his questions, and the lines those questions unlocked. Same session, same exact numbers. <b>Star your favourites and say why.</b></p>
+    </div>
+    <nav id="nav" aria-label="Boards"></nav>
+  </header>
+  <div class="stage">
+    <div class="canvas" id="canvas" role="img"></div>
+    <aside class="verdict" id="verdict"></aside>
+  </div>
+  <p class="foot">The game: a 20-sided die starts showing 1 and you have 100 turns. Each turn you roll, or take dollars equal to the face showing. Part II: taking the money removes the die, so it has to be rolled again before you can take. Part III: the die stays, but after you take, the casino may reroll it for free to keep your winnings down. The answers on the boards are exact (dynamic programming over all 100 turns): roll to 18 then take ≈ $1,773; take at 6+ ≈ $555; casino rerolls 9+, you take 9+ ≈ $864.</p>
+</div>
+
+<script>
+(function(){
+const W=1600,H=1300;
+/* ---------------- the session, computed exactly ---------------- */
+const EVK={8:1378.5,9:1425.8,10:1472.7,11:1519.0,12:1564.4,13:1608.8,14:1651.4,15:1691.7,16:1728.0,17:1757.5,18:1773.3,19:1755.0,20:1602.4};
+const MELT=[1,6,8,9,10,11,12,12,13,13,13,14,14,14,14,14,15,15,15,15,15,15,15,16,16,16,16,16,16,16]; // part I threshold with t turns left, t=1..30
+const CASINO=[[5,990],[7,937],[9,864],[11,955],[13,1101],[15,1268]]; // casino rerolls faces >= k: your expected winnings
+/* ---------------- tiny drawing kit ---------------- */
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const mctx=document.createElement('canvas').getContext('2d');
+const FONTS={sans:'"Instrument Sans",sans-serif',serif:'"Newsreader",Georgia,serif',mono:'"Geist Mono",monospace'};
+function tw(s,f,size,it,wt){mctx.font=`${it?'italic ':''}${wt||400} ${size}px ${FONTS[f]}`;return mctx.measureText(s).width;}
+class B{
+  constructor(t){this.t=t;this.o=[];this.defs=[];this.wob=t.wob??1.1;}
+  add(s){this.o.push(s);return this;}
+  text(x,y,s,o={}){const f=o.f||'sans',size=o.size||20,lh=o.lh||size*1.42,fill=o.fill||this.t.ink,a=o.a||'start';
+    const lines=String(s).split('\n');const attrs=`font-family='${FONTS[f]}' font-size='${size}' fill='${fill}' text-anchor='${a}'${o.it?" font-style='italic'":''}${o.wt?` font-weight='${o.wt}'`:''}${o.op!=null?` opacity='${o.op}'`:''}${o.ls?` letter-spacing='${o.ls}'`:''}${o.glow?` filter='url(#glow)'`:''}`;
+    this.add(`<text x='${x}' y='${y}' ${attrs}>`+lines.map((l,i)=>`<tspan x='${x}' dy='${i?lh:0}'>${esc(l)}</tspan>`).join('')+`</text>`);
+    return {w:Math.max(...lines.map(l=>tw(l,f,size,o.it,o.wt))),h:lh*lines.length};}
+  wpath(pts,o={}){ // a wobbly hand line through points
+    let d='';for(let i=0;i<pts.length;i++){const[x,y]=pts[i];const j=i&&i<pts.length-1||pts.length<3?this.wob:0;d+=(i?' L':'M')+(x+(rnd()-.5)*j).toFixed(1)+' '+(y+(rnd()-.5)*j).toFixed(1);}
+    return this.stroke(d,o);}
+  stroke(d,o={}){this.add(`<path d='${d}' fill='${o.fill||'none'}' stroke='${o.c||this.t.ink}' stroke-width='${o.w||2}' stroke-linecap='round' stroke-linejoin='round'${o.op!=null?` opacity='${o.op}'`:''}${o.dash?` stroke-dasharray='${o.dash}'`:''}${o.nof?'':` filter='url(#${this.t.filter||'chalk'})'`}/>`);return this;}
+  line(x1,y1,x2,y2,o){const n=Math.max(2,Math.round(Math.hypot(x2-x1,y2-y1)/22)),p=[];for(let i=0;i<=n;i++)p.push([x1+(x2-x1)*i/n,y1+(y2-y1)*i/n]);return this.wpath(p,o);}
+  curve(x1,y1,x2,y2,bend,o={}){const mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,cx=mx-dy/L*bend,cy=my+dx/L*bend,p=[];
+    for(let i=0;i<=24;i++){const t=i/24;p.push([(1-t)*(1-t)*x1+2*(1-t)*t*cx+t*t*x2,(1-t)*(1-t)*y1+2*(1-t)*t*cy+t*t*y2]);}this.wpath(p,o);
+    if(o.arrow){const a=Math.atan2(y2-cy,x2-cx),s=o.head||11;this.wpath([[x2-s*Math.cos(a-.42),y2-s*Math.sin(a-.42)],[x2,y2],[x2-s*Math.cos(a+.42),y2-s*Math.sin(a+.42)]],o);}return{cx,cy};}
+  oval(cx,cy,rx,ry,o={}){const p=[],a0=rnd()*6,n=40;for(let i=0;i<=n+3;i++){const a=a0+i/n*Math.PI*2*1.04,r=1+(rnd()-.5)*.03;p.push([cx+Math.cos(a)*rx*r,cy+Math.sin(a)*ry*r]);}return this.wpath(p,o);}
+  rect(x,y,w,h,o){return this.wpath([[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y+.5]],o);}
+  strike(x,y,w,o={}){const p=[];const n=Math.max(4,Math.round(w/22));for(let i=0;i<=n;i++)p.push([x-4+(w+8)*i/n,y+(i%2?-7:7)]);return this.wpath(p,{w:1.6,...o});}
+  under(x,y,w,o={}){return this.curve(x-3,y,x+w+3,y+1,-2,{w:2.2,...o});}
+  haze(x,y,w,h,ang,op){this.add(`<g transform='rotate(${ang} ${x+w/2} ${y+h/2})' opacity='${op}' filter='url(#smudge)'><rect x='${x}' y='${y}' width='${w}' height='${h}' rx='${h/2}' fill='url(#streak)'/></g>`);}
+  dot(x,y,r,c,o={}){this.add(`<circle cx='${x}' cy='${y}' r='${r}' fill='${c}'${o.op!=null?` opacity='${o.op}'`:''}${o.glow?" filter='url(#glow)'":''}/>`);}
+  bf(x,y,s=1,c='#fff',glow=true){this.add(`<g transform='translate(${x} ${y}) scale(${s}) rotate(-12)'${glow?" filter='url(#bfglow)'":''}><path d='M1 1 C9 3 14 8 10 13 C6 16 2 9 1 3 Z M-1 1 C-9 3 -14 8 -10 13 C-6 16 -2 9 -1 3 Z' fill='${c}' opacity='.82'/><path d='M1 -1 C5 -14 18 -16 17 -5 C16 1 8 2 1 1 Z M-1 -1 C-5 -14 -18 -16 -17 -5 C-16 1 -8 2 -1 1 Z' fill='${c}' opacity='.95'/><ellipse cx='0' cy='-1' rx='1.4' ry='4' fill='${c}'/></g>`);}
+  d20(x,y,r,n,o={}){const c=o.c||this.t.ink,p=[];for(let i=0;i<=6;i++){const a=Math.PI/6+i*Math.PI/3;p.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}this.wpath(p,{c,w:o.w||1.8});
+    const tri=[[x,y-r*.62],[x+r*.58,y+r*.38],[x-r*.58,y+r*.38],[x,y-r*.62]];this.wpath(tri,{c,w:(o.w||1.8)*.8,op:.7});
+    this.text(x,y+r*.18,String(n),{a:'middle',size:r*.52,fill:o.tc||c,f:'sans',wt:600});}
+  /* chart: xs/ys arrays, frame box, ticks */
+  chart(x,y,w,h,pts,o){const{xmin,xmax,ymin,ymax}=o,X=v=>x+(v-xmin)/(xmax-xmin)*w,Y=v=>y+h-(v-ymin)/(ymax-ymin)*h,c=o.c||this.t.ink,lc=o.lc||this.t.ink2;
+    if(o.axes!==false){this.line(x,y+h,x+w+8,y+h,{c:lc,w:1.4,op:.8});this.line(x,y-6,x,y+h,{c:lc,w:1.4,op:.8});}
+    (o.xt||[]).forEach(v=>{this.line(X(v),y+h,X(v),y+h+6,{c:lc,w:1.2,op:.8});this.text(X(v),y+h+24,String(v),{a:'middle',size:o.ts||14,fill:lc,f:o.tf||'sans'});});
+    (o.yt||[]).forEach(v=>{this.line(x-6,Y(v),x,Y(v),{c:lc,w:1.2,op:.8});this.text(x-12,Y(v)+5,o.yfmt?o.yfmt(v):String(v),{a:'end',size:o.ts||14,fill:lc,f:o.tf||'sans'});});
+    if(o.step){const p=[];pts.forEach(([a,b],i)=>{if(i)p.push([X(a),Y(pts[i-1][1])]);p.push([X(a),Y(b)]);});this.wpath(p,{c,w:o.w||2.6});}
+    else if(o.bars){pts.forEach(([a,b])=>this.rect(X(a)-o.bars/2,Y(b),o.bars,Y(ymin)-Y(b),{c,w:1.6}));}
+    else this.wpath(pts.map(([a,b])=>[X(a),Y(b)]),{c,w:o.w||2.6});
+    if(o.dots)pts.forEach(([a,b])=>this.dot(X(a),Y(b),o.dots,c));
+    return{X,Y};}
+  /* three places to be, as a state diagram */
+  states(x,y,s,o={}){const c=o.c||this.t.ink,lc=o.lc||c,r=30*s,gap=170*s,A=[x,y],Bp=[x+gap,y],C=[x+gap*2,y];
+    [[A,'start'],[Bp,'one 6'],[C,'done']].forEach(([[cx,cy],l],i)=>{this.oval(cx,cy,r,r,{c,w:2});if(i===2)this.oval(cx,cy,r-6*s,r-6*s,{c,w:1.6});this.text(cx,cy+5*s,l,{a:'middle',size:15*s,fill:c,f:o.f||'sans'});});
+    this.curve(A[0]+r,A[1]-4,Bp[0]-r,Bp[1]-4,-14*s,{c,w:1.8,arrow:1});this.text((A[0]+Bp[0])/2,y-30*s,o.p1||'6',{a:'middle',size:14*s,fill:lc,f:o.f||'sans'});
+    this.curve(Bp[0]+r,Bp[1]-4,C[0]-r,C[1]-4,-14*s,{c,w:1.8,arrow:1});this.text((Bp[0]+C[0])/2,y-30*s,o.p1||'6',{a:'middle',size:14*s,fill:lc,f:o.f||'sans'});
+    this.curve(Bp[0]-r*.6,Bp[1]+r*.8,A[0]+r*.6,A[1]+r*.8,-46*s,{c,w:1.8,arrow:1});this.text((A[0]+Bp[0])/2,y+r+44*s,o.p2||'not 6',{a:'middle',size:14*s,fill:lc,f:o.f||'sans'});}
+  /* take-or-roll loop for part II */
+  loop(x,y,s,o={}){const c=o.c||this.t.ink,r=40*s,A=[x,y],Bp=[x+200*s,y];this.oval(A[0],A[1],r,r*.8,{c,w:2});this.oval(Bp[0],Bp[1],r,r*.8,{c,w:2});
+    this.text(A[0],A[1]+6,'roll',{a:'middle',size:17*s,fill:c,f:o.f||'sans'});this.text(Bp[0],Bp[1]+6,'take',{a:'middle',size:17*s,fill:c,f:o.f||'sans'});
+    this.curve(A[0]+r,A[1]-10,Bp[0]-r,Bp[1]-10,-30*s,{c,w:1.8,arrow:1});this.curve(Bp[0]-r,Bp[1]+10,A[0]+r,A[1]+10,-30*s,{c,w:1.8,arrow:1});
+    this.text((A[0]+Bp[0])/2,y-48*s,'face ≥ 6',{a:'middle',size:14*s,fill:c,f:o.f||'sans'});this.text((A[0]+Bp[0])/2,y+62*s,'die leaves the table',{a:'middle',size:14*s,fill:c,f:o.f||'sans'});
+    this.curve(A[0]-r*.9,A[1]-r*.3,A[0]-r*.9,A[1]+r*.3,-50*s,{c,w:1.6,arrow:1,head:9});this.text(A[0]-r-56*s,A[1]+5,'1–5',{a:'middle',size:14*s,fill:c,f:o.f||'sans'});}
+  split(x,y,w,k,o={}){const c=o.c||this.t.ink,cw=w/20,h=o.h||34;for(let f=1;f<=20;f++){const xx=x+(f-1)*cw;this.rect(xx+2,y,cw-4,h,{c,w:1.3,op:f>=k?1:.45});this.text(xx+cw/2,y+h*.68,String(f),{a:'middle',size:o.size||13,fill:c,op:f>=k?1:.55,f:o.f||'sans'});}
+    const xk=x+(k-1)*cw;this.line(xk-1,y-14,xk-1,y+h+14,{c:o.mark||c,w:2.4});
+    this.text(x+(xk-x)/2,y+h+(o.gap||34),o.left||'roll',{a:'middle',size:o.ls||16,fill:c,op:.8,f:o.f||'sans'});this.text(xk+(x+w-xk)/2,y+h+(o.gap||34),o.right||'take',{a:'middle',size:o.ls||16,fill:c,f:o.f||'sans'});}
+  svg(){const t=this.t;return `<svg viewBox='0 0 ${W} ${this.h||H}' xmlns='http://www.w3.org/2000/svg' aria-label='${esc(t.name)}'>
+<defs>
+ <filter id='chalk' x='-5%' y='-5%' width='110%' height='110%'><feTurbulence type='fractalNoise' baseFrequency='1.8' numOctaves='2' seed='4' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.25 1.55' result='m'/><feComposite in='SourceGraphic' in2='m' operator='in' result='s'/><feDisplacementMap in='s' in2='n' scale='1.6'/></filter>
+ <filter id='ink' x='-5%' y='-5%' width='110%' height='110%'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='1' seed='2' result='n'/><feDisplacementMap in='SourceGraphic' in2='n' scale='.9'/></filter>
+ <filter id='clean'><feOffset dx='0' dy='0'/></filter>
+ <filter id='glow' x='-30%' y='-60%' width='160%' height='220%'><feGaussianBlur stdDeviation='5' result='b'/><feMerge><feMergeNode in='b'/><feMergeNode in='SourceGraphic'/></feMerge></filter>
+ <filter id='bfglow' x='-200%' y='-200%' width='500%' height='500%'><feGaussianBlur stdDeviation='3.4' result='b'/><feMerge><feMergeNode in='b'/><feMergeNode in='b'/><feMergeNode in='SourceGraphic'/></feMerge></filter>
+ <filter id='smudge' x='-20%' y='-60%' width='140%' height='220%'><feGaussianBlur stdDeviation='9'/></filter>
+ <filter id='grain'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='9'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/></filter>
+ <linearGradient id='streak' x1='0' y1='0' x2='0' y2='1'>${Array.from({length:14},(_,i)=>`<stop offset='${(i/13).toFixed(2)}' stop-color='#ece9e3' stop-opacity='${(i%2?.25:.9)*(1-Math.abs(i-6.5)/9)}'/>`).join('')}</linearGradient>
+ ${this.defs.join('')}
+</defs>
+${t.bg}
+${this.o.join('\n')}
+</svg>`;}
+}
+const slate=(base,hi)=>`<rect width='${W}' height='${H}' fill='${base}'/><rect width='${W}' height='${H}' fill='url(#vig)'/><rect width='${W}' height='${H}' filter='url(#grain)'/>`;
+function vig(b,c,stop){b.defs.push(`<radialGradient id='vig' cx='50%' cy='40%' r='75%'><stop offset='0' stop-color='${c}' stop-opacity='0'/><stop offset='${stop||1}' stop-color='#000' stop-opacity='.55'/></radialGradient>`);}
+
+/* ---------------- the session, turn by turn (who said what, when, and what it built on) ---------------- */
+const S=[
+ {t:'0:00',w:'you',k:'line',p:'I',x:'Roll a d20 that starts on 1. 100 turns: roll, or take the face in dollars. How do I play?'},
+ {t:'0:20',w:'f',k:'bet',x:'sealed guess: 15 · 60%'},
+ {t:'0:40',w:'you',k:'struck',x:'Guess: roll until about 15, then take every turn.'},
+ {t:'1:10',w:'f',k:'q',x:'smallest case first: with one turn left, what do you do?'},
+ {t:'1:40',w:'you',k:'line',x:'One turn left: take anything. So the threshold depends on time.',from:3},
+ {t:'3:05',w:'you',k:'ask',x:'? how long does waiting for 18 or more take'},
+ {t:'3:20',w:'f',k:'note',x:'geometric: 20/(21−k) rolls. For 18, about 6.7.',from:5},
+ {t:'5:20',w:'you',k:'line',x:'EV(k) ≈ (100 − 20/(21−k)) · (k+20)/2',from:6},
+ {t:'7:30',w:'you',k:'key',x:'k = 18 → about $1,773. Roll to 18, then take forever.'},
+ {t:'7:45',w:'f',k:'sketch',s:'curve',x:'I plotted your EV(k). My sealed 15 was low too.',from:8},
+ {t:'9:00',w:'you',k:'struck',p:'II',x:'Part II: take the biggest face I can get?'},
+ {t:'9:30',w:'f',k:'q',s:'loop',x:'the die leaves when you take. What does taking cost you now?'},
+ {t:'11:40',w:'you',k:'line',x:'It costs me this turn. Take only if f beats a turn’s worth.',from:11},
+ {t:'13:10',w:'you',k:'key',x:'A turn is worth ≈ $5.6 → take 6 or more → $555.'},
+ {t:'13:30',w:'f',k:'sketch',s:'bars',x:'checked: 6+ comes ¾ of the time, avg 13, one payout per 2⅓ turns → 5.57 ✓',from:13},
+ {t:'14:30',w:'you',k:'line',p:'III',x:'Part III: the casino will kill my good faces… I’m stuck.'},
+ {t:'15:40',w:'f',k:'q',x:'what does its reroll cost you?'},
+ {t:'16:00',w:'you',k:'star',x:'Nothing. It’s a free roll for me!',from:16},
+ {t:'18:30',w:'you',k:'key',x:'Casino rerolls 9+, I take 9+: 0.6 × 14.5 ≈ $8.7 a turn → $864.'},
+ {t:'18:50',w:'f',k:'sketch',s:'casino',x:'brute force agrees: its best is 9. Never rerolling would hand you $1,773.',from:18},
+ {t:'21:00',w:'you',k:'line',x:'Every part: price a turn, then compare the face to it.'},
+ {t:'21:20',w:'f',k:'note',x:'kept for next time. Next door: with 10 turns left, what threshold?',from:20}];
+const legend=(b,x,y,you,him,o={})=>{b.dot(x,y-5,5,you);b.text(x+12,y,'you',{size:14,fill:you,f:o.f||'sans'});b.dot(x+70,y-5,5,him);b.text(x+82,y,'Flutter',{size:14,fill:him,f:o.f||'sans'});};
+const star=(b,x,y,c)=>{const p=[];for(let i=0;i<=10;i++){const r=i%2?4:10,a=-Math.PI/2+i*Math.PI/5;p.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}b.wpath(p,{c,w:1.6});};
+function sketch(b,kind,x,y,w,h,c,lc,o={}){
+  if(kind==='curve'){const r=b.chart(x,y,w,h,Object.entries(EVK).map(([k,v])=>[+k,v]),{xmin:8,xmax:20,ymin:1350,ymax:1800,xt:[8,12,16,18,20],c,lc,ts:12,tf:o.tf,dots:2});b.dot(r.X(18),r.Y(1773),5,o.gold||c,{glow:1});return;}
+  if(kind==='bars'){const xs=[];for(let f=1;f<=20;f++)xs.push([f,f]);const r=b.chart(x,y,w,h,xs,{xmin:0,xmax:21,ymin:0,ymax:21,xt:[1,6,20],c:lc,lc,ts:12,tf:o.tf,bars:Math.max(5,w/32)});b.line(r.X(0),r.Y(5.57),r.X(21),r.Y(5.57),{c,w:2});b.text(r.X(21),r.Y(5.57)-8,'one turn ≈ 5.57',{size:12,fill:c,a:'end',f:o.tf||'sans'});return;}
+  if(kind==='casino'){const r=b.chart(x,y,w,h,CASINO,{xmin:4,xmax:16,ymin:800,ymax:1300,xt:[5,9,13],yt:[900,1200],c,lc,ts:12,tf:o.tf,dots:2.4});b.dot(r.X(9),r.Y(864),5,o.gold||c,{glow:1});b.text(r.X(9)+10,r.Y(864)+22,'rerolls 9+ · $864',{size:12,fill:o.gold||c,f:o.tf||'sans'});return;}
+  if(kind==='loop'){b.loop(x+70,y+h/2,Math.min(1,w/330),{c,f:o.f});return;}
+  if(kind==='melt'){b.chart(x,y,w,h,MELT.map((v,i)=>[i+1,v]),{xmin:1,xmax:30,ymin:0,ymax:20,xt:[1,10,30],yt:[6,18],step:1,c,lc,ts:12,tf:o.tf});return;}}
+
+/* ============ A. The demo you loved, now as a conversation ============ */
+function boardA(){seed=11;const t={name:'A',ink:'#ebe8e2',ink2:'#aba79f',coach:'#b6c3ec',gold:'#f2b84b',bg:'',filter:'chalk'};const b=new B(t);vig(b,'#1a1a19');t.bg=slate('#1a1a19');
+  const L=520,R=1150,c={f:'serif',it:1,size:18,fill:t.coach,lh:25};
+  [[60,120,520,140,-8,.05],[900,520,620,160,6,.045],[100,980,560,150,-4,.04],[1000,1100,500,130,10,.05]].forEach(a=>b.haze(...a));
+  const ts=(y,s)=>b.text(L-24,y,s,{f:'mono',size:12,fill:t.ink2,a:'end',op:.7});
+  const me=(y,s,o={})=>{b.text(L,y,s,{size:19,lh:30,...o});return tw(s,'sans',19,o.it,o.wt);};
+  const to=(x1,y1,x2,y2,bend=20)=>b.curve(x1,y1,x2,y2,bend,{c:t.coach,w:1.3,op:.75,arrow:1,head:8});
+  legend(b,L,48,t.ink,t.coach);
+  ts(96,'0:00');b.text(L,96,'Roll a d20 that starts on 1. 100 turns: roll, or take the face in dollars.\nHow do I play to make the most?',{size:21,lh:32,wt:500});
+  // I
+  ts(186,'0:40');{const w=me(186,'Guess: roll until about 15, then take every turn.',{fill:t.ink2});b.strike(L,180,w,{c:t.ink2});}
+  b.text(R,176,'his guess · 60%',{f:'serif',it:1,size:15,fill:t.coach});b.rect(R-10,158,250,30,{c:t.coach,w:1.2,op:.6,dash:'5 6'});b.text(R+212,179,'15',{size:17,fill:t.ink,a:'end'});
+  b.text(R,226,'smallest case first: with one\nturn left, what do you do?',c);to(R-12,238,L+560,268,-20);
+  ts(272,'1:40');me(272,'One turn left: take anything. So the threshold depends on time.');
+  ts(318,'3:05');me(318,'? how long does waiting for 18 or more take',{it:1,fill:t.ink2});
+  b.text(R,312,'geometric: 20/(21−k) rolls.\nfor 18, about 6.7.',c);to(L+420,312,R-12,306,-16);
+  ts(364,'5:20');me(364,'EV(k) ≈ (100 − 20/(21−k)) · (k+20)/2');
+  ts(410,'7:30');{const w=me(410,'k = 18 → about $1,773.',{wt:600});b.under(L,418,w,{c:t.gold});b.text(L+w+12,410,'Roll to 18, then take forever.',{size:19,fill:t.ink2});}
+  b.text(R,400,'I plotted your EV(k):',c);sketch(b,'curve',R+30,418,320,110,t.coach,t.ink2,{gold:t.gold});
+  b.text(R,568,'my sealed 15 was low too.',{...c,size:17});
+  b.text(120,272,'you went to the\nsmallest case first',{...c,size:16,fill:'#9fb0d6'});
+  // II
+  b.text(L,486,'II.',{f:'serif',size:22,fill:t.ink2,it:1});
+  ts(530,'9:00');{const w=me(530,'Take the biggest face I can get?',{fill:t.ink2});b.strike(L,524,w,{c:t.ink2});}
+  b.text(R,620,'the die leaves when you take.\nwhat does taking cost you now?',c);sketch(b,'loop',R+20,650,300,120,t.coach,t.ink2,{f:'serif'});to(R-12,632,L+600,574,30);
+  ts(576,'11:40');me(576,'It costs me this turn. Take only if f beats a turn’s worth.');
+  ts(622,'13:10');{const w=me(622,'A turn is worth ≈ $5.6 → take 6 or more → $555.',{wt:600});b.under(L,630,w,{c:t.gold});}
+  b.text(120,600,'you priced the\nturn, not the face',{...c,size:16,fill:'#9fb0d6'});
+  // III
+  b.text(L,710,'III.',{f:'serif',size:22,fill:t.ink2,it:1});
+  ts(756,'14:30');me(756,'The casino will kill my good faces… I’m stuck.',{fill:t.ink2});
+  b.text(R,800,'what does its reroll cost you?',c);to(R-12,794,L+390,804,18);
+  ts(802,'16:00');{const w=me(802,'Nothing. It’s a free roll for me!',{wt:600});b.oval(L+w/2,796,w/2+22,22,{c:t.gold,w:1.8});star(b,L+w+44,796,t.gold);b.text(L+w+62,801,'yours',{f:'serif',it:1,size:15,fill:t.gold});}
+  ts(850,'18:30');{const w=me(850,'Casino rerolls 9+, I take 9+: 0.6 × 14.5 ≈ $8.7 a turn → $864.',{wt:600});b.under(L,858,w,{c:t.gold});}
+  b.text(R,850,'brute force agrees:',c);sketch(b,'casino',R+40,866,300,110,t.coach,t.ink2,{gold:t.gold});
+  b.text(R,1030,'never rerolling would\nhand you $1,773.',{...c,size:17});
+  b.text(120,800,'stuck for a minute,\nthen you found it',{...c,size:16,fill:'#9fb0d6'});
+  // look back
+  b.line(L,940,L+600,940,{c:t.ink2,w:1,op:.35});
+  ts(990,'21:00');me(990,'Every part: price a turn, then compare the face to it.',{wt:600});
+  b.text(L,1036,'kept for next time · next door: with 10 turns left, what threshold?',{...c,size:17});
+  b.bf(L+700,986,1.25,'#fff');
+  return b.svg();}
+
+/* ============ B. The blackboard, two hands: your white chalk, his blue, arrows between ============ */
+function boardB(){seed=23;const Y='#efd77c',Bl='#9cc8ee',G='#a9d68f';const t={name:'B',ink:'#ece9e3',ink2:'#b9b5ad',bg:'',filter:'chalk',wob:1.8};const b=new B(t);vig(b,'#22262a');
+  t.bg=`<rect width='${W}' height='${H}' fill='#262a2c'/><rect width='${W}' height='${H}' fill='url(#vig)'/><rect width='${W}' height='${H}' filter='url(#grain)'/>`;
+  for(let i=0;i<20;i++)b.haze(rnd()*1500-60,rnd()*1200,200+rnd()*420,70+rnd()*160,(rnd()-.5)*40,.04+rnd()*.07);
+  [533,1066].forEach(x=>b.line(x,40,x+3,1260,{c:t.ink,w:1.6,op:.55}));
+  legend(b,1340,40,t.ink,Bl);
+  const me=(x,y,s,o={})=>{b.text(x,y,s,{size:22,lh:32,fill:t.ink,...o});return tw(s,'sans',o.size||22,o.it,o.wt);};
+  const him=(x,y,s,o={})=>b.text(x,y,s,{size:20,lh:28,fill:Bl,f:'serif',it:1,...o});
+  const to=(x1,y1,x2,y2,bend=20)=>b.curve(x1,y1,x2,y2,bend,{c:Bl,w:1.8,arrow:1,head:10});
+  // I
+  b.text(50,100,'I.  roll or take',{f:'serif',size:38,fill:t.ink});b.d20(470,88,28,1,{c:t.ink});
+  {const w=me(50,160,'guess: roll to ~15');b.strike(50,153,w,{c:t.ink2});}him(300,160,'15? · 60%');b.rect(292,138,110,32,{c:Bl,w:1.4,dash:'5 6'});
+  him(50,214,'one turn left — what do you do?');to(200,224,120,256,-14);
+  me(50,280,'1 left: take anything');
+  me(50,330,'? wait for 18+',{it:1,fill:t.ink2});him(260,330,'20/(21−k) rolls');to(240,326,256,326,0);
+  me(50,384,'EV(k) = (100 − wait)(k+20)/2',{size:21});
+  sketch(b,'curve',90,420,380,230,Bl,t.ink2,{gold:Y});him(90,700,'your EV(k), plotted');
+  b.text(50,800,'k = 18',{f:'serif',size:58,fill:t.ink});b.oval(130,782,105,44,{c:Y,w:2.6});
+  b.text(50,866,'≈ $1,773',{f:'serif',size:40,fill:t.ink2});
+  him(50,930,'my 15 was low too');
+  // II
+  b.text(580,100,'II.  the die leaves',{f:'serif',size:38,fill:t.ink});
+  {const w=me(580,160,'take the biggest face?');b.strike(580,153,w,{c:t.ink2});}
+  b.loop(690,280,1.2,{c:Bl});him(580,390,'what does taking cost you now?');to(760,400,700,440,-18);
+  me(580,460,'it costs me this turn');
+  me(580,512,'take iff f ≥ a turn\'s worth');
+  me(580,564,'a turn ≈ $5.6');
+  sketch(b,'bars',620,600,380,200,Bl,t.ink2);him(620,850,'checked: ¾ · 13 / 2⅓ = 5.57 ✓');
+  b.text(580,960,'take ≥ 6',{f:'serif',size:58,fill:t.ink});b.oval(680,942,118,44,{c:Y,w:2.6});
+  b.text(580,1026,'≈ $555',{f:'serif',size:40,fill:t.ink2});
+  // III
+  b.text(1110,100,'III.  the casino plays',{f:'serif',size:38,fill:t.ink});
+  me(1110,160,'it\'ll kill my good faces…');me(1110,206,'stuck.',{fill:t.ink2});
+  him(1110,270,'what does its reroll cost you?');to(1300,280,1240,316,-14);
+  {const w=me(1110,350,'nothing — a free roll!',{size:26,wt:600});b.oval(1110+w/2,342,w/2+24,30,{c:G,w:2.6});star(b,1110+w+44,340,G);}
+  me(1110,420,'casino 9+  ·  me 9+');
+  b.split(1120,450,400,9,{c:t.ink,h:34,size:12,left:'1–8 roll',right:'9–20 take · it rerolls',ls:16,mark:G});
+  me(1110,580,'0.6 × 14.5 ≈ 8.7 / turn');
+  sketch(b,'casino',1160,620,360,200,Bl,t.ink2,{gold:Y});him(1160,870,'brute force agrees: 9');
+  b.text(1110,960,'≈ $864',{f:'serif',size:58,fill:t.ink});b.oval(1210,942,128,44,{c:Y,w:2.6});
+  him(1110,1030,'never rerolling hands you $1,773');
+  // bottom strip: what you both took away
+  b.line(50,1110,1550,1110,{c:t.ink,w:1.4,op:.4});
+  me(50,1170,'every part: price a turn, then compare the face to it',{size:26});
+  him(50,1222,'kept for next time · next: 10 turns left, what threshold?');
+  b.bf(1480,1200,1.6,'#fff');
+  return b.svg();}
+
+/* ============ C. Face to face: your column, his column, time running down the middle ============ */
+function boardC(){seed=31;const t={name:'C',ink:'#ece9e3',ink2:'#9d998f',coach:'#b6c3ec',gold:'#f2c46b',bg:'',filter:'clean',wob:.4};const b=new B(t);b.h=1720;
+  b.defs.push(`<radialGradient id='vig' cx='50%' cy='40%' r='80%'><stop offset='0' stop-color='#1c1c1b' stop-opacity='0'/><stop offset='1' stop-color='#000' stop-opacity='.5'/></radialGradient>`);
+  t.bg=`<rect width='${W}' height='1720' fill='#191918'/><rect width='${W}' height='1720' fill='url(#vig)'/>`;
+  const MID=800,YX=140,HX=880,wY=600,wH=560;
+  b.text(YX,70,'you',{size:16,fill:t.ink,f:'mono',ls:2});b.text(HX,70,'Flutter',{size:16,fill:t.coach,f:'mono',ls:2});
+  b.line(MID,90,MID,1680,{c:t.ink2,w:1,op:.35,nof:1});
+  let y=130;const pos=[];
+  S.forEach((e,i)=>{
+    if(e.p){b.text(MID,y+6,e.p,{a:'middle',f:'serif',size:24,fill:t.ink2,it:1});y+=40;}
+    b.dot(MID,y-6,4,e.w==='you'?t.ink:t.coach);b.text(MID+(e.w==='you'?16:-16),y-2,e.t,{f:'mono',size:11,fill:t.ink2,a:e.w==='you'?'start':'end',op:.8});
+    let h=0;
+    if(e.w==='you'){const o={size:18,lh:26,fill:e.k==='struck'||e.k==='ask'?t.ink2:t.ink,it:e.k==='ask',wt:e.k==='key'||e.k==='star'?600:400};
+      const lines=wrap(e.x,'sans',18,wY);const r=b.text(MID-40,y,lines.join('\n'),{...o,a:'end'});h=r.h;
+      lines.forEach((l,j)=>{const lw=tw(l,'sans',18,o.it,o.wt);if(e.k==='struck')b.strike(MID-40-lw,y-6+j*26,lw,{c:t.ink2,nof:1});if(e.k==='key')b.under(MID-40-lw,y+6+j*26,lw,{c:t.gold,nof:1});});
+      if(e.k==='star'){const lw=tw(lines[0],'sans',18,0,600);b.oval(MID-40-lw/2,y-6,lw/2+18,18,{c:t.gold,w:1.6});star(b,MID-40-lw-40,y-7,t.gold);}
+      pos[i]={x:MID-40,y:y-6,side:'you'};}
+    else{const lines=wrap(e.x,'serif',18,wH,1);const r=b.text(MID+40,y,lines.join('\n'),{f:'serif',it:1,size:18,lh:26,fill:t.coach});h=r.h;
+      if(e.k==='bet')b.rect(MID+30,y-22,tw(lines[0],'serif',18,1)+22,32,{c:t.coach,w:1.2,dash:'5 6',nof:1});
+      pos[i]={x:MID+40,y:y-6,side:'f'};
+      if(e.s){sketch(b,e.s,MID+70,y+h+6,e.s==='loop'?320:300,e.s==='loop'?110:100,t.coach,t.ink2,{gold:t.gold,f:'serif'});h+=e.s==='loop'?130:136;}}
+    y+=h+(e.w==='you'?20:24);});
+  // threads: what built on what, drawn across the middle
+  S.forEach((e,i)=>{if(e.from==null)return;const a=pos[e.from],c=pos[i];if(!a||!c||a.side===c.side)return;
+    b.curve(a.side==='f'?a.x-8:a.x+8,a.y,c.side==='f'?c.x-8:c.x+8,c.y,(c.y-a.y)*.25*(a.side==='f'?1:-1),{c:a.side==='f'?t.coach:t.ink,w:1.2,op:.55,arrow:1,head:7,nof:1});});
+  b.bf(MID+60,y+10,1.2,'#fff');b.h=Math.round(y+70);
+  t.bg=`<rect width='${W}' height='${b.h}' fill='#191918'/><rect width='${W}' height='${b.h}' fill='url(#vig)'/>`;
+  return b.svg();}
+function wrap(s,f,size,max,it){const words=s.split(' '),out=[];let cur='';words.forEach(w=>{const n=cur?cur+' '+w:w;if(tw(n,f,size,it)>max&&cur){out.push(cur);cur=w;}else cur=n;});if(cur)out.push(cur);return out;}
+
+/* ============ D. A shared notebook: one log, two hands, his sketches pinned beside your lines ============ */
+function boardD(){seed=53;const t={name:'D',ink:'#e6e3dc',ink2:'#8d8a83',coach:'#7fc4d8',gold:'#e3c46a',bg:'',filter:'ink',wob:.6};const b=new B(t);b.h=1480;
+  b.defs.push(`<pattern id='dots' width='24' height='24' patternUnits='userSpaceOnUse'><circle cx='1' cy='1' r='1' fill='#e6e3dc' opacity='.11'/></pattern>`);
+  t.bg=`<rect width='${W}' height='1480' fill='#151617'/><rect width='${W}' height='1480' fill='url(#dots)'/>`;
+  b.text(60,62,'d20 · 100 turns · roll or take',{f:'mono',size:15,fill:t.ink2,ls:.4});legend(b,1380,62,t.ink,t.coach,{f:'mono'});
+  b.line(60,82,1540,82,{c:t.ink2,w:1,op:.4});
+  let y=128;const X=230,SK=1080;let skY=110;
+  S.forEach((e,i)=>{
+    if(e.p){b.text(60,y+4,e.p,{f:'serif',size:28,fill:e.p==='I'?t.gold:e.p==='II'?'#e08f8f':t.coach});}
+    b.text(130,y,e.t,{f:'mono',size:12,fill:t.ink2});b.text(190,y,e.w==='you'?'you':'F',{f:'mono',size:12,fill:e.w==='you'?t.ink:t.coach,a:'end'});
+    const isY=e.w==='you',lines=wrap(e.x,isY?'sans':'mono',isY?17:14,isY?780:740);
+    const o=isY?{size:17,lh:25,fill:e.k==='struck'||e.k==='ask'?t.ink2:t.ink,it:e.k==='ask',wt:e.k==='key'||e.k==='star'?600:400}:{f:'mono',size:14,lh:21,fill:t.coach};
+    const xx=isY?X:X+28;const r=b.text(xx,y,lines.join('\n'),o);
+    if(e.k==='struck')b.strike(xx,y-6,tw(lines[0],'sans',17),{c:t.ink2});
+    if(e.k==='key')b.under(xx,y+6,tw(lines[0],'sans',17,0,600),{c:t.gold});
+    if(e.k==='star'){star(b,xx-16,y-6,t.gold);b.under(xx,y+6,tw(lines[0],'sans',17,0,600),{c:t.gold});}
+    if(!isY)b.line(X+12,y-14,X+12,y+r.h-18,{c:t.coach,w:1.4,op:.6});
+    if(e.s){const top=Math.max(skY,y-30);b.text(SK,top,'fig '+e.t,{f:'mono',size:11,fill:t.ink2});sketch(b,e.s,SK+50,top+18,330,e.s==='loop'?110:120,t.coach,t.ink2,{gold:t.gold,tf:'mono',f:'mono'});
+      b.curve(X+28+tw(lines[0],'mono',14)+10,y-6,SK-8,top+40,-20,{c:t.coach,w:1,op:.5,arrow:1,head:7});skY=top+(e.s==='loop'?150:190);}
+    y+=r.h+16;});
+  b.line(60,y+4,1000,y+4,{c:t.ink2,w:1,op:.3});
+  b.text(60,y+40,'how you worked',{f:'mono',size:11,fill:t.ink2,ls:1});b.text(60,y+64,'guessed first · went to the smallest case · priced the turn · found the free roll after one question',{f:'mono',size:14,fill:t.coach});
+  b.bf(1480,y+50,1,'#fff');b.h=Math.round(Math.max(y,skY)+110);
+  t.bg=`<rect width='${W}' height='${b.h}' fill='#151617'/><rect width='${W}' height='${b.h}' fill='url(#dots)'/>`;
+  return b.svg();}
+
+/* ============ E. Flutter today (Modern), with the conversation drawn in ============ */
+function boardE(){seed=61;const t={name:'E',ink:'#f2f0eb',ink2:'#a8a49c',coach:'#9db4ff',bg:'',filter:'chalk',wob:1};const b=new B(t);vig(b,'#1a1a19');t.bg=slate('#1a1a19');
+  const Y='#ffd27a',P='#ff9ec0',G='#8fe0b0',Bl='#9db4ff';
+  for(let i=0;i<12;i++)b.haze(rnd()*1500,rnd()*1200,200+rnd()*380,60+rnd()*140,(rnd()-.5)*30,.03+rnd()*.05);
+  const L=470;const me=(y,s,o={})=>{b.text(L,y,s,{size:18.5,lh:30,...o});return tw(s,'sans',18.5,o.it,o.wt);};
+  const n=(x,y,s,c=Bl,o={})=>b.text(x,y,s,{size:16.5,lh:24,fill:c,wt:500,...o});const to=(x1,y1,x2,y2,c,bend=20)=>b.curve(x1,y1,x2,y2,bend,{c,w:1.4,arrow:1,head:8});
+  legend(b,L,46,t.ink,Bl);
+  b.text(L,90,'Roll a d20 that starts on 1. 100 turns: roll, or take the face in dollars. How do I play?',{size:19,wt:550});
+  {const w=me(140,'Guess: roll until about 15, then take every turn.',{fill:t.ink2});b.strike(L,134,w,{c:t.ink2});}
+  n(1200,140,'sealed: 15 · 60%',Bl);b.rect(1190,120,150,30,{c:Bl,w:1.2,dash:'5 6'});
+  n(40,140,'smallest case: one turn\nleft, what do you do?',Y);to(250,160,L-10,184,Y,-14);
+  me(184,'One turn left: take anything. So the threshold depends on time.');
+  me(228,'? how long does waiting for 18 or more take',{it:1,fill:t.ink2});n(1200,228,'20/(21−k) rolls · 18: ≈ 6.7',Y);to(L+400,222,1190,222,Y,0);
+  me(272,'EV(k) ≈ (100 − 20/(21−k)) · (k+20)/2');
+  {const w=me(316,'k = 18 → about $1,773. Roll to 18, then take forever.',{wt:600});b.under(L,324,w,{c:Y});}
+  b.text(L,372,'? can you draw how the threshold should change as turns run out',{size:18,it:1,fill:t.ink2,f:'serif'});
+  b.chart(260,404,1080,170,MELT.map((v,i)=>[i+1,v]),{xmin:1,xmax:30,ymin:0,ymax:20,xt:[1,5,10,15,20,25,30],yt:[6,12,18],step:1,c:Y,lc:t.ink2,ts:13,w:2.6});
+  b.text(800,610,'turns left → take any face at or above the line',{size:14,fill:Bl,a:'middle',wt:500});
+  // II
+  {const w=me(680,'II. Take the biggest face I can get?',{fill:t.ink2});b.strike(L+30,674,w-30,{c:t.ink2});}
+  n(40,690,'the die leaves when\nyou take. what does\ntaking cost you now?',P);b.loop(100,800,.7,{c:P});to(230,700,L-10,724,P,-10);
+  me(724,'It costs me this turn. Take only if f beats a turn’s worth.');
+  {const w=me(768,'A turn is worth ≈ $5.6 → take 6 or more → $555.',{wt:600});b.under(L,776,w,{c:P});}
+  n(1200,724,'checked ✓',P);sketch(b,'bars',1220,740,300,100,P,t.ink2);
+  // III
+  me(880,'III. The casino will kill my good faces… I’m stuck.',{fill:t.ink2});
+  n(1200,900,'what does its reroll\ncost you?',G);to(1190,912,L+330,918,G,18);
+  {const w=me(924,'Nothing. It’s a free roll for me!',{wt:600});b.oval(L+w/2,918,w/2+22,22,{c:G,w:1.8});star(b,L+w+42,918,G);}
+  {const w=me(968,'Casino rerolls 9+, I take 9+: 0.6 × 14.5 ≈ $8.7 a turn → $864.',{wt:600});b.under(L,976,w,{c:G});}
+  n(40,940,'brute force agrees:',G);sketch(b,'casino',60,960,300,100,G,t.ink2,{gold:Y});
+  b.line(L,1040,L+680,1040,{c:t.ink2,w:1,op:.3});
+  {const w=me(1086,'Every part: price a turn, then compare the face to it.',{wt:600});}
+  n(L,1130,'kept for next time · next: with 10 turns left, what threshold?',Bl);
+  b.bf(L+600,1124,1.2,'#fff');
+  return b.svg();}
+
+/* ================= the Gallery family ================= */
+const GT={name:'G',ink:'#efece6',ink2:'#8f8b83',faint:'#5d5a54',coach:'#b6c3ec',gold:'#e9c37a',bg:'',filter:'clean',wob:.25};
+const gpaper=(b,h)=>{GT.bg=`<rect width='${W}' height='${h||H}' fill='#0e0e0d'/>`;};
+const PARTS=[
+ {n:'18',ans:'$1,773',rule:'roll until the face is 18 or more, then take it every turn',chart:'curve',quote:'“an extra roll costs one turn;\na better face pays eighty”',
+  thread:[['0:40','you','struck','Guess: roll until about 15.'],['1:10','f','q','With one turn left, what do you do?'],['1:40','you','line','Take anything. The threshold depends on time.'],['7:30','you','key','k = 18. Roll to 18, then take forever.']],
+  mine:'priced the wait: 20/(21−k) turns',his:'asked for the smallest case',time:'0:00–7:45'},
+ {n:'6',ans:'$555',rule:'taking removes the die, so a payout costs a turn',chart:'bars',quote:'“you priced the turn,\nnot the face”',
+  thread:[['9:00','you','struck','Take the biggest face I can get?'],['9:30','f','q','What does taking cost you now?'],['11:40','you','line','It costs me this turn.'],['13:10','you','key','A turn is worth $5.6. Take 6 or more.']],
+  mine:'priced a turn at $5.57',his:'asked what taking costs',time:'9:00–13:30'},
+ {n:'9',ans:'$864',rule:'the casino rerolls 9 and up, and that is a free roll for you',chart:'casino',quote:'“its weapon\nis a gift”',
+  thread:[['14:30','you','line','The casino will kill my good faces. I’m stuck.'],['15:40','f','q','What does its reroll cost you?'],['16:00','you','star','Nothing. It’s a free roll for me!'],['18:30','you','key','It rerolls 9+, I take 9+: $8.7 a turn.']],
+  mine:'found the free roll',his:'asked what its reroll costs',time:'14:30–18:50'}];
+function gchart(b,kind,x,y,w,h,t){
+  if(kind==='curve'){const c=b.chart(x,y,w,h,Object.entries(EVK).map(([k,v])=>[+k,v]),{xmin:8,xmax:20,ymin:1350,ymax:1800,xt:[8,18,20],c:t.ink,lc:t.ink2,ts:12,w:1.6});b.dot(c.X(18),c.Y(1773),5,t.gold);}
+  if(kind==='bars'){const xs=[];for(let f=1;f<=20;f++)xs.push([f,f]);const c=b.chart(x,y,w,h,xs,{xmin:0,xmax:21,ymin:0,ymax:21,xt:[1,6,20],c:t.ink2,lc:t.ink2,ts:12,bars:w/37});b.line(c.X(0),c.Y(5.57),c.X(21),c.Y(5.57),{c:t.gold,w:1.6,nof:1});b.text(c.X(21),c.Y(5.57)-8,'one turn ≈ $5.57',{size:12,fill:t.gold,a:'end'});}
+  if(kind==='casino'){const c=b.chart(x,y,w,h,CASINO,{xmin:4,xmax:16,ymin:800,ymax:1300,xt:[5,9,15],c:t.ink,lc:t.ink2,ts:12,w:1.6});b.dot(c.X(9),c.Y(864),5,t.gold);}}
+function gline(b,x,y,e,t,maxw){const[ts,who,k,s]=e;const isF=who==='f';
+  b.text(x,y,ts,{f:'mono',size:11,fill:t.faint});
+  const o=isF?{f:'serif',it:1,size:16,fill:t.coach}:{size:15,fill:k==='struck'?t.faint:t.ink,wt:k==='key'||k==='star'?560:400};
+  const tx=x+52;b.text(tx,y,s,o);const w=tw(s,o.f||'sans',o.size,o.it,o.wt);
+  if(k==='struck')b.line(tx-2,y-5,tx+w+2,y-5,{c:t.faint,w:1,nof:1});
+  if(k==='star'){star(b,tx+w+16,y-5,t.gold);}
+  if(k==='key')b.line(tx,y+6,tx+w,y+6,{c:t.gold,w:1,nof:1,op:.8});
+  return w;}
+
+/* G1: the original, restored */
+function boardG1(){seed=41;const t={...GT};const b=new B(t);gpaper(b);
+  const col=[140,640,1140];b.add("<g transform='translate(0 70)'>");
+  b.text(140,120,'Roll or take',{f:'serif',size:30,fill:t.ink});b.text(140,156,'a d20, 100 turns, and a casino that eventually plays back',{size:15,fill:t.ink2});
+  PARTS.forEach((p,i)=>{const x=col[i];b.text(x,440,p.n,{f:'serif',size:220,fill:t.ink,wt:300});b.text(x,490,p.rule,{size:16,fill:t.ink2});gchart(b,p.chart,x,560,330,170,t);
+    b.text(x,800,p.ans,{f:'serif',size:40,fill:t.ink});b.text(x,850,p.quote,{f:'serif',it:1,size:18,fill:t.coach,lh:26});});
+  b.line(140,1010,1460,1010,{c:t.ink2,w:1,op:.4,nof:1});
+  b.text(140,1080,'One move, three times: price a turn, then compare the face to it.',{f:'serif',size:30,fill:t.ink});
+  b.text(140,1124,'21 minutes. He asked three questions; every answer was yours.',{size:15,fill:t.ink2});
+  b.bf(1440,1088,1.1,'#fff',true);b.add('</g>');
+  return b.svg();}
+
+/* G2: the same wall, with how you got there written quietly under each number */
+function boardG2(){seed=42;const t={...GT};const b=new B(t);b.h=1420;gpaper(b,1420);
+  const col=[110,620,1130];
+  b.text(110,110,'Roll or take',{f:'serif',size:30,fill:t.ink});b.text(110,146,'a d20, 100 turns, and a casino that eventually plays back · solved together in 21 minutes',{size:15,fill:t.ink2});
+  b.dot(1260,104,4,t.ink);b.text(1272,109,'you',{size:13,fill:t.ink2});b.dot(1330,104,4,t.coach);b.text(1342,109,'Flutter',{size:13,fill:t.ink2});
+  PARTS.forEach((p,i)=>{const x=col[i];
+    b.text(x,420,p.n,{f:'serif',size:220,fill:t.ink,wt:300});b.text(x,466,p.rule,{size:15,fill:t.ink2});
+    b.text(x,530,'how you got there',{f:'mono',size:11,fill:t.faint,ls:1.4});
+    p.thread.forEach((e,j)=>gline(b,x,566+j*34,e,t));
+    // his question unlocks your next line: one fine thread
+    b.curve(x+44,566+34-4,x+44,566+68-4,10,{c:t.coach,w:1,op:.6,nof:1,arrow:1,head:6});
+    gchart(b,p.chart,x,740,330,150,t);
+    b.text(x,970,p.ans,{f:'serif',size:40,fill:t.ink});b.text(x,1018,p.quote,{f:'serif',it:1,size:18,fill:t.coach,lh:26});});
+  b.line(110,1150,1490,1150,{c:t.ink2,w:1,op:.4,nof:1});
+  b.text(110,1220,'One move, three times: price a turn, then compare the face to it.',{f:'serif',size:30,fill:t.ink});
+  b.text(110,1262,'Your words. He kept them for next time.',{size:15,fill:t.ink2});
+  b.bf(1460,1228,1.1,'#fff',true);
+  return b.svg();}
+
+/* G3: an exhibition. Each piece hangs with a museum label crediting both of you */
+function boardG3(){seed=43;const t={...GT};const b=new B(t);b.h=1360;gpaper(b,1360);
+  b.text(110,110,'Roll or take',{f:'serif',size:30,fill:t.ink});b.text(110,146,'three pieces from one session · you and Flutter, 21 minutes',{size:15,fill:t.ink2});
+  const col=[110,620,1130];
+  PARTS.forEach((p,i)=>{const x=col[i];
+    b.text(x,410,p.n,{f:'serif',size:200,fill:t.ink,wt:300});
+    gchart(b,p.chart,x,470,330,150,t);
+    // the label card
+    const ly=700;b.add(`<rect x='${x-16}' y='${ly}' width='372' height='330' fill='#141413' stroke='#2a2926'/>`);
+    b.text(x+4,ly+40,['I','II','III'][i]+'.  '+['The waiting price','The cost of taking','The free roll'][i],{f:'serif',size:21,fill:t.ink});
+    b.text(x+4,ly+68,`you & Flutter · ${p.time}`,{f:'mono',size:11,fill:t.ink2});
+    b.text(x+4,ly+108,wrap(p.rule.charAt(0).toUpperCase()+p.rule.slice(1)+'.','sans',14.5,330).join('\n'),{size:14.5,fill:t.ink2,lh:21});
+    b.text(x+4,ly+178,'your move',{f:'mono',size:10.5,fill:t.faint,ls:1.4});b.text(x+4,ly+200,p.mine,{size:15,fill:t.ink});
+    b.text(x+4,ly+236,'his question',{f:'mono',size:10.5,fill:t.faint,ls:1.4});b.text(x+4,ly+258,p.his,{f:'serif',it:1,size:16,fill:t.coach});
+    b.text(x+4,ly+300,p.ans,{f:'serif',size:26,fill:t.gold});});
+  b.text(110,1150,'One move, three times: price a turn, then compare the face to it.',{f:'serif',size:30,fill:t.ink});
+  b.text(110,1192,'Your words. He kept them for next time.',{size:15,fill:t.ink2});
+  b.bf(1460,1158,1.1,'#fff',true);
+  return b.svg();}
+
+/* G4: one line of time. The three numbers land at the minute you found them; you write above the line, he writes below */
+function boardG4(){seed=44;const t={...GT};const b=new B(t);b.h=1260;gpaper(b,1260);
+  b.text(110,110,'Roll or take',{f:'serif',size:30,fill:t.ink});b.text(110,146,'21 minutes, one line · you above, Flutter below',{size:15,fill:t.ink2});
+  const X0=130,X1=1470,LY=760,min=s=>{const[a,c]=s.split(':').map(Number);return a+c/60;},X=s=>X0+min(s)/22*(X1-X0);
+  b.line(X0,LY,X1,LY,{c:t.ink2,w:1,op:.6,nof:1});
+  [0,5,10,15,20].forEach(m=>{b.line(X0+m/22*(X1-X0),LY-5,X0+m/22*(X1-X0),LY+5,{c:t.ink2,w:1,nof:1});b.text(X0+m/22*(X1-X0),LY+28,m+' min',{f:'mono',size:11,fill:t.faint,a:'middle'});});
+  // the three numbers, hung above the moment they arrived
+  [['7:30',PARTS[0]],['13:10',PARTS[1]],['18:30',PARTS[2]]].forEach(([ts,p],i)=>{const x=X(ts);
+    b.text(x,430,p.n,{f:'serif',size:190,fill:t.ink,wt:300,a:'middle'});b.text(x,476,p.ans,{f:'serif',size:26,fill:t.gold,a:'middle'});
+    b.line(x,500,x,LY-6,{c:t.gold,w:1,op:.45,nof:1,dash:'2 5'});b.dot(x,LY,5,t.gold);});
+  // every turn of the session as a tick: yours above, his below
+  const ev=[['0:40','you','guess 15',1],['1:10','f','one turn left?'],['1:40','you','take anything'],['3:05','you','how long to wait?'],['3:20','f','20/(21−k)'],['5:20','you','EV(k)'],['7:45','f','plots your EV(k)'],
+    ['9:00','you','biggest face?',1],['9:30','f','what does taking cost?'],['11:40','you','it costs the turn'],['13:30','f','checks: 5.57 ✓'],
+    ['14:30','you','stuck'],['15:40','f','what does its reroll cost?'],['16:00','you','a free roll!',0,1],['18:50','f','brute force: 9'],['21:00','you','price a turn'],['21:20','f','keeps it']];
+  ev.forEach(([ts,w,s,struck,starred],i)=>{const x=X(ts),up=w==='you',lvl=(i%3);const y=up?LY-60-lvl*36:LY+64+lvl*34;
+    b.line(x,up?y+8:LY+4,x,up?LY-4:y-16,{c:up?t.ink2:t.coach,w:1,op:.35,nof:1});
+    b.text(x,y,s,{a:'middle',size:up?14:15,fill:up?(struck?t.faint:t.ink):t.coach,f:up?'sans':'serif',it:!up,wt:starred?600:400});
+    if(struck){const ww=tw(s,'sans',14);b.line(x-ww/2,y-5,x+ww/2,y-5,{c:t.faint,w:1,nof:1});}
+    if(starred)star(b,x+tw(s,'sans',14,0,600)/2+14,y-5,t.gold);});
+  // his questions → your next line: fine threads arching over the line
+  [['1:10','1:40'],['3:05','3:20'],['9:30','11:40'],['15:40','16:00']].forEach(([a,c])=>b.curve(X(a),LY+12,X(c),LY-12,-18,{c:t.coach,w:1,op:.5,nof:1,arrow:1,head:6}));
+  b.line(110,1080,1490,1080,{c:t.ink2,w:1,op:.4,nof:1});
+  b.text(110,1150,'One move, three times: price a turn, then compare the face to it.',{f:'serif',size:30,fill:t.ink});
+  b.text(110,1192,'Your words. He kept them for next time.',{size:15,fill:t.ink2});
+  b.bf(1460,1158,1.1,'#fff',true);
+  return b.svg();}
+
+const BOARDS=[
+  {id:'g1',name:'Gallery',k:'G1',build:boardG1,idea:'The one you liked: three huge numbers, one precise drawing each, one line from him per part, everything else is space.',look:['the three numerals carry the session','thin, exact lines; gold only where it matters','his voice reduced to one quote per part']},
+  {id:'g2',name:'Gallery, with the path',k:'G2',build:boardG2,idea:'The same wall, with how you got there written quietly under each number: your wrong turn struck, his one question, the line it unlocked, the answer.',look:['four timestamped lines per part, nothing more','his question in blue, threaded to your next line','still mostly space']},
+  {id:'g3',name:'Exhibition',k:'G3',build:boardG3,idea:'Each part hangs like a piece in a museum, with a label card crediting you both: the minutes it took, your move, his question.',look:['the label card says who did what','"you & Flutter" as co-authors of each piece','the drawing and the numeral are the art']},
+  {id:'g4',name:'One line of time',k:'G4',build:boardG4,idea:'The whole session on a single line. Every turn is a tick: yours above, his below. The three numbers hang over the minute you found them.',look:['you see the rhythm of the exchange','his questions arc up into your answers','the numbers arrive where they happened']}
+];
+
+let saved={};try{saved=JSON.parse(localStorage.getItem('flutterBoards')||'{}');}catch(_){}
+const store=()=>{try{localStorage.setItem('flutterBoards',JSON.stringify(saved));}catch(_){}};
+const nav=document.getElementById('nav'),canvas=document.getElementById('canvas'),verdict=document.getElementById('verdict');const cache={};
+function navHTML(cur){nav.innerHTML=BOARDS.map(x=>`<button data-id='${x.id}' class='${x.id===cur?'on':''}' aria-current='${x.id===cur}'><span class='k'>BOARD ${x.k}${saved[x.id]&&saved[x.id].fav?"<span class='star' aria-label='favourite'>★</span>":''}</span><span class='n'>${x.name}</span></button>`).join('');
+  nav.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{location.hash=bt.dataset.id;});}
+function show(id){const x=BOARDS.find(b=>b.id===id)||BOARDS[0];navHTML(x.id);
+  canvas.innerHTML=cache[x.id]||(cache[x.id]=x.build());canvas.setAttribute('aria-label',`Board ${x.k}: ${x.name}`);
+  const s=saved[x.id]||{};
+  verdict.innerHTML=`<span class='lbl'>Board ${x.k}</span><h2>${x.name}</h2><p class='idea'>${x.idea}</p><span class='lbl'>Look for</span><ul>${x.look.map(l=>`<li>${l}</li>`).join('')}</ul>
+   <button class='fav ${s.fav?'on':''}' id='fav' aria-pressed='${!!s.fav}'>${s.fav?'★ A favourite':'☆ Mark as a favourite'}</button>
+   <label class='lbl' for='why'>Why, or what you'd change</label><textarea id='why' placeholder='What works, what does not, what to steal from it'>${esc(s.why||'')}</textarea>
+   <button class='copy' id='copy'>Copy all my notes</button><span class='copied' id='copied' aria-live='polite'></span>`;
+  document.getElementById('fav').onclick=()=>{saved[x.id]={...saved[x.id],fav:!(saved[x.id]&&saved[x.id].fav)};store();show(x.id);};
+  document.getElementById('why').oninput=e=>{saved[x.id]={...saved[x.id],why:e.target.value};store();};
+  document.getElementById('copy').onclick=async()=>{const txt=BOARDS.map(b=>{const v=saved[b.id]||{};return `Board ${b.k} (${b.name}): ${v.fav?'★ favourite':'not starred'}${v.why?' | '+v.why:''}`;}).join('\n');const el=document.getElementById('copied');
+    try{await navigator.clipboard.writeText(txt);el.textContent='Copied. Paste it into the chat.';}catch(_){el.textContent=txt;}};}
+const route=()=>show((location.hash||'').slice(1)||BOARDS[0].id);
+addEventListener('hashchange',route);
+addEventListener('keydown',e=>{if(e.target.closest('textarea'))return;const i=BOARDS.findIndex(b=>'#'+b.id===location.hash);const cur=i<0?0:i;
+  if(e.key==='ArrowRight')location.hash=BOARDS[(cur+1)%BOARDS.length].id;if(e.key==='ArrowLeft')location.hash=BOARDS[(cur+BOARDS.length-1)%BOARDS.length].id;});
+const go=()=>{Object.keys(cache).forEach(k=>delete cache[k]);route();};
+(document.fonts&&document.fonts.ready?Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,2500))]):Promise.resolve()).then(go);
+})();
+</script>

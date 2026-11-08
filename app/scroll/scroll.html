@@ -1,0 +1,265 @@
+<meta charset="utf-8">
+<title>Flutter Ink Scroll</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..500;1,6..72,300..400&family=Instrument+Sans:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+/* Layout: an open ink scroll you can pan and zoom in every direction. The Graph grows on it like a plum branch; Unknowns are mist; the AI's bedrock is a watermark in the paper. A caption strip, controls and the Pen sit below. */
+:root{--paper:#f2ede2;--paper2:#e9e2d3;--ink:#1e1c19;--ink2:#5d574d;--ink3:#9a9285;--wash:rgba(40,44,60,.13);--mist:#6f6a62;--red:#b23a2a;--gold:#b88a2e;--water:#6f86ad;--line:#d8cfbd;
+  --serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#1b1916;--paper2:#24211d;--ink:#ebe3d1;--ink2:#b3aa98;--ink3:#7a7366;--wash:rgba(220,210,190,.10);--mist:#c8bfae;--red:#e0806c;--gold:#e0b862;--water:#8ea6cf;--line:#36322b;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#1b1916;--paper2:#24211d;--ink:#ebe3d1;--ink2:#b3aa98;--ink3:#7a7366;--wash:rgba(220,210,190,.10);--mist:#c8bfae;--red:#e0806c;--gold:#e0b862;--water:#8ea6cf;--line:#36322b;color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);display:flex;flex-direction:column;box-sizing:border-box;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 12px;gap:10px}
+header{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+h1{font:400 22px/1.2 var(--serif);margin:0;text-wrap:balance}
+.unknowns{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.unknowns span b{font-weight:500;color:var(--ink3);margin-right:6px}
+.unknowns .done{color:var(--ink)}
+.view{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px var(--line);cursor:grab;touch-action:none;
+  background:var(--paper);background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='3'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .45  0 0 0 0 .35  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.view.dragging{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#ink{position:absolute;left:0;top:0;overflow:visible;width:1px;height:1px}
+/* cards: ink written straight on the paper, with a little clear paper around it */
+.card{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:250px;padding:8px 12px;border-radius:12px;background:var(--paper);font:400 16px/1.42 var(--serif);color:var(--ink);transition:opacity 1s,filter 1s,color 1s,background 1s,font-size .8s;box-shadow:0 0 18px 10px var(--paper)}
+.card .no{display:block;font:400 10.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.card.problem{font-size:22px;max-width:320px;text-align:center}
+.card.ask{font-style:italic;color:var(--ink2)}
+.card.math{font-size:17px;white-space:nowrap;max-width:none}
+.card.code{max-width:none;padding:10px 12px}
+.card pre{margin:0;font:400 12.5px/1.6 var(--mono);color:var(--ink);white-space:pre}
+.card .out{margin-top:6px;font:400 12.5px var(--mono);color:var(--ink2)}.card .out::before{content:"→ ";color:var(--ink3)}
+.card.wet{animation:wet 1.6s ease-out both}
+@keyframes wet{0%{opacity:0;filter:blur(5px)}40%{opacity:.9;filter:blur(1.4px)}100%{opacity:1;filter:none}}
+.card.glass{color:var(--ink3);font-style:italic;background:transparent;box-shadow:none;opacity:.75}
+.card.glass .no::after{content:" · told, not yet used"}
+.card.bead{color:var(--red)}.card.bead .tx{text-decoration:underline wavy var(--red);text-underline-offset:4px;text-decoration-thickness:1px}
+.card.scar{color:var(--ink2)}.card.scar .tx{text-decoration:line-through;text-decoration-color:var(--red)}
+.card.scar .no::after{content:" · corrected";color:var(--red)}
+.card.aged{font-size:14px;color:var(--ink2);opacity:.85}
+.card.lemma{border-left:2px solid var(--ink);border-radius:0;padding:6px 12px;font-size:15px;max-width:230px}
+.card.lemma .no{color:var(--ink)}
+.card.claim{font-size:15.5px;max-width:240px}
+.card.claim .no{color:var(--gold)}
+.card.folded{opacity:0;transform:translate(-50%,-50%) scale(.6);pointer-events:none}
+.card.fixing .no{color:var(--red)}
+.note{position:absolute;transform:translate(0,-50%);width:max-content;max-width:210px;font:italic 400 14px/1.4 var(--serif);color:var(--ink2);transition:opacity 2s;pointer-events:none}
+.note.red{color:var(--red)}
+.note.old{opacity:0}
+/* zoom levels */
+.far .card,.far .note{opacity:0!important;pointer-events:none}
+.far .farlbl{opacity:1}
+.farlbl{opacity:0;transition:opacity .6s}
+.mid .card pre{max-height:1.6em;overflow:hidden}.mid .card .out{display:none}
+/* watermark and x-ray */
+#wm{opacity:.06;transition:opacity 1.2s}
+.xray #wm{opacity:.85}.xray .card{opacity:.25}.xray #stems,.xray #wash{opacity:.3}.xray .note{opacity:.15}
+#stems,#wash{transition:opacity 1.2s}
+.stem{transition:fill 2.4s}
+.stem.wet{fill:#000}
+:root[data-theme="dark"] .stem.wet{fill:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stem.wet{fill:#fff}}
+.mist{transition:opacity 2.5s,transform 2.5s;transform-box:fill-box;transform-origin:center}
+.mist.cleared{opacity:0;transform:scale(1.4)}
+.mistlbl{font:italic 400 15px var(--serif);fill:var(--ink2)}
+.fly .w{transform-box:fill-box;animation:flap 4.5s ease-in-out infinite}.fly .wl{transform-origin:right center}.fly .wr{transform-origin:left center}
+.fly.busy .w{animation-duration:.42s}
+@keyframes flap{50%{transform:scaleX(.7)}}
+@keyframes drift{0%,100%{transform:translate(0,0)}50%{transform:translate(14px,-8px)}}
+.mist .cloud{animation:drift 18s ease-in-out infinite}
+.strip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:end}
+.cap{min-width:0;display:flex;flex-direction:column;gap:3px;min-height:46px}
+.you{font:italic 400 17px/1.4 var(--serif);color:var(--ink)}.you:empty::before{content:"\00a0"}
+.say{font-size:13px;line-height:1.5;color:var(--ink2);max-width:82ch}
+.controls{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+button,input{font:500 13px var(--sans);color:var(--ink)}
+button{background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 13px;cursor:pointer}
+button:hover{border-color:var(--ink3)}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+button:disabled{opacity:.45;cursor:default}
+.count{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.pen{display:flex;gap:8px;align-items:center}
+.pen input{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px solid var(--ink3);border-radius:0;padding:6px 2px;font:italic 400 16px var(--serif)}
+.pen input::placeholder{color:var(--ink3)}
+.hintline{font-size:11.5px;color:var(--ink3)}
+@media (max-width:700px){.strip{grid-template-columns:1fr}.controls{justify-content:flex-start}}
+@media (prefers-reduced-motion:reduce){.card.wet{animation:none}.mist .cloud,.fly .w{animation:none}.card,.stem,.mist,#wm{transition:none}}
+</style>
+
+<header><h1>Flutter Ink Scroll</h1><div class="unknowns" id="unknowns"></div></header>
+<div class="view" id="view" aria-label="The ink scroll. Drag to pan, scroll or pinch to zoom.">
+  <div id="world">
+    <svg id="ink" aria-hidden="true">
+      <defs>
+        <filter id="mistBlur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="34"/></filter>
+        <filter id="washBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
+        <filter id="brush" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="8"/><feDisplacementMap in="SourceGraphic" scale="2.4"/></filter>
+      </defs>
+      <g id="wm"></g>
+      <g id="mists"></g>
+      <g id="wash"></g>
+      <g id="stems" filter="url(#brush)"></g>
+      <g id="marks"></g>
+      <g id="farlbls"></g>
+    </svg>
+    <div id="cards"></div>
+    <svg id="flyLayer" style="position:absolute;left:0;top:0;overflow:visible;width:1px;height:1px" aria-hidden="true"></svg>
+  </div>
+</div>
+<div class="strip">
+  <div class="cap" aria-live="polite"><div class="you" id="you"></div><div class="say" id="say"></div></div>
+  <div class="controls"><span class="count" id="count"></span><button class="primary" id="watch" type="button">▶ watch</button><button id="next" type="button">next step</button><button id="zoomOut" type="button" aria-label="Zoom out">−</button><button id="zoomIn" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">whole scroll</button><button id="xray" type="button" aria-pressed="false">x-ray</button><button id="theme" type="button">lamp</button></div>
+</div>
+<form class="pen" id="pen"><input id="penIn" autocomplete="off" placeholder="write an idea of your own and press Enter: it grows from the newest one"><span class="hintline">drag to pan · scroll or pinch to zoom</span></form>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg',calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,200):ms));
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function tween(dur,fn){return new Promise(res=>{if(calm){fn(1);res();return;}const t0=performance.now();const st=()=>{const p=Math.min(1,(performance.now()-t0)/dur);fn(p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2);if(p<1)setTimeout(st,16);else res();};st();});}
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+const tex=t=>{try{if(window.katex)return katex.renderToString(t,{output:'mathml',throwOnError:false});}catch(_){}return '<i>'+esc(t)+'</i>';};
+
+/* ---------------- camera: an open field in every direction ---------------- */
+const view=$('view'),world=$('world');const cam={x:520,y:-40,z:.9},camT={x:520,y:-40,z:.9};let follow=true;
+function applyCam(){const r=view.getBoundingClientRect();world.style.transform=`translate(${(r.width/2-cam.x*cam.z).toFixed(1)}px,${(r.height/2-cam.y*cam.z).toFixed(1)}px) scale(${cam.z.toFixed(4)})`;
+  view.classList.toggle('far',cam.z<.42);view.classList.toggle('mid',cam.z>=.42&&cam.z<.8);}
+function camLoop(){const k=calm?1:.06;cam.x+=(camT.x-cam.x)*k;cam.y+=(camT.y-cam.y)*k;cam.z+=(camT.z-cam.z)*k;applyCam();setTimeout(camLoop,16);}
+let drag=null;
+view.addEventListener('pointerdown',e=>{if(e.target.closest('button,input'))return;drag={x:e.clientX,y:e.clientY,cx:camT.x,cy:camT.y};view.classList.add('dragging');view.setPointerCapture(e.pointerId);follow=false;});
+view.addEventListener('pointermove',e=>{if(!drag)return;camT.x=drag.cx-(e.clientX-drag.x)/cam.z;camT.y=drag.cy-(e.clientY-drag.y)/cam.z;cam.x=camT.x;cam.y=camT.y;});
+const endDrag=()=>{drag=null;view.classList.remove('dragging');};view.addEventListener('pointerup',endDrag);view.addEventListener('pointercancel',endDrag);
+view.addEventListener('wheel',e=>{e.preventDefault();follow=false;if(e.ctrlKey||e.metaKey){const r=view.getBoundingClientRect(),mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const wx=camT.x+mx/camT.z,wy=camT.y+my/camT.z;
+    camT.z=Math.max(.18,Math.min(1.8,camT.z*Math.exp(-e.deltaY*.01)));camT.x=wx-mx/camT.z;camT.y=wy-my/camT.z;}else{camT.x+=e.deltaX/cam.z;camT.y+=e.deltaY/cam.z;}},{passive:false});
+function look(x,y,z){if(!follow)return;camT.x=x;camT.y=y;if(z)camT.z=z;}
+function fitAll(){const pts=[...cards.values()].filter(c=>!c.folded).map(c=>c.pos);for(const m of Object.values(M))if(m.shown)pts.push({x:m.x,y:m.y});if(!pts.length)return;
+  const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y),r=view.getBoundingClientRect();const w=Math.max(...xs)-Math.min(...xs)+420,h=Math.max(...ys)-Math.min(...ys)+320;
+  camT.x=(Math.max(...xs)+Math.min(...xs))/2;camT.y=(Math.max(...ys)+Math.min(...ys))/2;camT.z=Math.max(.18,Math.min(1.1,Math.min(r.width/w,r.height/h)));}
+$('zoomIn').onclick=()=>{camT.z=Math.min(1.8,camT.z*1.3);};$('zoomOut').onclick=()=>{camT.z=Math.max(.18,camT.z/1.3);};$('fit').onclick=()=>{fitAll();};
+
+/* ---------------- the Landscape: mist where the Unknowns are, a watermark of what the AI knows ---------------- */
+const M={
+  U1:{x:800,y:-175,r:150,label:'I · a way that works',shown:true},
+  U2:{x:1720,y:-420,r:190,label:'II · a fast way',shown:true},
+  P:{x:1270,y:380,r:150,label:'what is a hash map?',shown:false},
+  T:{x:2250,y:-650,r:150,label:'next · difference k',shown:false}};
+function mist(k){const m=M[k];const g=el('g',{class:'mist'+(m.shown?'':' cleared')},$('mists'));m.g=g;const c=el('g',{class:'cloud'},g);
+  [[0,0,1],[-.45,.2,.7],[.4,-.15,.75],[.1,.35,.55]].forEach(([dx,dy,s])=>el('ellipse',{cx:m.x+dx*m.r,cy:m.y+dy*m.r,rx:m.r*s,ry:m.r*s*.62,fill:'var(--mist)',opacity:.22,filter:'url(#mistBlur)'},c));
+  const t=el('text',{class:'mistlbl',x:m.x,y:m.y+6,'text-anchor':'middle'},g);t.textContent=m.label;}
+async function showMist(k){M[k].shown=true;M[k].g.classList.remove('cleared');}
+async function clearMist(k){M[k].shown=false;M[k].g.classList.add('cleared');}
+// the watermark: the bedrock of Two Sum, pressed into the paper at the positions it truly has
+const BED=[['seed','ex'],['ex','pair'],['pair','n2'],['n2','tx'],['tx','sol'],['mem','sol'],['dict','sol'],['dict','mem'],['sol','two']];
+const BEDPOS={seed:[0,0],ex:[300,-120],pair:[560,40],n2:[800,-175],tx:[1060,-400],mem:[1290,-170],dict:[1110,350],sol:[1720,-420],two:[2250,-650]};
+const BEDLBL={ex:'example',pair:'all pairs',n2:'O(n²)',tx:'target − x',mem:'remember',dict:'O(1) lookup',sol:'one pass',two:'difference k'};
+function watermark(){const g=$('wm');BED.forEach(([a,b])=>el('line',{x1:BEDPOS[a][0],y1:BEDPOS[a][1],x2:BEDPOS[b][0],y2:BEDPOS[b][1],stroke:'var(--water)','stroke-width':2,'stroke-dasharray':'2 7','stroke-linecap':'round'},g));
+  for(const k in BEDLBL){const [x,y]=BEDPOS[k];el('circle',{cx:x,cy:y,r:9,fill:'none',stroke:'var(--water)','stroke-width':1.5},g);const t=el('text',{x,y:y+30,'text-anchor':'middle',fill:'var(--water)',style:'font:italic 15px var(--serif)'},g);t.textContent=BEDLBL[k];}}
+
+/* ---------------- the Graph: grows like a branch toward where it needs to go ---------------- */
+const cards=new Map();let tip='seed',nCount=0;
+function growPath(a,b){const pts=[{x:a.x,y:a.y}];let p={...a},d0=Math.atan2(b.y-a.y,b.x-a.x)+(rnd()-.5)*1.3;let dx=Math.cos(d0),dy=Math.sin(d0);
+  for(let i=0;i<500;i++){const tx=b.x-p.x,ty=b.y-p.y,dist=Math.hypot(tx,ty);if(dist<12){pts.push({x:b.x,y:b.y});break;}
+    const k=.08+.5*Math.max(0,1-dist/420),nx=(rnd()-.5)*.5,ny=(rnd()-.5)*.5;dx=dx*(1-k)+tx/dist*k+nx*.35;dy=dy*(1-k)+ty/dist*k+ny*.35;const l=Math.hypot(dx,dy);dx/=l;dy/=l;p={x:p.x+dx*11,y:p.y+dy*11};pts.push(p);}
+  return pts;}
+function brushD(pts,w0,w1,frac,ph){const n=Math.max(2,Math.round(pts.length*frac));const L=[],R=[];
+  for(let i=0;i<n;i++){const o=pts[Math.max(0,i-1)],q=pts[Math.min(n-1,i+1)],p=pts[i];let dx=q.x-o.x,dy=q.y-o.y;const l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,t=i/(pts.length-1),w=(w0+(w1-w0)*t)*(.82+.18*Math.sin(i*.55+ph))/2;
+    L.push(`${(p.x+nx*w).toFixed(1)} ${(p.y+ny*w).toFixed(1)}`);R.push(`${(p.x-nx*w).toFixed(1)} ${(p.y-ny*w).toFixed(1)}`);}
+  return 'M'+L.join('L')+'L'+R.reverse().join('L')+'Z';}
+async function grow(from,to,o={}){const a=cards.get(from).pos,pts=growPath(a,to),ph=rnd()*6,w0=o.w0||(o.side?3.4:5.2),w1=o.w1||1.8;
+  const path=el('path',{class:'stem wet',fill:o.red?'var(--red)':'var(--ink)',d:''},$('stems'));const beads=o.bead?el('g',{fill:'var(--ink)'},$('stems')):null;
+  const len=pts.length;await tween(Math.min(2200,300+len*18),f=>{if(beads){beads.innerHTML='';for(let i=0;i<Math.round(len*f);i+=3)el('circle',{cx:pts[i].x,cy:pts[i].y+Math.sin(i)*1.2,r:2.1-i/len},beads);}else path.setAttribute('d',brushD(pts,w0,w1,f,ph));});
+  setTimeout(()=>path.classList.remove('wet'),60);return{path,pts,beads,w0,w1,ph};}
+function card(id,kind,html,pos,o={}){const d=document.createElement('div');d.className='card wet '+kind+(o.cls?' '+o.cls:'');d.style.left=pos.x+'px';d.style.top=pos.y+'px';
+  d.innerHTML=(o.no!==false?`<span class="no">${o.no||'('+(++nCount)+')'}</span>`:'')+html;$('cards').appendChild(d);const c={id,kind,el:d,pos,chapter:o.chapter??chapter,stem:o.stem,side:o.side};cards.set(id,c);
+  const fl=el('text',{class:'farlbl',x:pos.x,y:pos.y+5,'text-anchor':'middle',fill:'var(--ink2)',style:'font:italic 34px var(--serif)'},$('farlbls'));fl.textContent=o.far||'';c.fl=fl;return c;}
+async function idea(id,from,pos,kind,html,o={}){const stem=await grow(from,pos,o);const c=card(id,kind,html,pos,{...o,stem});if(!o.side)tip=id;look(pos.x+(o.lookDx||0),pos.y+(o.lookDy||0));return c;}
+let chapter=0;
+function age(ch){for(const c of cards.values())if(c.chapter===ch&&!/claim|problem/.test(c.kind||'')&&!c.side&&c.el){c.el.classList.add('aged');if(c.stem)c.stem.path.style.fill='var(--ink2)';}}
+function blossom(pos,size=1){const g=el('g',{transform:`translate(${pos.x},${pos.y}) scale(${size})`},$('marks'));for(let i=0;i<5;i++){const a=i*Math.PI*2/5-Math.PI/2;el('circle',{cx:Math.cos(a)*9,cy:Math.sin(a)*9,r:7.5,fill:'var(--paper)',stroke:'var(--ink)','stroke-width':1.1},g);}
+  el('circle',{r:3.2,fill:'var(--gold)'},g);return g;}
+function braid(c,ends){const g=el('g',{fill:'none',stroke:'var(--ink)','stroke-width':1.6,'stroke-linecap':'round'},$('marks'));
+  ends.forEach((e,j)=>{const pts=[];for(let i=0;i<=40;i++){const t=i/40,x=e.x+(c.x-e.x)*t,y=e.y+(c.y-e.y)*t,dx=c.x-e.x,dy=c.y-e.y,l=Math.hypot(dx,dy),nx=-dy/l,ny=dx/l,amp=10*Math.sin(t*Math.PI)*Math.pow(t,.6),w=amp*Math.sin(t*14+j*2.1);pts.push(`${(x+nx*w).toFixed(1)} ${(y+ny*w).toFixed(1)}`);}
+    el('path',{d:'M'+pts.join('L'),opacity:.75},g);});
+  for(let i=0;i<3;i++)el('ellipse',{cx:c.x,cy:c.y,rx:16-i*3,ry:9+i*2,transform:`rotate(${i*60} ${c.x} ${c.y})`,'stroke-width':1.3},g);return g;}
+function washBetween(ps){const cx=ps.reduce((s,p)=>s+p.x,0)/ps.length,cy=ps.reduce((s,p)=>s+p.y,0)/ps.length;const poly=el('polygon',{points:ps.map(p=>`${p.x},${p.y}`).join(' '),fill:'var(--gold)',opacity:0,filter:'url(#washBlur)'},$('wash'));
+  tween(2000,p=>poly.setAttribute('opacity',(p*.22).toFixed(3)));return{x:cx,y:cy};}
+
+/* ---------------- Flutter: flies over the paper, sinks into it at the mist ---------------- */
+const fly=el('g',{class:'fly'},$('flyLayer'));fly.innerHTML='<g fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><g class="w wl"><path d="M-1 0 C-5 -11 -19 -14 -18 -4 C-17 2 -8 3 -1 0 Z"/><path d="M-1 2 C-7 5 -13 11 -9 13 C-5 14 -2 8 -1 2 Z"/></g><g class="w wr"><path d="M1 0 C5 -11 19 -14 18 -4 C17 2 8 3 1 0 Z"/><path d="M1 2 C7 5 13 11 9 13 C5 14 2 8 1 2 Z"/></g><path d="M0 -4 L0 9" stroke-width="1.8"/><path d="M0 -4 C-1 -8 -3 -11 -5 -12 M0 -4 C1 -8 3 -11 5 -12" stroke-width=".8"/></g>';
+const F={x:-140,y:-110,s:1.4,o:1};const drawF=()=>{fly.setAttribute('transform',`translate(${F.x.toFixed(1)},${F.y.toFixed(1)}) scale(${F.s.toFixed(3)})`);fly.setAttribute('opacity',F.o.toFixed(2));};drawF();
+async function flyTo(x,y,o={}){const s0={...F},ts=o.s??1.4,to=o.o??1,dist=Math.hypot(x-F.x,y-F.y),arc=o.arc??Math.min(110,dist*.22);fly.classList.add('busy');
+  await tween(o.dur||Math.max(700,dist*1.7),p=>{F.x=s0.x+(x-s0.x)*p;F.y=s0.y+(y-s0.y)*p-Math.sin(p*Math.PI)*arc;F.s=s0.s+(ts-s0.s)*p;F.o=s0.o+(to-s0.o)*p;drawF();});fly.classList.remove('busy');}
+async function sinkAt(k){const m=M[k];await flyTo(m.x,m.y-20);await flyTo(m.x,m.y,{s:.45,o:.15,arc:0,dur:1300});await wait(600);await flyTo(m.x+40,m.y-70,{s:1.4,o:1,arc:20,dur:1100});}
+let notes=[];
+function note(at,text,o={}){notes.forEach(n=>n.classList.add('old'));const d=document.createElement('div');d.className='note'+(o.red?' red':'');d.style.left=(at.x+(o.dx??60))+'px';d.style.top=(at.y+(o.dy??-70))+'px';d.textContent=text;$('cards').appendChild(d);notes.push(d);return d;}
+async function think(at,text,o={}){await flyTo(at.x+(o.dx??60)-16,at.y+(o.dy??-70)-10);note(at,text,o);}
+// a ghost: a shape from the watermark raised toward the surface, like a shape under ice
+function ghost(k,level){let g=$('ghost-'+k);const [x,y]=BEDPOS[k];if(!g){g=el('g',{id:'ghost-'+k},$('marks'));el('rect',{x:x-110,y:y-24,width:220,height:48,rx:12,fill:'none',stroke:'var(--water)','stroke-width':1.5,'stroke-dasharray':'4 6'},g);const t=el('text',{x,y:y+6,'text-anchor':'middle',fill:'var(--water)',style:'font:italic 16px var(--serif)'},g);t.textContent=BEDLBL[k];}
+  g.style.transition='opacity 1.4s';g.style.opacity=level===1?.35:level===2?.8:0;g.querySelector('text').style.opacity=level===2?1:0;}
+
+/* ---------------- unknowns in the header ---------------- */
+const UNK=[{l:'I',hint:'a way that works'},{l:'II',hint:'a fast way'}];
+function renderUnk(){$('unknowns').innerHTML='Unknowns '+UNK.map(u=>`<span class="${u.text?'done':''}"><b>${u.l}.</b>${esc(u.text||u.hint)}</span>`).join('');}
+
+/* ---------------- the journey: learning Two Sum for the first time ---------------- */
+const P=k=>({x:BEDPOS[k][0],y:BEDPOS[k][1]});
+const S=[
+ {you:'Two Sum: given a list of numbers and a target, find two numbers that add up to the target.',say:'The Problem is planted as a seed in the middle of an open scroll. Two patches of mist are the Unknowns. Far below the paper, as a watermark, lies everything the AI knows about Two Sum.',
+  run:async()=>{const c=card('seed','problem','Two Sum: find two numbers in a list that add up to a target.',{x:0,y:0},{no:'Problem',far:'Two Sum'});await flyTo(150,-120);note({x:0,y:0},'Make it concrete first: a small list, by hand.',{dx:110,dy:-120});}},
+ {you:'nums = [2, 7, 11, 15], target 9: 2 + 7, so indices 0 and 1.',say:'A shoot grows from the seed. Wet ink, then it dries. The Graph decides its own curve as it heads toward the first Unknown.',
+  run:async()=>{await idea('ex','seed',P('ex'),'text','<span class="tx">nums = [2, 7, 11, 15], target 9: 2 + 7 → indices 0 and 1.</span>');await think(P('ex'),'Would the same way work on any list?',{dx:90,dy:-80});}},
+ {you:'Try every pair: each number against every number after it.',say:'The trunk keeps growing. You only plant the seed of each idea; the branch finds its own path on the paper.',
+  run:async()=>{await idea('pair','ex',P('pair'),'text','<span class="tx">Try every pair: each number against every one after it.</span>');await think(P('pair'),'How many pairs is that, for n numbers?',{dx:100,dy:70});}},
+ {you:'n(n − 1)/2 pairs: O(n²). Therefore checking every pair always works.',say:'The branch reaches the first patch of mist and blossoms. The mist clears: Unknown I is answered. A moment later the whole chapter dries and darkens, like old wood, and draws back so the new growth can lead.',
+  run:async()=>{await idea('n2','pair',P('n2'),'math claim',tex('\\binom{n}{2} = \\frac{n(n-1)}{2} = O(n^2)'),{no:'Claim I',far:'I · O(n²)'});blossom({x:P('n2').x+120,y:P('n2').y-26});clearMist('U1');UNK[0].text='every pair works, O(n²)';renderUnk();chapter=1;await wait(1800);age(0);}},
+ {you:'I’m stuck. How do I avoid checking every pair?',say:'A hint. Flutter flies to the second Unknown and sinks into the paper. Under the mist, the outline of the next idea rises from the watermark, faint, like a shape under ice.',
+  run:async()=>{look(1250,-300,.62);await sinkAt('U2');ghost('tx',1);note({x:1060,y:-400},'Where is the wasted work?',{dx:-60,dy:-90});}},
+ {you:'(asks for another hint)',say:'One rung higher on the hint ladder. The shape is clearer and its name shows through, but it is still under the paper. It is not yours yet.',
+  run:async()=>{await flyTo(1180,-470);ghost('tx',2);note({x:1060,y:-400},'If x is in the pair, the other number is forced.',{dx:-80,dy:-100});}},
+ {you:'At 7 I need 9 − 7 = 2. The partner of x is forced: target − x.',say:'You said it, so the branch grows to exactly where the shape was waiting, and the ghost becomes your ink.',
+  run:async()=>{ghost('tx',0);await idea('tx','n2',P('tx'),'text','<span class="tx">The partner of x is forced: target − x.</span>');await think(P('tx'),'How would you know, instantly, that you have seen it?',{dx:110,dy:-60});}},
+ {you:'So I should remember every number I have already passed?',say:'The trunk bends toward the fast way.',
+  run:async()=>{await idea('mem','tx',P('mem'),'text','<span class="tx">Remember every number already passed, with its index.</span>');}},
+ {you:'But what is a hash map, and why is looking things up in it fast?',say:'A missing prerequisite. New mist gathers below, and a side shoot, a Detour, grows toward it. Everything written now belongs to the Detour.',
+  run:async()=>{await idea('q','mem',{x:1330,y:110},'text ask','<span class="tx">What is a hash map, and why is lookup fast?</span>');showMist('P');look(1250,250,.7);await think({x:1330,y:110},'Worth a detour.',{dx:120,dy:-20});}},
+ {you:'(asks Flutter to just tell them)',say:'Told, not discovered: the idea grows in, but as glass, pale and translucent. By the law of the world it stays glass until you use it.',
+  run:async()=>{await sinkAt('P');await idea('dict','q',P('dict'),'text glass','<span class="tx">A dictionary maps key → value. Looking up a key takes about the same time however big it is.</span>',{side:true,no:'(A1)'});}},
+ {you:'seen = {}; seen[2] = 0; print(2 in seen) → True, instantly, even with 100,000 keys.',say:'You used it, so the glass darkens into your own ink. The mist clears, and the Detour hardens into Lemma A: its working folds away into one small card on the branch.',
+  run:async()=>{const d=cards.get('dict');d.el.classList.remove('glass');await idea('dcode','dict',{x:1430,y:400},'code','<pre>seen = {}\nseen[2] = 0\nprint(2 in seen)</pre><div class="out">True</div>',{side:true,no:'(A2)'});clearMist('P');await wait(1600);
+    for(const k of ['dict','dcode']){cards.get(k).el.classList.add('folded');cards.get(k).folded=true;}const L=card('lemA','lemma','Looking up a key in a dictionary takes O(1) on average.',{x:1250,y:300},{no:'Lemma A',far:'Lemma A'});L.side=true;look(1250,0,.62);}},
+ {you:'So: store x, then look for target − x.',say:'A mistake. Its ink does not soak in: the shoot is a line of beads, and the words sit on the surface. Nothing in the watermark is under it. Flutter marks it in red and gives a test, never the fix.',
+  run:async()=>{await idea('bad','mem',{x:1560,y:-40},'text bead','<span class="tx">Store x, then look for target − x.</span>',{bead:true});await think({x:1560,y:-40},'Before you trust it: try [3, 2, 4] with target 6.',{dx:120,dy:-40,red:true});}},
+ {you:'[3, 2, 4] gives [0, 0]: it paired 3 with itself. Look first, then store.',say:'A Correction grows in red from the mistake. Once fixed, the beads soak into the paper. The mistake stays as a scar, because it is part of how you got here.',
+  run:async()=>{await idea('cfix','bad',{x:1800,y:110},'text fixing','<span class="tx">Look first, then store: a number can never pair with itself.</span>',{side:true,red:true,no:'Correction 1'});const b=cards.get('bad');b.el.classList.remove('bead');b.el.classList.add('scar');
+    const st=b.stem;st.beads.remove();st.path.setAttribute('d',brushD(st.pts,3.6,1.6,1,st.ph));}},
+ {you:'Check target − x in the dictionary of numbers seen so far, then store x.',say:'Three ideas join: target − x, remember what passed, and Lemma A. A wash spreads between them and their threads braid into a knot. The solution grows out of the braid into the last patch of mist, and blossoms. This is the moment of invention.',
+  run:async()=>{const ps=[cards.get('tx').pos,cards.get('mem').pos,cards.get('lemA').pos];const c=washBetween(ps);look(c.x+200,c.y-150,.6);await wait(900);braid(c,ps);await wait(1200);
+    cards.set('braid',{id:'braid',pos:c,el:document.createElement('div')});await idea('sol','braid',P('sol'),'claim','<span class="tx">One pass with a dictionary of numbers seen so far: O(n) time.</span>',{no:'Claim II',far:'II · one pass'});
+    blossom({x:P('sol').x+140,y:P('sol').y-30},1.3);clearMist('U2');UNK[1].text='one pass with a dictionary, O(n)';renderUnk();chapter=2;await wait(1500);age(1);}},
+ {you:'',say:'Both Unknowns are answered. New mist appears on the horizon: the transfer problem. Flutter rests at its edge. You find the rest.',
+  run:async()=>{showMist('T');look(2050,-560,.62);await flyTo(M.T.x-150,M.T.y-40);note({x:M.T.x-150,y:M.T.y-40},'Two numbers whose difference is k?',{dx:20,dy:-40});}},
+ {you:'',say:'The whole scroll, from far away: each finished chapter condensed to its brightest point. Then held up to the light: everything you grew sits on the watermark, except the corrected mistake, which never had anything under it.',
+  run:async()=>{follow=true;fitAll();camT.z=Math.min(camT.z,.38);await wait(4200);setX(true);await wait(4500);setX(false);fitAll();}}];
+
+let i=0,busy=false,auto=false;
+function show(k){const s=S[k];$('you').textContent=s.you?'“'+s.you+'”':'';$('say').textContent=s.say;$('count').textContent=`${k+1} / ${S.length}`;}
+async function step(){if(busy||i>=S.length)return;busy=true;$('next').disabled=true;follow=true;show(i);try{await S[i].run();}catch(e){console.error(e);}i++;busy=false;$('next').disabled=i>=S.length;if(i>=S.length){$('watch').textContent='▶ watch again';$('watch').disabled=false;auto=false;}}
+async function watch(){if(auto)return;if(i>=S.length)reset();auto=true;$('watch').disabled=true;while(auto&&i<S.length){await step();await wait(S[i-1]&&S[i-1].you?3200:3800);}$('watch').disabled=false;auto=false;}
+function setX(on){view.classList.toggle('xray',on);$('xray').setAttribute('aria-pressed',String(on));}
+function reset(){auto=false;busy=false;i=0;nCount=0;chapter=0;tip='seed';seed=7;cards.clear();notes=[];$('cards').innerHTML='';['wash','stems','marks','farlbls','mists'].forEach(k=>$(k).innerHTML='');
+  M.U1.shown=true;M.U2.shown=true;M.P.shown=false;M.T.shown=false;for(const k in M)mist(k);UNK.forEach(u=>u.text=null);renderUnk();Object.assign(F,{x:-140,y:-110,s:1.4,o:1});drawF();setX(false);
+  Object.assign(camT,{x:520,y:-40,z:.9});follow=true;$('next').disabled=false;$('watch').textContent='▶ watch';show(0);S[0].run();i=1;}
+$('next').onclick=()=>{auto=false;step();};$('watch').onclick=watch;$('xray').onclick=()=>setX(!view.classList.contains('xray'));
+$('theme').onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;d.dataset.theme=dark?'light':'dark';$('theme').textContent=dark?'lamp':'daylight';};
+// the Pen: your own ideas grow from the newest one, toward open paper
+$('pen').addEventListener('submit',async e=>{e.preventDefault();const v=$('penIn').value.trim();if(!v||busy)return;$('penIn').value='';busy=true;follow=true;
+  const from=cards.get(tip)||cards.get('seed'),a=from.pos;let best=null,bs=-1;for(let k=0;k<16;k++){const ang=-Math.PI/2+k*(Math.PI*2/16)+.2,r=260,p={x:a.x+Math.cos(ang)*r,y:a.y+Math.sin(ang)*r*.8};let dmin=1e9;for(const c of cards.values())if(!c.folded)dmin=Math.min(dmin,Math.hypot(c.pos.x-p.x,c.pos.y-p.y));if(dmin>bs){bs=dmin;best=p;}}
+  const id='u'+Date.now();await idea(id,from.id,best,'text','<span class="tx">'+esc(v)+'</span>');$('you').textContent='“'+v+'”';$('say').textContent='Your idea grew from the newest one, toward the most open paper nearby.';busy=false;});
+watermark();reset();camLoop();addEventListener('resize',applyCam);
+})();
+</script>

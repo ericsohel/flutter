@@ -48,3 +48,25 @@ html[data-style=modern] .chalk{text-shadow:none}
 
 /* his work dropped into the centre when the margins are too narrow */
 .row>:nth-child(2)>.coach .scr{margin-top:10px;max-width:520px}
+
+/* Gallery: the near-black wall, light serif for his hand, gold kept for what matters */
+html[data-style=gallery]{--slate:#0e0e0d;--chalk:#efece6;--chalk2:#8f8b83;--faint:#5d5a54;--rule:#2a2926;--coach:#b6c3ec;--attn:#e9c37a}
+html[data-style=gallery],html[data-style=gallery] body{background:#0e0e0d}
+html[data-style=gallery] .you,html[data-style=gallery] #line,html[data-style=gallery] textarea.edit{font-size:17.5px;line-height:1.7;color:var(--chalk)}
+html[data-style=gallery] .coach,html[data-style=gallery] .you.coachink{font-family:Newsreader,serif;font-style:italic;font-size:19px;font-weight:400;color:var(--coach)}
+html[data-style=gallery] .coach .scr{font-size:19px;line-height:1.42}
+html[data-style=gallery] .coach .theirs{font:400 16.5px/1.5 "Instrument Sans",sans-serif;color:var(--chalk)}
+html[data-style=gallery] svg text{font-family:Newsreader,serif!important}
+html[data-style=gallery] .chalk{text-shadow:0 0 .5px rgba(239,236,230,.35)}
+html[data-style=gallery] .wipe.on{opacity:calc(var(--op,.07) * .5)}
+html[data-style=gallery] #pin{background:linear-gradient(#0e0e0d 60%,rgba(14,14,13,0))}
+html[data-style=gallery] .dust{background:rgba(239,236,230,.75)}
+
+/* his sealed guess, in chalk: written plainly, the number hidden under a patch of chalk hatching that gets rubbed away when he opens it */
+html:not(.nb) .sealed{border:0;border-radius:0;padding:0;background:none;gap:10px;font-size:18px}
+html:not(.nb) .sealed::after{display:none}
+html:not(.nb) .sealed .v{max-width:none;position:relative;display:inline-block;min-width:2.2em;text-align:center;color:transparent;transition:color .9s}
+html:not(.nb) .sealed .v::before{content:"";position:absolute;inset:-4px -6px;background:repeating-linear-gradient(-58deg,rgba(239,236,230,.55) 0 2px,transparent 2px 6px);filter:blur(.35px);
+  -webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 80%);mask-image:radial-gradient(ellipse at center,#000 55%,transparent 80%);transition:opacity .9s}
+html:not(.nb) .sealed.open .v{color:var(--chalk)}
+html:not(.nb) .sealed.open .v::before{opacity:.12}

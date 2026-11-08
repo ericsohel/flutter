@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flutter ad composer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Instrument+Sans:wght@400..500&family=JetBrains+Mono:wght@400&display=block">
+<style>
+:root{--paper:#f5f1e8;--ink:#1b1916;--ink2:#5c5750;--ink3:#9a948a;--rule:#d9d2c4;--red:#b3362c}
+html,body{margin:0;background:var(--paper);overflow:hidden}
+#stage{position:relative;overflow:hidden;background:var(--paper);color:var(--ink)}
+.shot{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;will-change:transform,opacity}
+.shot video{width:1920px;height:1080px;display:block}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.035;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>")}
+.vign{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(245,241,232,0) 62%,rgba(214,207,193,.16) 100%)}
+.paper{position:absolute;inset:0;background:var(--paper)}
+.t{position:absolute;left:0;right:0;text-align:center;will-change:opacity,transform}
+.serif{font-family:Newsreader,serif;font-variation-settings:"opsz" 60;font-weight:360;letter-spacing:-.01em}
+.it{font-style:italic}
+.sans{font-family:"Instrument Sans",sans-serif}
+.mono{font-family:"JetBrains Mono",monospace}
+.label{font-family:"Instrument Sans",sans-serif;font-size:15px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink2)}
+.cap{position:absolute;will-change:opacity,transform}
+.scrim{position:absolute;left:0;right:0;pointer-events:none}
+.bf{position:absolute;color:var(--ink)}
+.rule{position:absolute;height:1px;background:var(--ink);transform-origin:0 50%}
+.red{color:var(--red)}
+</style></head>
+<body><div id="stage"></div>
+<script src="scenes.js"></script>
+<script src="edl.js"></script>
+<script>
+const FMT=new URLSearchParams(location.search).get('fmt')||'yt';
+const E=EDL(FMT), W=E.w, H=E.h, stage=document.getElementById('stage');
+stage.style.width=W+'px';stage.style.height=H+'px';
+const ease=x=>x<=0?0:x>=1?1:x*x*x*(x*(x*6-15)+10);           // smootherstep: one calm glide
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const fade=(t,a,b,d=.5)=>clamp(Math.min((t-a)/d,(b-t)/d),0,1);   // in at a, out at b
+function camAt(keys,t){ if(t<=keys[0].t)return keys[0]; for(let i=1;i<keys.length;i++){const a=keys[i-1],b=keys[i];
+  if(t<=b.t){const e=ease((t-a.t)/(b.t-a.t));return{cx:a.cx+(b.cx-a.cx)*e,cy:a.cy+(b.cy-a.cy)*e,z:a.z*Math.pow(b.z/a.z,e)}}} return keys[keys.length-1]}
+const BF='<svg viewBox="0 0 34 26" width="100%" height="100%"><g class="w" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" style="transform-origin:17px 14px"><path d="M16 14 C11 3 1 2 2 10 C3 15 10 16 16 14 Z"/><path d="M18 14 C23 3 33 2 32 10 C31 15 24 16 18 14 Z"/><path d="M16 15 C12 20 6 22 7 18"/><path d="M18 15 C22 20 28 22 27 18"/></g><path d="M17 9 L17 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+
+// build the layers once
+const vids={};
+for(const s of E.shots){ if(s.kind!=='foot')continue;
+  const d=document.createElement('div');d.className='shot';const v=document.createElement('video');
+  v.src=s.src;v.muted=true;v.preload='auto';d.appendChild(v);stage.appendChild(d);s.el=d;s.v=v;vids[s.src]=v}
+const paper=document.createElement('div');paper.className='paper';stage.appendChild(paper);
+for(const o of E.overlays){const d=document.createElement('div');d.className=o.cls||'t';d.innerHTML=o.html||'';
+  if(o.bf){d.className='bf';d.innerHTML=BF}if(o.style)Object.assign(d.style,o.style);stage.appendChild(d);o.el=d}
+const grain=document.createElement('div');grain.className='grain';stage.appendChild(grain);
+const vign=document.createElement('div');vign.className='vign';stage.appendChild(vign);
+
+function seek(v,t){return new Promise(ok=>{if(v.error)return ok();if(Math.abs(v.currentTime-t)<1e-3&&v.readyState>=2)return ok();
+  const f=()=>{v.removeEventListener('seeked',f);ok()};v.addEventListener('seeked',f);v.currentTime=t})}
+
+window.renderAt=async function(t){
+  const waits=[]; let footVis=0;
+  for(const s of E.shots){ if(s.kind!=='foot')continue;
+    const a=s.at, b=s.at+s.dur, x=s.xin??.5, y=s.xout??.5;
+    let op=clamp(Math.min((t-a)/x+1e-9,(b-t)/y),0,1); if(x===0&&t>=a&&t<b)op=Math.min(1,(b-t)/y); if(y===0&&t>=a&&t<b)op=Math.min(op||1,x?clamp((t-a)/x,0,1):1);
+    if(t<a-0.001||t>b+0.001)op=0;
+    s.el.style.opacity=op; s.el.style.display=op>0?'block':'none';
+    if(op>0){ footVis=Math.max(footVis,op);
+      const lt=clamp(t-a,0,s.dur), c=camAt(s.cam,lt), base=Math.max(W/1920,H/1080), sc=base*Math.max(1,c.z*(E.zMul||1));
+      const fy=E.focusY||.5, hw=W/(2*sc), cx=clamp(c.cx,hw,1920-hw), cy=clamp(c.cy,H*fy/sc,1080-H*(1-fy)/sc);
+      s.el.style.transform=`translate(${W/2-cx*sc}px,${H*fy-cy*sc}px) scale(${sc})`;
+      waits.push(seek(s.v,s.in+lt*(s.speed||1))); }
+  }
+  paper.style.opacity=1-footVis;
+  for(const o of E.overlays){ const e=o.el, a=o.at, b=o.at+o.dur, fi=o.fin??.6, fo=o.fout??.6;
+    let op=t<a||t>b?0:clamp(Math.min(fi?(t-a)/fi:1,fo?(b-t)/fo:1),0,1);
+    const rise=(1-ease(fi?clamp((t-a)/fi,0,1):1))*(o.rise??10);
+    e.style.opacity=op; e.style.display=op>0?'block':'none';
+    if(o.bf){ const fl=Math.abs(Math.sin((t-a)*Math.PI/0.68*(o.flap??1))); const g=e.querySelector('.w');
+      const settle=o.settle!=null?clamp((t-a-o.settle)/0.8,0,1):0; g.style.transform=`scaleX(${1-0.55*fl*(1-settle)})`;
+      const p=o.path?o.path(t-a):{x:0,y:0}; e.style.transform=`translate(${p.x}px,${p.y}px)`;}
+    else e.style.transform=`translateY(${rise}px)`;
+    if(o.draw){ for(const r of e.querySelectorAll('.rule')) r.style.transform=`scaleX(${ease(clamp((t-a-(o.drawAt||0))/0.9,0,1))})`; }
+  }
+  await Promise.all(waits);
+};
+window.ready=(async()=>{await document.fonts.ready;
+  await Promise.all(Object.values(vids).map(v=>v.readyState>=2||v.error?0:new Promise(ok=>{v.addEventListener('loadeddata',ok,{once:true});v.addEventListener('error',()=>{console.error('missing '+v.src);ok()},{once:true})})));
+  await renderAt(0);return {w:W,h:H,dur:E.dur,fps:E.fps}})();
+</script></body></html>

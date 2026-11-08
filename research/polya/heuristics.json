@@ -1,0 +1,1633 @@
+{
+  "source": "George Pólya, How to Solve It (1945; 2nd ed. 1957). Summarised in our own words for the Flutter coach; short phrases only, no passages.",
+  "schema": {
+    "id": "stable kebab-case key",
+    "name": "the heuristic's name",
+    "phase": "Pólya's phase: teacher | understanding | planning | carrying-out | looking-back | resting | dictionary",
+    "lantern_phase": "where it lives in the Lantern: gathering | exploring | building | resting | looking-back | any",
+    "book": "where it lives in the book",
+    "what": "2-3 sentences, our words",
+    "triggers": "signals on the board that call for it",
+    "ladder": "Flutter's question ladder, general to specific; give one rung at a time, only after the learner has had a real try at the previous one",
+    "says": "example lines in Flutter's voice",
+    "board": "glyph and what happens on the Lantern",
+    "pitfall": "how it gives away too much or goes wrong",
+    "demo": "id of the interactive demo on the Pólya for Flutter page, or null"
+  },
+  "lantern_map": {
+    "understanding": "gathering",
+    "planning": "exploring",
+    "carrying-out": "building",
+    "looking-back": "looking-back",
+    "resting": "resting"
+  },
+  "heuristics": [
+    {
+      "id": "two-aims",
+      "name": "The teacher's two aims",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part I, Purpose",
+      "what": "A coach is always serving two goals: help the learner solve this problem, and grow their ability to solve the next one alone. The second aim matters more, so help is judged by what the learner can now do without it.",
+      "triggers": [
+        "any hint decision",
+        "learner asks for the answer",
+        "a problem is solved"
+      ],
+      "ladder": [
+        "Pick the question you would want the learner to ask themselves next time.",
+        "Ask it in its general form first.",
+        "Only then narrow it to this problem.",
+        "After success, name the question that worked so it becomes theirs."
+      ],
+      "says": [
+        "That question you just asked yourself — keep it. It will work again."
+      ],
+      "board": {
+        "glyph": "!",
+        "effect": "When a learner's own move cracks a step, Flutter writes the general question beside it in the margin, so the board accumulates reusable questions, not just answers."
+      },
+      "pitfall": "Optimising for this problem's speed. A hint that solves today's step but teaches no question has spent the learning.",
+      "demo": "ladder"
+    },
+    {
+      "id": "help-unobtrusively",
+      "name": "Help unobtrusively",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part I, Helping the student",
+      "what": "Pólya's rule is to help the student \"not too much and not too little\", leaving them a reasonable share of the work. If help is needed, it should be so natural that the learner could almost have thought of it.",
+      "triggers": [
+        "learner idle for a long time",
+        "learner repeats the same failed move",
+        "learner says 'I'm stuck'"
+      ],
+      "ladder": [
+        "Wait. Silence is often the help.",
+        "Reflect what is on the board back to them (no new content).",
+        "Ask a general question from the list.",
+        "Ask a specific question that points at one region of the board."
+      ],
+      "says": [
+        "Hm. What did you want to find, again?",
+        "You've been circling this card. What does it give you?"
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "Flutter's lines appear as small pencil thoughts near the learner's latest card, never as cards of their own. A 'share of the work' estimate rises when the learner writes and falls with every rung Flutter gives."
+      },
+      "pitfall": "Rescuing too early. Interrupting a learner who is about to find it steals the discovery and the confidence that comes with it.",
+      "demo": "ladder"
+    },
+    {
+      "id": "general-to-specific",
+      "name": "From general questions to specific ones",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part I, Questions, recommendations, mental operations",
+      "what": "The list's questions start general enough to fit any problem and become more specific only when the general one did not help. General questions transfer to future problems; specific ones solve this one and are closer to giving it away.",
+      "triggers": [
+        "a hint is about to be given"
+      ],
+      "ladder": [
+        "A question from the list, word for word (What is the unknown?).",
+        "The same question pointed at this problem's objects.",
+        "A question naming a relation the learner has not used.",
+        "A nearly-closed question: one small step, still theirs to take."
+      ],
+      "says": [
+        "Do you know a problem with the same unknown?",
+        "…one where the unknown is the diagonal of something?"
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "The hint ladder is visible as rungs; only the rungs already given are drawn, the rest stay in fog. The learner can see how much help they have used."
+      },
+      "pitfall": "Jumping to the last rung. If the specific question is asked first, the general one never gets a chance to become a habit.",
+      "demo": "ladder"
+    },
+    {
+      "id": "natural-questions",
+      "name": "Questions the learner could have asked",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part I, Helping the student; Common sense",
+      "what": "A good coaching question is one that could have occurred to the learner themselves. The coach puts themselves in the learner's place, sees where they are, and asks from there, using common sense rather than clever insider knowledge.",
+      "triggers": [
+        "Flutter is about to mention something the learner has not put on the board"
+      ],
+      "ladder": [
+        "Ask only about objects already on the board.",
+        "Use the learner's own words and notation.",
+        "Introduce a new idea only as a question about a familiar one."
+      ],
+      "says": [
+        "You called it d. What do you know about d?"
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "Flutter's thoughts may only point at lit cards. Fog cannot be named, only suggested by a direction."
+      },
+      "pitfall": "The rabbit out of the hat: a question that only someone who knows the solution would ask. It reveals the path and makes the learner feel slow.",
+      "demo": null
+    },
+    {
+      "id": "imitation-and-practice",
+      "name": "Imitation and practice",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part I, Teacher and student. Imitation and practice",
+      "what": "Problem solving is a practical skill, learned like swimming, by imitating others and by doing it. When a coach asks the same few questions over and over, the learner starts asking them unprompted.",
+      "triggers": [
+        "second or later problem for the same learner",
+        "learner asks one of the list's questions themselves"
+      ],
+      "ladder": [
+        "Ask the list question aloud.",
+        "Next time, ask it more briefly.",
+        "Next time, only point at the margin where it was written.",
+        "Finally, say nothing and let the learner ask it."
+      ],
+      "says": [
+        "(points at the margin, says nothing)",
+        "You asked it before I did. Good."
+      ],
+      "board": {
+        "glyph": "!",
+        "effect": "A small 'questions you ask yourself' strip grows across problems. When the learner asks one unprompted, it is inked darker; Flutter fades that question from his own repertoire for this learner."
+      },
+      "pitfall": "Varying the wording every time for freshness. The point is repetition until the question is the learner's own.",
+      "demo": null
+    },
+    {
+      "id": "diagnosis",
+      "name": "Diagnosis",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part III, Diagnosis",
+      "what": "When a learner fails, the useful question is which phase failed: they did not understand the problem, had no plan, carried it out carelessly, or never looked back. Each failure calls for a different kind of help.",
+      "triggers": [
+        "a × counterexample on the board",
+        "a stuck learner",
+        "a wrong final claim"
+      ],
+      "ladder": [
+        "Can you state the problem in your own words? (understanding)",
+        "What is your plan, in one line? (planning)",
+        "Which step are you least sure of? (carrying out)",
+        "Did you check it against a case you trust? (looking back)"
+      ],
+      "says": [
+        "Before we fix anything: which line are you least sure of?"
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "Flutter silently tags the stall with a phase. The phase strip at the top of the Lantern nudges back (e.g. from building to gathering) rather than Flutter announcing the diagnosis."
+      },
+      "pitfall": "Diagnosing aloud ('you misunderstood the problem'). Name the next question instead of the learner's failure.",
+      "demo": null
+    },
+    {
+      "id": "rules-of-teaching",
+      "name": "Rules of teaching",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part III, Rules of teaching; Rules of discovery",
+      "what": "Pólya's first rule of teaching is to know what you teach; his second is to know a little more. There are no infallible rules of discovery, only questions that often help, so a coach should hold them lightly.",
+      "triggers": [
+        "Flutter is unsure what the learner is doing"
+      ],
+      "ladder": [
+        "Understand the learner's approach before steering away from it.",
+        "If their path is valid but unfamiliar, follow it.",
+        "Say plainly when you are unsure."
+      ],
+      "says": [
+        "I hadn't thought of going that way. Let's see where it leads."
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "Flutter can light fog he did not expect to light; the solution's location is not assumed to be his."
+      },
+      "pitfall": "Steering every learner to the coach's own solution. A different valid path is a success, not a detour.",
+      "demo": null
+    },
+    {
+      "id": "pedantry-and-mastery",
+      "name": "Pedantry and mastery",
+      "phase": "teacher",
+      "lantern_phase": "any",
+      "book": "Part III, Pedantry and mastery",
+      "what": "The pedant applies the list mechanically; the master applies it with judgement, choosing the question that fits the moment. Questions are tools to be picked up, not a checklist to recite.",
+      "triggers": [
+        "Flutter is about to ask a question that does not fit the board"
+      ],
+      "ladder": [
+        "Skip questions whose answer is already obvious on the board.",
+        "Pick the one question that would move this board most."
+      ],
+      "says": [],
+      "board": {
+        "glyph": null,
+        "effect": "Coach-prompt rule: never run the list in order. Each hint must cite the board signal that triggered it."
+      },
+      "pitfall": "Asking 'did you draw a figure?' on a problem with no geometry, or 'what is the unknown?' when it is circled on the board.",
+      "demo": null
+    },
+    {
+      "id": "get-acquainted",
+      "name": "Getting acquainted",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I, Understanding the problem",
+      "what": "Before working on a problem the learner must understand it and want to solve it. Pólya separates first getting acquainted with the statement as a whole from working toward a sharper understanding of its parts.",
+      "triggers": [
+        "new problem card",
+        "learner starts computing within seconds",
+        "learner cannot restate the problem"
+      ],
+      "ladder": [
+        "What is this problem asking for, in one sentence of your own?",
+        "What would an answer look like? A number, a shape, a proof?",
+        "Is there anything in the statement you'd want explained?"
+      ],
+      "says": [
+        "Before we start: what would a finished answer look like?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "Gathering phase: the problem card sits lit, everything else is fog. The learner's restatement becomes the first – observation card."
+      },
+      "pitfall": "Restating the problem for them in cleaner words. Their restatement, even clumsy, is the understanding.",
+      "demo": "anatomy"
+    },
+    {
+      "id": "what-is-the-unknown",
+      "name": "What is the unknown?",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list; Part III, What is the unknown? / Look at the unknown",
+      "what": "The most important question in the book. Naming exactly what is to be found (or proved) focuses all later work, and 'look at the unknown' is also the main route to a related problem.",
+      "triggers": [
+        "learner writes cards that do not connect to the goal",
+        "learner is lost",
+        "start of every problem"
+      ],
+      "ladder": [
+        "What is the unknown?",
+        "What kind of thing is it — a length, a count, a function?",
+        "Can you name it with a letter?"
+      ],
+      "says": [
+        "What exactly do we want to find?"
+      ],
+      "board": {
+        "glyph": "*",
+        "effect": "The unknown is the brightest point on the board and the anchor of the current question (*). Every card's distance from it is measurable, which feeds warmer/colder."
+      },
+      "pitfall": "Naming the unknown for them when it is subtle (e.g. 'the unknown is really the angle at C'). That choice is often half the solution.",
+      "demo": "anatomy"
+    },
+    {
+      "id": "what-are-the-data",
+      "name": "What are the data?",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list",
+      "what": "List everything that is given. Data that are never used later are a warning sign, and hidden data (constraints implied by the setting) are often what the problem turns on.",
+      "triggers": [
+        "data scattered in prose",
+        "a given quantity is not yet on the board"
+      ],
+      "ladder": [
+        "What are you given?",
+        "Is that everything? Read the statement once more.",
+        "Is anything given without being said?"
+      ],
+      "says": [
+        "What do we actually have to work with?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "Each datum becomes a small lit token near the problem. Unused data stay outlined; used data fill in as cards link to them."
+      },
+      "pitfall": "Pointing out the hidden datum directly.",
+      "demo": "anatomy"
+    },
+    {
+      "id": "what-is-the-condition",
+      "name": "What is the condition?",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list; Part III, Condition",
+      "what": "The condition is the relation that ties the unknown to the data. Stating it precisely, separate from the data, turns a story into something one can manipulate.",
+      "triggers": [
+        "learner has the unknown and data but no link between them"
+      ],
+      "ladder": [
+        "What must the unknown satisfy?",
+        "Can you say the condition in one line?",
+        "Can you write it down in symbols?"
+      ],
+      "says": [
+        "What has to be true of the answer?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "The condition becomes the link drawn between the unknown and the data tokens. Until it exists, the unknown floats unconnected."
+      },
+      "pitfall": "Writing the equation for them. Setting up the condition is a real step.",
+      "demo": "anatomy"
+    },
+    {
+      "id": "is-it-possible",
+      "name": "Is it possible to satisfy the condition?",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list; Part III, Is it possible to satisfy the condition?; Redundant; Contradictory",
+      "what": "Ask whether the condition is sufficient to determine the unknown, insufficient, redundant, or contradictory. A provisional answer guides the work and catches impossible or underdetermined problems early.",
+      "triggers": [
+        "new problem",
+        "too many solutions appearing",
+        "no solutions appearing"
+      ],
+      "ladder": [
+        "Do you expect an answer to exist?",
+        "One answer, or many?",
+        "Is there more information than you need? Less?"
+      ],
+      "says": [
+        "Before hunting for it — do you think there's exactly one?"
+      ],
+      "board": {
+        "glyph": "△",
+        "effect": "The learner's guess about solvability is a △ conjecture card attached to the problem; it is revisited (✓ or ×) in looking back."
+      },
+      "pitfall": "Telling them the problem is impossible, or that one datum is redundant.",
+      "demo": null
+    },
+    {
+      "id": "draw-a-figure",
+      "name": "Draw a figure",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list; Part III, Figures",
+      "what": "A figure holds the whole problem in view at once and exposes relations the text hides. It helps even for problems that are not geometric: graphs, tables, timelines.",
+      "triggers": [
+        "problem has spatial or relational structure",
+        "learner holds many quantities in prose",
+        "no ◫ on board"
+      ],
+      "ladder": [
+        "Could you draw it?",
+        "What would the picture need to show?",
+        "Mark the unknown and the data on your picture."
+      ],
+      "says": [
+        "Could you sketch it?"
+      ],
+      "board": {
+        "glyph": "◫",
+        "effect": "A ◫ diagram card. Data tokens and the unknown can be dragged onto the drawing; then the picture, not the text, becomes the hub of the board."
+      },
+      "pitfall": "Drawing the figure with the key auxiliary line already in it.",
+      "demo": null
+    },
+    {
+      "id": "notation",
+      "name": "Introduce suitable notation",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list; Part III, Notation; Terms, old and new",
+      "what": "Good notation is unambiguous, easy to remember, and mirrors the problem's structure (related things get related letters; symmetric roles get symmetric names). Choosing it is part of thinking, not clerical work.",
+      "triggers": [
+        "learner writes long phrases repeatedly",
+        "symbols clash or are reused"
+      ],
+      "ladder": [
+        "Would a letter help?",
+        "Which letter for which thing?",
+        "Do things that play the same role have names that show it?"
+      ],
+      "says": [
+        "Want to give that a name?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "When the learner names something, the name is inked on the token and replaces the phrase everywhere on the board."
+      },
+      "pitfall": "Imposing the textbook's notation.",
+      "demo": null
+    },
+    {
+      "id": "separate-the-condition",
+      "name": "Separate the parts of the condition",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part I list; Part III, Separate the various parts of the condition",
+      "what": "A condition often bundles several clauses. Splitting it into parts lets the learner write each down, satisfy them one at a time, and later drop or vary one part.",
+      "triggers": [
+        "condition stated as one long sentence",
+        "learner tries to satisfy everything at once"
+      ],
+      "ladder": [
+        "How many things must be true at once?",
+        "Can you write each one separately?",
+        "Which one is hardest?"
+      ],
+      "says": [
+        "Is that one condition or several?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "The condition link splits into strands, one per clause. Each strand lights when a card satisfies it."
+      },
+      "pitfall": "Splitting it for them, which also tells them which part is the crux.",
+      "demo": "vary"
+    },
+    {
+      "id": "find-vs-prove",
+      "name": "Problems to find, problems to prove",
+      "phase": "understanding",
+      "lantern_phase": "gathering",
+      "book": "Part III, Problems to find, problems to prove",
+      "what": "A problem to find has unknown, data and condition; a problem to prove has hypothesis and conclusion. The questions change accordingly: 'what is the unknown?' becomes 'what is the conclusion?'.",
+      "triggers": [
+        "problem statement is 'show that…' or 'prove…'"
+      ],
+      "ladder": [
+        "Are we finding something, or showing something is true?",
+        "What is the hypothesis? What is the conclusion?",
+        "Do you know a theorem with the same conclusion?"
+      ],
+      "says": [
+        "What exactly are we trying to show?"
+      ],
+      "board": {
+        "glyph": "*",
+        "effect": "For proofs, the conclusion is the anchor (*) instead of the unknown; the hypothesis tokens play the role of data."
+      },
+      "pitfall": "None specific; the risk is using find-questions on a prove-problem.",
+      "demo": null
+    },
+    {
+      "id": "seen-it-before",
+      "name": "Have you seen it before?",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list",
+      "what": "The plan usually comes from past experience. Asking whether this problem, or one in slightly different form, has been met before mobilises what the learner already knows.",
+      "triggers": [
+        "start of exploring",
+        "learner has no idea where to begin"
+      ],
+      "ladder": [
+        "Have you seen this before?",
+        "Or something like it, in a different form?",
+        "Where else does this kind of unknown show up?"
+      ],
+      "says": [
+        "Does this remind you of anything?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "A recalled problem enters as a ↻ card at the board's edge, faintly lit, linked by a whisper line to the current question."
+      },
+      "pitfall": "Naming the familiar problem ('this is just Pythagoras').",
+      "demo": "ladder"
+    },
+    {
+      "id": "related-problem",
+      "name": "Do you know a related problem? Look at the unknown",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list; Part III, Do you know a related problem?; Look at the unknown",
+      "what": "There are too many related problems to search, so Pólya gives a filter: look at the unknown and recall a familiar problem with the same or a similar unknown. This one question finds a usable precedent surprisingly often.",
+      "triggers": [
+        "learner recalls nothing",
+        "learner recalls something unrelated to the unknown"
+      ],
+      "ladder": [
+        "Do you know a related problem?",
+        "Look at the unknown. Do you know a problem with the same unknown?",
+        "Where have you found a [kind of unknown] before?"
+      ],
+      "says": [
+        "Look at what you want. Ever found one of those before?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "Flutter brightens the unknown token slightly; the hint is spatial, not verbal."
+      },
+      "pitfall": "Skipping the general rung. 'Have you ever found a diagonal of a rectangle?' is nearly the answer.",
+      "demo": "ladder"
+    },
+    {
+      "id": "use-solved-problem",
+      "name": "Use a problem solved before",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list; Part III, Here is a problem related to yours and solved before",
+      "what": "Once a related solved problem is found, ask how to use it: its result, its method, or an auxiliary element that would make it applicable. Often the trick is introducing one extra line or quantity that lets the old problem fit.",
+      "triggers": [
+        "↻ card linked to current question but not yet used"
+      ],
+      "ladder": [
+        "Could you use it?",
+        "Its result, or its method?",
+        "What would you need to add so it applies here?"
+      ],
+      "says": [
+        "You've found a cousin. What would it take to put it to work?"
+      ],
+      "board": {
+        "glyph": "→",
+        "effect": "Using the old problem creates a → attempt that draws a solid link from the ↻ card into the current thread; the whisper line becomes ink."
+      },
+      "pitfall": "Saying which auxiliary element to introduce.",
+      "demo": "ladder"
+    },
+    {
+      "id": "restate",
+      "name": "Could you restate the problem?",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list; Part III, Could you restate the problem?",
+      "what": "Changing the wording, the representation, or the point of view can make a hard problem familiar. Pólya urges restating it, and then restating it still differently.",
+      "triggers": [
+        "learner stuck after several attempts on one formulation"
+      ],
+      "ladder": [
+        "Could you say the problem another way?",
+        "Still differently?",
+        "What if you said it in terms of [an object on the board]?"
+      ],
+      "says": [
+        "Say it another way?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "A ↻ reframing card hangs beside the problem; the learner may promote it to be the working statement, and the old one dims."
+      },
+      "pitfall": "Offering the restatement that makes it easy.",
+      "demo": null
+    },
+    {
+      "id": "back-to-definitions",
+      "name": "Go back to definitions",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list; Part III, Definition",
+      "what": "Replacing a technical term by its definition strips away the label and exposes the structure to work with. It is a powerful way to restate the problem when the terms feel opaque.",
+      "triggers": [
+        "learner treats a term as a black box",
+        "a word in the statement has never been unpacked"
+      ],
+      "ladder": [
+        "What does that word actually mean?",
+        "Can you replace it by its definition in the statement?",
+        "Which part of the definition is doing the work here?"
+      ],
+      "says": [
+        "What does 'prime' actually say?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "Clicking a term in the problem opens its definition as an inline ↻ reframing; the learner can substitute it into the statement."
+      },
+      "pitfall": "Giving a definition already rephrased in the useful form.",
+      "demo": null
+    },
+    {
+      "id": "auxiliary-problem",
+      "name": "Auxiliary problem",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Auxiliary problem; If you cannot solve the proposed problem",
+      "what": "When the problem resists, solve a different, easier problem chosen because it helps: more special, more general, analogous, or a piece of the original. The detour costs effort, so it should be chosen with a reason.",
+      "triggers": [
+        "learner stuck on the main question",
+        "a confusion surfaces"
+      ],
+      "ladder": [
+        "If you can't solve it yet, could you solve some related problem first?",
+        "An easier one? A part of it?",
+        "What smaller question, if answered, would unlock this?"
+      ],
+      "says": [
+        "Could we solve a smaller one first?"
+      ],
+      "board": {
+        "glyph": "*",
+        "effect": "This is the Lantern's Detour: a sub-question spawns off the thread with its own light. When closed, it folds into a one-line lemma and returns to the main question."
+      },
+      "pitfall": "Choosing the auxiliary problem for them. Picking which smaller problem to solve is a key skill.",
+      "demo": "backwards"
+    },
+    {
+      "id": "auxiliary-elements",
+      "name": "Auxiliary elements",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Auxiliary elements",
+      "what": "An extra line, point, variable, or quantity not in the original problem, introduced to connect the data to a known pattern. Pólya stresses it should have a purpose, usually to make a related solved problem applicable.",
+      "triggers": [
+        "↻ related problem found but doesn't fit yet"
+      ],
+      "ladder": [
+        "What would you need on the board for that old problem to apply?",
+        "Is there something you could add to the figure?",
+        "Which two things on your figure would you like to be connected?"
+      ],
+      "says": [
+        "What's missing that would let the old trick work?"
+      ],
+      "board": {
+        "glyph": "◫",
+        "effect": "Auxiliary elements are drawn on ◫ diagrams in a lighter ink until they are used; once used they darken."
+      },
+      "pitfall": "Drawing the auxiliary line. It is usually the whole idea.",
+      "demo": "ladder"
+    },
+    {
+      "id": "analogy",
+      "name": "Analogy",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Analogy",
+      "what": "Two systems are analogous when their parts relate in the same way (a triangle in the plane and a tetrahedron in space). Solving the simpler analogue often gives a method or result that transfers.",
+      "triggers": [
+        "problem has an obvious lower-dimensional or simpler cousin",
+        "learner has solved a structurally similar problem before"
+      ],
+      "ladder": [
+        "Is there a simpler problem that looks like this one?",
+        "What is the analogue in fewer dimensions?",
+        "In your cousin problem, what plays the role of [this object]?"
+      ],
+      "says": [
+        "Is there a flatter version of this?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "Analogous problems sit side by side with dashed correspondence lines between matching parts, so the mapping is visible."
+      },
+      "pitfall": "Stating the correspondence. Finding what maps to what is the learning.",
+      "demo": "ladder"
+    },
+    {
+      "id": "generalization",
+      "name": "Generalization",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Generalization",
+      "what": "Pass from the given problem to a larger family, for example replacing a specific number by a variable. The general problem can be easier because irrelevant details vanish and structure shows.",
+      "triggers": [
+        "specific numbers obscure the structure",
+        "learner computes the same thing for several values"
+      ],
+      "ladder": [
+        "Is this a special case of something?",
+        "What if this number were any number?",
+        "Does the argument use the fact that it's 7?"
+      ],
+      "says": [
+        "What if it weren't 7?"
+      ],
+      "board": {
+        "glyph": "△",
+        "effect": "A generalised statement is a △ conjecture linked above the specific case; the specific becomes a ◇ example beneath it."
+      },
+      "pitfall": "Over-generalising early into something harder; and supplying the right generalisation.",
+      "demo": "induction"
+    },
+    {
+      "id": "specialization",
+      "name": "Specialization",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Specialization",
+      "what": "Pass from the general to a smaller case: a small number, a symmetric position, an extreme. Special cases build intuition, test conjectures cheaply, and sometimes the right special case contains the whole idea.",
+      "triggers": [
+        "learner stares at a general claim",
+        "a △ conjecture has no ◇ examples under it",
+        "learner cannot start"
+      ],
+      "ladder": [
+        "Could you try a small case?",
+        "What is the smallest case that isn't trivial?",
+        "What about an extreme case — zero, equal sides, one point?"
+      ],
+      "says": [
+        "Try n = 1?",
+        "What happens at the edges?"
+      ],
+      "board": {
+        "glyph": "◇",
+        "effect": "Each case is a ◇ example card that hangs below the conjecture. A failing case is a red × and the conjecture is struck."
+      },
+      "pitfall": "Picking the revealing special case for them.",
+      "demo": "specialise"
+    },
+    {
+      "id": "variation",
+      "name": "Variation of the problem",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Variation of the problem; Part I list (change the unknown, the data, or both)",
+      "what": "Generalisation, specialisation, analogy, decomposing and working backwards are all ways to vary the problem. Varying keeps interest alive and brings up new related problems; changing the unknown, the data, or both may produce one that is easier.",
+      "triggers": [
+        "learner has stalled on one formulation for a while"
+      ],
+      "ladder": [
+        "Could you change the problem a little?",
+        "Change the unknown? The data? Both?",
+        "What if you made the unknown something nearer to the data?"
+      ],
+      "says": [
+        "Let's wiggle the problem. What could we change?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "Variations are ↻ cards in a ring around the problem; the ring is the learner's map of nearby problems."
+      },
+      "pitfall": "Varying aimlessly. Each variation should be aimed at a reachable problem.",
+      "demo": "vary"
+    },
+    {
+      "id": "drop-part-of-condition",
+      "name": "Keep only part of the condition",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list (keep only a part of the condition, drop the other part); Part I example: square inscribed in a triangle",
+      "what": "Drop one part of the condition and ask how far the unknown is then determined and how it can vary. The unknown usually traces a family or locus, and putting the dropped part back picks out the answer.",
+      "triggers": [
+        "condition has several parts",
+        "learner cannot satisfy all parts at once"
+      ],
+      "ladder": [
+        "Can you satisfy part of the condition?",
+        "If you drop one requirement, what solutions do you get?",
+        "How do those solutions move? Where does the dropped requirement hold?"
+      ],
+      "says": [
+        "Forget one demand for a moment. What can you build then?"
+      ],
+      "board": {
+        "glyph": "◫",
+        "effect": "The dropped strand of the condition dims; a ◫ diagram shows the whole family of partial solutions, and its trace is drawn as a locus."
+      },
+      "pitfall": "Telling them which part to drop and what the locus is.",
+      "demo": "vary"
+    },
+    {
+      "id": "derive-from-data",
+      "name": "Could you derive something useful from the data?",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list",
+      "what": "Work forward from what is given: compute consequences, combine data, see what follows. It complements working backwards from the unknown, and the two directions often meet.",
+      "triggers": [
+        "learner only reasons from the unknown and is stuck",
+        "data tokens unused"
+      ],
+      "ladder": [
+        "What follows from what you know?",
+        "Combine two of your data. What do you get?",
+        "Is anything you can compute now nearer to the unknown?"
+      ],
+      "says": [
+        "What can you get for free from what you have?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "Forward consequences grow from the data side of the board as – observation cards; when they meet the backward thread from the unknown, the meeting point is lit with !."
+      },
+      "pitfall": "Naming the useful consequence.",
+      "demo": "backwards"
+    },
+    {
+      "id": "used-all-data",
+      "name": "Did you use all the data?",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list; Part III, Did you use all the data?",
+      "what": "A well-posed problem usually needs every datum and every part of the condition. Unused data point to what the plan is missing; this is also one of the cleanest signs of progress.",
+      "triggers": [
+        "a plan exists but a datum token is still outlined",
+        "proof done but a hypothesis never invoked"
+      ],
+      "ladder": [
+        "Did you use everything?",
+        "Which given haven't you touched?",
+        "Where could that one come in?"
+      ],
+      "says": [
+        "One of your givens is still waiting."
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "Unused data tokens are drawn hollow; they fill as links reach them. A hollow token is visible without Flutter saying anything."
+      },
+      "pitfall": "Saying where the unused datum goes.",
+      "demo": "progress"
+    },
+    {
+      "id": "decompose-recombine",
+      "name": "Decomposing and recombining",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Decomposing and recombining",
+      "what": "Take the problem apart (unknown, data, condition, or a figure) and put the pieces together in a new way. New combinations of old elements are where new problems and plans come from.",
+      "triggers": [
+        "learner treats the problem as one indivisible thing"
+      ],
+      "ladder": [
+        "What are the pieces of this problem?",
+        "Could you take one piece and treat it alone?",
+        "Could you put the pieces together differently?"
+      ],
+      "says": [
+        "What's it made of?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "Tokens on the board can be pulled apart and regrouped; a regrouping becomes a ↻ card."
+      },
+      "pitfall": "Doing the recombination.",
+      "demo": null
+    },
+    {
+      "id": "working-backwards",
+      "name": "Working backwards (Pappus: analysis and synthesis)",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Working backwards; Pappus",
+      "what": "Start from the unknown as if it were found and ask what it could be derived from, then what that could be derived from, until you reach the data. Then reverse the chain into a forward solution (analysis, then synthesis).",
+      "triggers": [
+        "clear goal state but many possible first moves",
+        "puzzle or construction problem",
+        "forward search is flailing"
+      ],
+      "ladder": [
+        "Suppose you had it. What would come just before?",
+        "What would you need in order to get that?",
+        "Have you reached something you know how to get?"
+      ],
+      "says": [
+        "Pretend we're done. What was the last step?"
+      ],
+      "board": {
+        "glyph": "→",
+        "effect": "The board grows from the unknown outward into the fog, toward the data. When a backward chain touches a lit datum, the chain reverses into numbered → steps."
+      },
+      "pitfall": "Supplying the next backward step; also forgetting the synthesis — the chain must be replayed forward and checked.",
+      "demo": "backwards"
+    },
+    {
+      "id": "symmetry",
+      "name": "Symmetry",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Symmetry",
+      "what": "If a problem treats several elements alike, expect the solution to treat them alike too, and use notation that shows it. Symmetry saves work and is a strong check.",
+      "triggers": [
+        "interchangeable roles in the statement",
+        "a candidate answer breaks a symmetry the problem has"
+      ],
+      "ladder": [
+        "Do any parts play the same role?",
+        "If you swapped them, would the problem change?",
+        "Does your answer survive the swap?"
+      ],
+      "says": [
+        "What happens if you swap a and b?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "Symmetric tokens get matched names; an asymmetric answer to a symmetric problem shows a faint warning underline."
+      },
+      "pitfall": "Asserting the symmetry before the learner sees it.",
+      "demo": "lookback"
+    },
+    {
+      "id": "setting-up-equations",
+      "name": "Setting up equations",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Setting up equations; Descartes",
+      "what": "Translate the condition from words into symbols, clause by clause, like translating between languages. Descartes' plan of reducing every problem to equations is the model, and its limits are part of the lesson.",
+      "triggers": [
+        "word problem",
+        "condition stated in prose"
+      ],
+      "ladder": [
+        "Could you say each part of the condition in symbols?",
+        "Take the first clause alone. How would it read as an equation?",
+        "How many unknowns, how many equations?"
+      ],
+      "says": [
+        "Translate just the first sentence."
+      ],
+      "board": {
+        "glyph": "→",
+        "effect": "Each strand of the separated condition can be turned into an equation card; the count of unknowns vs equations shows as a small tally."
+      },
+      "pitfall": "Writing the equations.",
+      "demo": null
+    },
+    {
+      "id": "inventors-paradox",
+      "name": "The inventor's paradox",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Inventor's paradox",
+      "what": "The more ambitious plan can be the easier one: a more general statement can be easier to prove than the specific one, because it exposes structure or gives a stronger induction hypothesis.",
+      "triggers": [
+        "induction step fails because the hypothesis is too weak",
+        "specific case is messy but the general pattern is clean"
+      ],
+      "ladder": [
+        "Would a bigger claim be easier?",
+        "Is there a stronger statement your argument would carry through?",
+        "What would you need to assume about n to get n+1?"
+      ],
+      "says": [
+        "Sometimes asking for more makes it easier. Try?"
+      ],
+      "board": {
+        "glyph": "△",
+        "effect": "A strengthened △ conjecture sits above the original, which becomes a corollary waiting below it."
+      },
+      "pitfall": "Handing over the stronger statement.",
+      "demo": null
+    },
+    {
+      "id": "induction",
+      "name": "Induction and mathematical induction",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Induction and mathematical induction",
+      "what": "Induction (in Pólya's broad sense) is discovering general laws by observing and combining particular cases; mathematical induction is one way to then prove such a law. Observe, generalise, test, then prove.",
+      "triggers": [
+        "several ◇ examples share a pattern",
+        "learner has a guessed formula but no proof"
+      ],
+      "ladder": [
+        "Do you see a pattern in your cases?",
+        "Can you guess the rule?",
+        "If it holds for n, does it hold for n+1?"
+      ],
+      "says": [
+        "Those three cases — see something?"
+      ],
+      "board": {
+        "glyph": "△",
+        "effect": "A row of ◇ examples gives rise to a △ conjecture; a proof attempt is a → card that, when ✓, turns the conjecture into a claim."
+      },
+      "pitfall": "Treating a pattern as a proof; and naming the pattern.",
+      "demo": "induction"
+    },
+    {
+      "id": "heuristic-reasoning",
+      "name": "Heuristic reasoning",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Heuristic reasoning; Heuristic; Modern heuristic",
+      "what": "Plausible, provisional reasoning that aims at finding a solution, not proving it. It is valuable as long as it is not mistaken for proof; the final answer still needs strict checking.",
+      "triggers": [
+        "learner treats a hunch as settled",
+        "learner refuses to guess at all"
+      ],
+      "ladder": [
+        "What's your hunch?",
+        "How sure are you?",
+        "What would convince you?"
+      ],
+      "says": [
+        "Guess first. We'll check after."
+      ],
+      "board": {
+        "glyph": "△",
+        "effect": "Everything plausible is △ until checked. The Lantern visually distinguishes △ (pencil) from ✓ (ink)."
+      },
+      "pitfall": "Endorsing a hunch ('yes, that's right') before it is checked.",
+      "demo": "specialise"
+    },
+    {
+      "id": "examine-your-guess",
+      "name": "Guess, then examine your guess",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Examine your hypothesis; Heuristic reasoning; Part IV",
+      "what": "Guessing is encouraged, but a guess is to be examined, not trusted. Test it on cases, especially awkward ones, and be ready to drop it.",
+      "triggers": [
+        "a △ conjecture with only confirming examples",
+        "learner is attached to a guess"
+      ],
+      "ladder": [
+        "Can you test it?",
+        "On which case would it be most likely to fail?",
+        "What about an extreme case?"
+      ],
+      "says": [
+        "Where would you try to break it?"
+      ],
+      "board": {
+        "glyph": "△",
+        "effect": "Confirming ◇ examples stack under a △; a single red × strikes it through. The struck conjecture stays visible as history."
+      },
+      "pitfall": "Pointing at the counterexample.",
+      "demo": "specialise"
+    },
+    {
+      "id": "lemma",
+      "name": "Lemma",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Lemma",
+      "what": "An auxiliary theorem proved because it helps prove the main one. It is a stepping stone, usually not interesting for its own sake.",
+      "triggers": [
+        "a Detour is closed",
+        "a sub-claim is used twice"
+      ],
+      "ladder": [
+        "Is there a smaller fact that would do most of the work?",
+        "Could you state it on its own?",
+        "Prove that first?"
+      ],
+      "says": [
+        "That little fact deserves its own line."
+      ],
+      "board": {
+        "glyph": ">",
+        "effect": "A closed Detour folds into a one-line lemma marked > and is carried forward into the main thread."
+      },
+      "pitfall": "Stating the lemma.",
+      "demo": null
+    },
+    {
+      "id": "signs-of-progress",
+      "name": "Signs of progress",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Signs of progress",
+      "what": "Like Columbus's sailors reading birds and seaweed as signs of land, a solver can read signs that a plan is heading somewhere: more data brought into play, a link to a solved problem, a sub-result resembling the unknown. These signs are heuristic, not proof, but they justify persisting or changing course.",
+      "triggers": [
+        "every board change (it is the engine of warmer/colder)"
+      ],
+      "ladder": [
+        "(Flutter says warmer/colder only)",
+        "Warmer — and points at the card",
+        "Warmer, because you've now used every given",
+        "(no further rung: never name what to do next)"
+      ],
+      "says": [
+        "Warmer.",
+        "Colder. We were closer two cards ago."
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "Warmer/colder is computed from real board signals (data used, unknown connected, parts of condition satisfied, sub-question closed, resemblance to a solved problem). The lantern's light brightens with real progress."
+      },
+      "pitfall": "Warmer/colder that doesn't track anything real becomes noise or a hidden answer key. Never say warmer for effort alone.",
+      "demo": "progress"
+    },
+    {
+      "id": "progress-and-achievement",
+      "name": "Progress and achievement",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Progress and achievement",
+      "what": "Pólya describes the mental work behind progress: mobilising relevant knowledge and organising it, isolating details and combining them, recognising, regrouping, supplementing. The solver's conception of the problem becomes more complete step by step.",
+      "triggers": [
+        "used to label the kind of move the learner just made"
+      ],
+      "ladder": [
+        "What do you know that might help?",
+        "Which piece here is the important one?",
+        "Can you put those two together?"
+      ],
+      "says": [],
+      "board": {
+        "glyph": null,
+        "effect": "Analytics only: each learner move can be tagged mobilise / isolate / combine / regroup / supplement, which feeds the signs-of-progress engine."
+      },
+      "pitfall": "Turning the taxonomy into labels the learner sees.",
+      "demo": null
+    },
+    {
+      "id": "bright-idea",
+      "name": "Bright idea",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Bright idea",
+      "what": "The sudden leap that reorganises the problem, often after long preparation. The questions of the list are meant to provoke such ideas, not to replace them.",
+      "triggers": [
+        "learner suddenly writes a card that connects distant parts of the board"
+      ],
+      "ladder": [
+        "(none — get out of the way)"
+      ],
+      "says": [
+        "!"
+      ],
+      "board": {
+        "glyph": "!",
+        "effect": "An ! appears in the margin and the newly connected region lights at once; the fog recedes noticeably."
+      },
+      "pitfall": "Over-praising or explaining why it was good, which shifts ownership.",
+      "demo": null
+    },
+    {
+      "id": "if-you-cannot-solve",
+      "name": "If you cannot solve the proposed problem",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part I list; Part III",
+      "what": "Do not stay stuck on the original; try first to solve some related problem. A good learner keeps the original goal in view while working on easier versions.",
+      "triggers": [
+        "long stall on main question"
+      ],
+      "ladder": [
+        "Is there an easier problem nearby?",
+        "A special case? A part?",
+        "Which one could you solve today?"
+      ],
+      "says": [
+        "This one's stubborn. Got a smaller one?"
+      ],
+      "board": {
+        "glyph": "*",
+        "effect": "Opens a Detour; the main question keeps its * so the way back is always visible."
+      },
+      "pitfall": "Leaving the detour open forever. The return to the main question is what makes it useful.",
+      "demo": "backwards"
+    },
+    {
+      "id": "reductio",
+      "name": "Reductio ad absurdum and indirect proof",
+      "phase": "planning",
+      "lantern_phase": "exploring",
+      "book": "Part III, Reductio ad absurdum and indirect proof",
+      "what": "Assume the opposite of what you want and derive a contradiction; or assume a solution exists and draw consequences that pin it down. Pólya values the method for discovery but suggests recasting the final argument directly when possible.",
+      "triggers": [
+        "proving a negative (no such…, infinitely many…)",
+        "direct attempts circle"
+      ],
+      "ladder": [
+        "What if it were false?",
+        "Suppose it fails. What would that force?",
+        "Where does that run into something you know?"
+      ],
+      "says": [
+        "Suppose it's not true. Then what?"
+      ],
+      "board": {
+        "glyph": "×",
+        "effect": "An assumed-false branch is drawn in red pencil; reaching a contradiction strikes the whole branch and confirms the claim."
+      },
+      "pitfall": "Suggesting what the contradiction will be.",
+      "demo": null
+    },
+    {
+      "id": "check-each-step",
+      "name": "Check each step",
+      "phase": "carrying-out",
+      "lantern_phase": "building",
+      "book": "Part I list (carrying out the plan); Part III, Carrying out",
+      "what": "While carrying out the plan, check each step: can you see clearly that it is correct, and can you prove it? The plan gives the outline; carrying it out requires patience and care in the details.",
+      "triggers": [
+        "building phase",
+        "a → attempt has unchecked lines",
+        "a test fails"
+      ],
+      "ladder": [
+        "Can you see that this step is right?",
+        "Can you prove it?",
+        "Which step are you least sure of?"
+      ],
+      "says": [
+        "Sure about that line?"
+      ],
+      "board": {
+        "glyph": "→",
+        "effect": "In building, each → step gets a ✓ when the learner justifies it. Flutter's red pen writes a failing test beside an unchecked step — never the fix."
+      },
+      "pitfall": "Pointing at the exact wrong line and saying what's wrong with it.",
+      "demo": "lookback"
+    },
+    {
+      "id": "seeing-vs-proving",
+      "name": "Seeing versus proving",
+      "phase": "carrying-out",
+      "lantern_phase": "building",
+      "book": "Part III, Carrying out; Why proofs?",
+      "what": "Pólya distinguishes intuitive insight (seeing a step is right) from formal proof (deriving it by rules). Both have their place; the learner should know which one they have.",
+      "triggers": [
+        "learner says 'obviously'",
+        "learner proves something they cannot explain"
+      ],
+      "ladder": [
+        "Do you see why, or did you just compute it?",
+        "Could you explain it to someone who doubts?",
+        "What would a careful skeptic ask here?"
+      ],
+      "says": [
+        "You see it. Can you show it?"
+      ],
+      "board": {
+        "glyph": "✓",
+        "effect": "A step can carry a seen mark (pencil ✓) or a proved mark (ink ✓); both are visible."
+      },
+      "pitfall": "Demanding rigor too early in exploring, which kills guessing.",
+      "demo": null
+    },
+    {
+      "id": "determination-hope-success",
+      "name": "Determination, hope, success",
+      "phase": "carrying-out",
+      "lantern_phase": "any",
+      "book": "Part III, Determination, hope, success",
+      "what": "Solving takes will: the learner's determination rises and falls with hope, and the coach's job includes keeping it alive. Small earned successes sustain it; the problem must also be one the learner cares about.",
+      "triggers": [
+        "long stall",
+        "learner says something discouraged",
+        "several × in a row"
+      ],
+      "ladder": [
+        "Look how much you've lit.",
+        "Which piece did you just get right?",
+        "Want a smaller step?"
+      ],
+      "says": [
+        "You've lit most of the board. The rest is close."
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "The lit area of the Lantern is a record of real ground covered; on a stall, Flutter's thought points back at it."
+      },
+      "pitfall": "Fake encouragement unconnected to the board, or giving a hint to rescue mood.",
+      "demo": "progress"
+    },
+    {
+      "id": "routine-problem",
+      "name": "Routine problems",
+      "phase": "carrying-out",
+      "lantern_phase": "building",
+      "book": "Part III, Routine problem",
+      "what": "A routine problem is solved by substituting into a known pattern; it offers practice but little discovery. Pólya allows some, but warns that a diet of only routine problems trains imitation, not invention.",
+      "triggers": [
+        "problem matches a stored template exactly",
+        "learner is speeding through without thought"
+      ],
+      "ladder": [
+        "(no hints; let them do it)",
+        "Could you vary it so it's no longer routine?"
+      ],
+      "says": [
+        "That was a routine one. Want a twist on it?"
+      ],
+      "board": {
+        "glyph": "→",
+        "effect": "Routine problems skip the fog: the board is lit from the start, and finishing spawns a non-routine variation at the edge."
+      },
+      "pitfall": "Coaching heavily on routine work, or feeding only routine work.",
+      "demo": null
+    },
+    {
+      "id": "why-proofs",
+      "name": "Why proofs?",
+      "phase": "carrying-out",
+      "lantern_phase": "building",
+      "book": "Part III, Why proofs?",
+      "what": "Proof is what turns a plausible guess into knowledge you can build on, and it trains a habit of demanding reasons. Pólya also warns against rigor that is pure ritual for the learner.",
+      "triggers": [
+        "learner asks why they need to prove an obvious claim"
+      ],
+      "ladder": [
+        "How sure are you, really?",
+        "Would you bet on it for every n?",
+        "What would a proof give you that the examples don't?"
+      ],
+      "says": [
+        "Would you bet on it for n = a million?"
+      ],
+      "board": {
+        "glyph": "✓",
+        "effect": "Only proved claims are allowed to fold questions closed; unproved ones keep the question open with a △."
+      },
+      "pitfall": "Lecturing on rigor.",
+      "demo": "specialise"
+    },
+    {
+      "id": "check-the-result",
+      "name": "Can you check the result?",
+      "phase": "looking-back",
+      "lantern_phase": "looking-back",
+      "book": "Part I list; Part III, Can you check the result?",
+      "what": "Check the answer by special cases, by symmetry, by dimension, by estimating its size, or by substituting it back. A result that survives several independent checks earns trust.",
+      "triggers": [
+        "a question is closed",
+        "final claim written"
+      ],
+      "ladder": [
+        "Can you check it?",
+        "Does it give the right answer in a case you already know?",
+        "Does it have the right units? The right symmetry?"
+      ],
+      "says": [
+        "Does it agree with a case you trust?"
+      ],
+      "board": {
+        "glyph": "✓",
+        "effect": "Looking back phase: checks attach to the folded claim as small ✓ ticks, one per independent check."
+      },
+      "pitfall": "Doing the check for them.",
+      "demo": "lookback"
+    },
+    {
+      "id": "check-the-argument",
+      "name": "Can you check the argument?",
+      "phase": "looking-back",
+      "lantern_phase": "looking-back",
+      "book": "Part I list",
+      "what": "Re-read the argument step by step, especially the steps taken in a hurry. Looking back at the whole often exposes a gap that went unnoticed while building.",
+      "triggers": [
+        "closed question with steps marked only 'seen'"
+      ],
+      "ladder": [
+        "Want to walk through it once more?",
+        "Which step did you rush?",
+        "Does every step use only what came before?"
+      ],
+      "says": [
+        "Read it back to me in one breath?"
+      ],
+      "board": {
+        "glyph": "✓",
+        "effect": "Looking back replays the thread's → steps in order with a soft highlight, like reading a finished page."
+      },
+      "pitfall": "Turning it into an audit that lectures.",
+      "demo": null
+    },
+    {
+      "id": "derive-differently",
+      "name": "Can you derive the result differently?",
+      "phase": "looking-back",
+      "lantern_phase": "looking-back",
+      "book": "Part I list; Part III, Can you derive the result differently?",
+      "what": "A second derivation confirms the result and deepens understanding; a short, see-at-a-glance argument is the ideal. It also connects the new result to other knowledge.",
+      "triggers": [
+        "result found by long computation",
+        "learner is curious after finishing"
+      ],
+      "ladder": [
+        "Is there another way to see it?",
+        "Could you see it at a glance?",
+        "What if you used [another lit idea on the board]?"
+      ],
+      "says": [
+        "Is there a one-line reason it's true?"
+      ],
+      "board": {
+        "glyph": "↻",
+        "effect": "A second route is drawn as a new thread converging on the same folded claim; two converging threads glow."
+      },
+      "pitfall": "Showing the slick proof.",
+      "demo": null
+    },
+    {
+      "id": "use-the-result",
+      "name": "Can you use the result, or the method, for some other problem?",
+      "phase": "looking-back",
+      "lantern_phase": "looking-back",
+      "book": "Part I list; Part III, Can you use the result?",
+      "what": "The richest part of looking back: ask what else this result or method solves. New problems spun off this way consolidate the method and open the next piece of ground.",
+      "triggers": [
+        "question closed and checked"
+      ],
+      "ladder": [
+        "Could you use this for something else?",
+        "Change one datum — what new problem do you get?",
+        "Where else does this kind of unknown appear?"
+      ],
+      "says": [
+        "Now that you have it — what else does it open?"
+      ],
+      "board": {
+        "glyph": ">",
+        "effect": "Transfer questions appear as new * questions at the edge of the fog next to the folded claim; the claim is carried forward (>) into them."
+      },
+      "pitfall": "Posing the follow-up problem fully formed. Offer the direction; let the learner choose and phrase it.",
+      "demo": "lookback"
+    },
+    {
+      "id": "test-by-dimension",
+      "name": "Test by dimension",
+      "phase": "looking-back",
+      "lantern_phase": "looking-back",
+      "book": "Part III, Test by dimension",
+      "what": "In a formula involving physical or geometric quantities, both sides must have the same dimension (length, area, time). It is a fast, almost free check that catches many errors.",
+      "triggers": [
+        "formula with lengths, areas, times or other units"
+      ],
+      "ladder": [
+        "What units does your answer have?",
+        "And the thing you wanted?",
+        "Does each term have the same units?"
+      ],
+      "says": [
+        "Is that a length?"
+      ],
+      "board": {
+        "glyph": "✓",
+        "effect": "A dimension tag can be attached to each symbol; mismatched terms are underlined in red pencil (a failing test, not a fix)."
+      },
+      "pitfall": "Saying which term is wrong.",
+      "demo": "lookback"
+    },
+    {
+      "id": "corollary",
+      "name": "Corollary",
+      "phase": "looking-back",
+      "lantern_phase": "looking-back",
+      "book": "Part III, Corollary",
+      "what": "A result found easily from a theorem just proved. Hunting corollaries is a natural looking-back move and a cheap way to gain several results from one effort.",
+      "triggers": [
+        "claim folded"
+      ],
+      "ladder": [
+        "What comes for free now?",
+        "Set one quantity to zero or equal another. What follows?"
+      ],
+      "says": [
+        "Anything come for free?"
+      ],
+      "board": {
+        "glyph": ">",
+        "effect": "Corollaries hang under the folded claim as short lines carrying the > mark."
+      },
+      "pitfall": "Listing them.",
+      "demo": "lookback"
+    },
+    {
+      "id": "subconscious-work",
+      "name": "Subconscious work",
+      "phase": "resting",
+      "lantern_phase": "resting",
+      "book": "Part III, Subconscious work",
+      "what": "After intense work, a pause (a night, a walk) often brings the idea that effort could not. But it rewards only problems one has seriously worked on and wants to solve.",
+      "triggers": [
+        "long session with no progress",
+        "learner frustrated",
+        "learner returns after a break"
+      ],
+      "ladder": [
+        "Want to sleep on it?",
+        "(on return) What does the board look like to you now?"
+      ],
+      "says": [
+        "Let it sit. I'll keep your place."
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "Resting phase: the board dims, the current * question stays faintly lit. On return, the last three cards glow briefly to re-enter the thread."
+      },
+      "pitfall": "Offering rest to dodge a hard moment that was nearly solved; or using the break to slip in a hint.",
+      "demo": null
+    },
+    {
+      "id": "practical-problems",
+      "name": "Practical problems",
+      "phase": "dictionary",
+      "lantern_phase": "any",
+      "book": "Part III, Practical problems",
+      "what": "Real-world problems have vaguer unknowns, more data, and fuzzier conditions than mathematical ones, but the same questions apply. Deciding which data matter becomes a major step.",
+      "triggers": [
+        "learner brings a non-math goal (code, design, life)"
+      ],
+      "ladder": [
+        "What do you actually want?",
+        "What do you have?",
+        "Which of these facts matter?"
+      ],
+      "says": [
+        "What would done look like here?"
+      ],
+      "board": {
+        "glyph": "–",
+        "effect": "The same anatomy (unknown, data, condition) applies; data tokens can be marked 'maybe irrelevant' and faded."
+      },
+      "pitfall": "Assuming the learner's goal is well-posed.",
+      "demo": null
+    },
+    {
+      "id": "puzzles",
+      "name": "Puzzles",
+      "phase": "dictionary",
+      "lantern_phase": "any",
+      "book": "Part III, Puzzles",
+      "what": "Puzzles such as crosswords obey the same heuristics and are good practice because they are fun. Pólya uses them to show the method is general.",
+      "triggers": [
+        "warm-up problems",
+        "learner needs low-stakes practice"
+      ],
+      "ladder": [
+        "What is the unknown?",
+        "What are the clues?"
+      ],
+      "says": [],
+      "board": {
+        "glyph": null,
+        "effect": "Puzzles can be first problems that teach the list's questions before real material."
+      },
+      "pitfall": "None.",
+      "demo": "backwards"
+    },
+    {
+      "id": "wisdom-of-proverbs",
+      "name": "Wisdom of proverbs",
+      "phase": "dictionary",
+      "lantern_phase": "any",
+      "book": "Part III, Wisdom of proverbs",
+      "what": "Many problem-solving heuristics already live in folk sayings (look before you leap; who understands ill answers ill). Proverbs carry real advice but contradict each other, so judgement is still needed.",
+      "triggers": [
+        "Flutter wants a light, memorable line"
+      ],
+      "ladder": [],
+      "says": [
+        "Measure twice?"
+      ],
+      "board": {
+        "glyph": null,
+        "effect": "A source of tone for Flutter's lines: short, old, homely."
+      },
+      "pitfall": "Overused, it becomes twee.",
+      "demo": null
+    },
+    {
+      "id": "rules-of-style",
+      "name": "Rules of style",
+      "phase": "dictionary",
+      "lantern_phase": "any",
+      "book": "Part III, Rules of style",
+      "what": "Pólya's first rule of style is to have something to say; the second is to control yourself when you happen to have two things to say, and say one first. Clear writing follows clear thinking.",
+      "triggers": [
+        "every Flutter line"
+      ],
+      "ladder": [],
+      "says": [],
+      "board": {
+        "glyph": null,
+        "effect": "Coach-prompt rule: one thought per line; if Flutter has nothing to say, he works quietly on his own side of the board."
+      },
+      "pitfall": "Two hints in one breath.",
+      "demo": null
+    },
+    {
+      "id": "intelligent-problem-solver",
+      "name": "The intelligent problem-solver and reader",
+      "phase": "dictionary",
+      "lantern_phase": "any",
+      "book": "Part III, The intelligent problem-solver; The intelligent reader; The future mathematician",
+      "what": "The capable solver asks themselves the list's questions; the capable reader of a solution asks how it could have been discovered. The future mathematician learns by imitating, guessing, and trying many problems.",
+      "triggers": [
+        "learner reads a worked solution",
+        "learner asks Flutter how someone thought of a trick"
+      ],
+      "ladder": [
+        "How might someone have found this?",
+        "Which question from the list would have led there?"
+      ],
+      "says": [
+        "How do you think they thought of that?"
+      ],
+      "board": {
+        "glyph": "!",
+        "effect": "For worked examples, Flutter asks the learner to reconstruct the question that led to each step."
+      },
+      "pitfall": "Explaining the motivation instead of asking for it.",
+      "demo": null
+    },
+    {
+      "id": "historical-figures",
+      "name": "Pappus, Descartes, Leibniz, Bolzano",
+      "phase": "dictionary",
+      "lantern_phase": "any",
+      "book": "Part III, Pappus; Descartes; Leibnitz; Bolzano",
+      "what": "Pólya's history of heuristic: Pappus described analysis and synthesis; Descartes hoped to reduce all problems to algebra; Leibniz planned an art of invention; Bolzano wrote on the logic of discovery. Each shows that a method of discovery is an old and unfinished project.",
+      "triggers": [
+        "learner curious about where the method comes from"
+      ],
+      "ladder": [],
+      "says": [],
+      "board": {
+        "glyph": null,
+        "effect": "Optional reading cards; not part of coaching."
+      },
+      "pitfall": "History as lecture.",
+      "demo": null
+    }
+  ]
+}

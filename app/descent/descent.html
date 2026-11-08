@@ -1,0 +1,111 @@
+<meta charset="utf-8">
+<title>Downhill to the Unknown</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..500;1,6..72,300..400&family=Instrument+Sans:wght@400;500&display=swap">
+<style>
+/* Layout: one sheet. The Unknown sits at the bottom of a basin drawn as faint contours; ideas flow toward it by how close they really get. Caption and controls below. */
+:root{--paper:#f4efe5;--ink:#1d1b18;--ink2:#5e584f;--ink3:#a39b8e;--line:#ddd5c6;--seal:#c4452f;--red:#b23a2a;--serif:"Newsreader",Georgia,serif;--sans:"Instrument Sans",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#1a1815;--ink:#ece4d3;--ink2:#b2a998;--ink3:#776f63;--line:#35312b;--seal:#e0715a;--red:#e2806c;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#1a1815;--ink:#ece4d3;--ink2:#b2a998;--ink3:#776f63;--line:#35312b;--seal:#e0715a;--red:#e2806c;color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);display:flex;flex-direction:column;box-sizing:border-box;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 14px;gap:10px}
+header{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+h1{font:400 22px/1.2 var(--serif);margin:0}
+header p{margin:0;font-size:13px;color:var(--ink2)}
+.stage{flex:1;min-height:0;position:relative;overflow:hidden}
+.world{position:absolute;left:0;top:0;width:1200px;height:700px;transform-origin:0 0}
+svg{position:absolute;inset:0;width:1200px;height:700px;overflow:visible}
+.card{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:210px;padding:7px 11px;font:400 15px/1.4 var(--serif);color:var(--ink);background:var(--paper);border-radius:8px;box-shadow:0 0 0 1px var(--line);transition:opacity 1s,color 1s,box-shadow 1s}
+.card .n{display:block;font:400 10px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+.card.new{animation:ink 1.4s ease-out both}@keyframes ink{from{opacity:0;filter:blur(4px)}to{opacity:1;filter:none}}
+.card.claim{box-shadow:0 0 0 1.5px var(--seal)}.card.claim .n{color:var(--seal)}
+.card.wrong{color:var(--red);box-shadow:0 0 0 1px var(--red)}.card.scar{color:var(--ink3)}.card.scar .tx{text-decoration:line-through}
+.card.problem{font-size:16.5px;max-width:240px}
+.card.done{box-shadow:0 0 0 1.5px var(--seal);font-size:16px}
+.note{position:absolute;max-width:190px;font:italic 14px/1.4 var(--serif);color:var(--ink2);transition:opacity 1.5s}.note.red{color:var(--red)}.note.old{opacity:0}
+.strip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:end}
+.cap{min-width:0;min-height:44px;display:flex;flex-direction:column;gap:3px}
+.you{font:italic 17px/1.4 var(--serif)}.you:empty::before{content:"\00a0"}
+.say{font-size:13px;line-height:1.5;color:var(--ink2);max-width:80ch}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+button{font:500 13px var(--sans);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 13px;cursor:pointer}
+button:hover{border-color:var(--ink3)}button:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+.count{font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+@media (max-width:640px){.strip{grid-template-columns:1fr}.controls{justify-content:flex-start}}
+@media (prefers-reduced-motion:reduce){.card.new{animation:none}.card,.note{transition:none}}
+</style>
+
+<header><h1>Downhill to the Unknown</h1><p>Two Sum. The answer waits at the bottom of the basin. Each idea lands as far down as it really gets you.</p></header>
+<div class="stage" id="stage"><div class="world" id="world">
+  <svg id="svg" aria-hidden="true">
+    <g id="contours" fill="none"></g>
+    <g id="flows" fill="none" stroke-linecap="round"></g>
+    <g id="marks"></g>
+    <g id="fly"></g>
+  </svg>
+  <div id="cards"></div>
+</div></div>
+<div class="strip"><div class="cap" aria-live="polite"><div class="you" id="you"></div><div class="say" id="say"></div></div>
+<div class="controls"><span class="count" id="count"></span><button class="primary" id="watch" type="button">▶ watch</button><button id="next" type="button">next step</button><button id="again" type="button">start again</button></div></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg',calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,150):ms));
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+/* fit the 1200x700 sheet into the stage */
+function fit(){const r=$('stage').getBoundingClientRect(),k=Math.min(r.width/1200,r.height/700);$('world').style.transform=`translate(${(r.width-1200*k)/2}px,${(r.height-700*k)/2}px) scale(${k})`;}
+addEventListener('resize',fit);
+/* the World: a basin, with the Unknown at its bottom */
+const U={x:960,y:350};const RMAX=820,FLAT=.6;
+const rOf=p=>46+(1-p)*(RMAX-46);
+const posOf=(p,th)=>({x:U.x+Math.cos(th)*rOf(p),y:U.y+Math.sin(th)*rOf(p)*FLAT});
+function drawWorld(){const g=$('contours');g.innerHTML='';for(let i=1;i<=6;i++){const r=46+i*(RMAX-46)/6.4;el('ellipse',{cx:U.x,cy:U.y,rx:r,ry:r*FLAT,stroke:'var(--ink3)','stroke-width':.7,opacity:.45-i*.04},g);}
+  const u=el('g',{id:'unknown'},$('marks'));el('circle',{cx:U.x,cy:U.y,r:30,fill:'none',stroke:'var(--ink)','stroke-width':1.3,'stroke-dasharray':'3 4'},u);const t=el('text',{x:U.x,y:U.y+56,'text-anchor':'middle',fill:'var(--ink2)',style:'font:italic 15px var(--serif)'},u);t.textContent='the Unknown: a fast way';}
+/* the Graph: ideas float toward their place on the slope and keep their distance along the contour */
+const ideas=[];let anim=null;
+function idea(o){const d=document.createElement('div');d.className='card new '+(o.cls||'');d.innerHTML=(o.n?`<span class="n">${o.n}</span>`:'')+`<span class="tx">${o.text}</span>`;$('cards').appendChild(d);
+  const from=o.parent?o.parent:{p:o.p,th:o.th},it={...o,el:d,cp:from.p,cth:from.th,tp:o.p,tth:o.th,path:el('path',{stroke:o.red?'var(--red)':'var(--ink)','stroke-width':1.3,opacity:.75},$('flows'))};ideas.push(it);return it;}
+function relax(){// the Graph slides ideas along their contour until none overlap: how far down an idea sits never changes, only where on its ring
+  ideas.forEach(it=>{it.w=it.el.offsetWidth;it.h=it.el.offsetHeight;});
+  for(let k=0;k<6;k++)for(let i=0;i<ideas.length;i++)for(let j=i+1;j<ideas.length;j++){const a=ideas[i],b=ideas[j],pa=posOf(a.tp,a.tth),pb=posOf(b.tp,b.tth);
+    const ox=(a.w+b.w)/2+18-Math.abs(pa.x-pb.x),oy=(a.h+b.h)/2+16-Math.abs(pa.y-pb.y);if(ox<=0||oy<=0)continue;
+    const need=Math.min(ox,oy)*.25,sgn=a.tth<=b.tth?-1:1,ra=rOf(a.tp),rb=rOf(b.tp);if(!a.pin)a.tth+=sgn*need/Math.max(60,ra*FLAT);if(!b.pin)b.tth-=sgn*need/Math.max(60,rb*FLAT);}}
+function frame(){relax();for(const it of ideas){const e=calm?1:.05;it.cp+=(it.tp-it.cp)*e;it.cth+=(it.tth-it.cth)*e;const q=posOf(it.cp,it.cth);it.x=q.x;it.y=q.y;it.el.style.left=q.x+'px';it.el.style.top=q.y+'px';
+    if(it.parent){const a=it.parent,mx=(a.x+q.x)/2,my=(a.y+q.y)/2;it.path.setAttribute('d',`M${a.x} ${a.y} Q${mx} ${(a.y+q.y)/2+(a.y<q.y?-14:14)} ${q.x} ${q.y}`);}}
+  if(F.tgt){const e=calm?1:.06;F.x+=(F.tgt.x-F.x)*e;F.y+=(F.tgt.y-F.y)*e;fly.setAttribute('transform',`translate(${F.x},${F.y})`);}
+  setTimeout(frame,16);}
+/* Flutter: senses the slope */
+const fly=el('g',{},$('fly'));fly.innerHTML='<g fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M-1 0 C-5 -10 -18 -13 -17 -4 C-16 2 -8 3 -1 0 Z"/><path d="M-1 2 C-6 5 -12 10 -8 12 C-4 13 -2 7 -1 2 Z"/><path d="M1 0 C5 -10 18 -13 17 -4 C16 2 8 3 1 0 Z"/><path d="M1 2 C6 5 12 10 8 12 C4 13 2 7 1 2 Z"/><path d="M0 -4 L0 9" stroke-width="1.6"/></g>';
+const F={x:120,y:90,tgt:{x:120,y:90}};
+let notes=[];function note(x,y,t,red){notes.forEach(n=>n.classList.add('old'));const free=(px,py)=>!ideas.some(it=>Math.abs(it.x-(px+95))<(it.w||200)/2+110&&Math.abs(it.y-(py+20))<(it.h||50)/2+34);
+  for(const [dx,dy] of [[0,0],[0,-70],[0,70],[60,-120],[60,120],[-120,-110],[-120,110],[140,0],[0,-170],[0,170]]){if(free(x+dx,y+dy)){x+=dx;y+=dy;break;}}const d=document.createElement('div');d.className='note'+(red?' red':'');d.style.left=x+'px';d.style.top=y+'px';d.textContent=t;$('cards').appendChild(d);notes.push(d);F.tgt={x:x-18,y:y-6};}
+let arrow=null;function slope(from){if(arrow)arrow.remove();const a=posOf(from.tp,from.tth),dx=U.x-a.x,dy=U.y-a.y,l=Math.hypot(dx,dy),e={x:a.x+dx/l*150,y:a.y+dy/l*150};
+  arrow=el('g',{},$('marks'));el('path',{d:`M${a.x+dx/l*60} ${a.y+dy/l*60} L${e.x} ${e.y}`,stroke:'var(--ink2)','stroke-width':1.2,'stroke-dasharray':'2 5',fill:'none'},arrow);
+  const ang=Math.atan2(dy,dx);el('path',{d:`M${e.x-Math.cos(ang-.4)*10} ${e.y-Math.sin(ang-.4)*10} L${e.x} ${e.y} L${e.x-Math.cos(ang+.4)*10} ${e.y-Math.sin(ang+.4)*10}`,stroke:'var(--ink2)','stroke-width':1.2,fill:'none'},arrow);}
+/* the journey */
+let I={};const S=[
+ {you:'Two Sum: find two numbers in a list that add up to a target.',say:'You start on the rim of the basin. The Unknown, a fast way, waits at the bottom. The faint rings are the World: each one is a step closer.',
+  run:()=>{I.pr=idea({text:'Two Sum: find two numbers that add up to a target.',p:0,th:Math.PI,cls:'problem',n:'problem'});I.pr.pin=true;F.tgt={x:200,y:200};}},
+ {you:'nums = [2, 7, 11, 15], target 9: 2 + 7.',say:'A small example. It takes you a little way down.',run:()=>{I.ex=idea({text:'[2, 7, 11, 15], target 9 → 2 + 7',p:.14,th:Math.PI-.05,parent:I.pr,n:'(1)'});}},
+ {you:'Try every pair.',say:'Further down: a method that always works.',run:()=>{I.pair=idea({text:'Try every pair.',p:.27,th:Math.PI+.06,parent:I.ex,n:'(2)'});}},
+ {you:'That is n(n − 1)/2 pairs: O(n²). It always works, but it is slow.',say:'A Claim: the first terrace on the way down. Slow, but certain.',run:()=>{I.n2=idea({text:'n(n − 1)/2 pairs: O(n²). Always works.',p:.4,th:Math.PI,parent:I.pair,n:'Claim I',cls:'claim'});}},
+ {you:'Maybe sort first, and walk in from both ends?',say:'Exploring. This idea is no closer to the Unknown, so it flows along the same contour, beside the Claim. The river widens.',run:()=>{I.sort=idea({text:'Sort first, walk in from both ends?',p:.43,th:Math.PI-.42,parent:I.n2,n:'(3)'});note(I.sort.x+120,I.sort.y-60,'Sorting scrambles the indices you must return.');}},
+ {you:'I’m stuck.',say:'Flutter senses the slope and points it: from where you are, down is that way. A hint is a direction, not an answer.',run:()=>{slope(I.n2);note(posOf(.5,Math.PI+.2).x,posOf(.5,Math.PI+.2).y+40,'If x is in the pair, the other number is forced.');}},
+ {you:'The partner of x is forced: target − x.',say:'That step goes straight down the slope, across a contour.',run:()=>{if(arrow){arrow.remove();arrow=null;}I.tx=idea({text:'The partner of x is forced: target − x.',p:.6,th:Math.PI+.12,parent:I.n2,n:'(4)'});}},
+ {you:'Remember every number I have passed, with its index.',say:'Closer still.',run:()=>{I.mem=idea({text:'Remember every number passed, with its index.',p:.72,th:Math.PI+.02,parent:I.tx,n:'(5)'});}},
+ {you:'Store x, then look for target − x.',say:'A mistake. It lands, and then drifts uphill, away from the Unknown. Flutter marks it in red and gives a test.',run:async()=>{I.bad=idea({text:'Store x, then look for target − x.',p:.8,th:Math.PI-.28,parent:I.mem,n:'(6)',cls:'wrong',red:true});await wait(1300);I.bad.tp=.55;note(posOf(.55,Math.PI-.4).x+40,posOf(.55,Math.PI-.4).y-70,'Try [3, 2, 4] with target 6.',true);}},
+ {you:'It paired 3 with itself. Look first, then store.',say:'The correction flows back down. The mistake stays where it drifted, as a scar: part of how you got here.',run:()=>{I.bad.el.classList.remove('wrong');I.bad.el.classList.add('scar');I.fix=idea({text:'Look first, then store.',p:.86,th:Math.PI+.16,parent:I.mem,n:'(7)'});}},
+ {you:'One pass, a dictionary of numbers seen so far: O(n).',say:'The river reaches the bottom of the basin. The Unknown is found, and it was yours.',run:async()=>{I.sol=idea({text:'One pass with a dictionary: O(n).',p:.97,th:Math.PI,parent:I.fix,n:'Claim II',cls:'done'});
+    const u=$('unknown');u.querySelector('circle').setAttribute('stroke-dasharray','');u.querySelector('circle').setAttribute('stroke','var(--seal)');u.querySelector('text').textContent='found';F.tgt={x:U.x+40,y:U.y-60};}}];
+let i=0,busy=false,auto=false;
+function show(k){$('you').textContent=S[k].you?'“'+S[k].you+'”':'';$('say').textContent=S[k].say;$('count').textContent=`${k+1} / ${S.length}`;}
+async function step(){if(busy||i>=S.length)return;busy=true;$('next').disabled=true;show(i);await S[i].run();i++;busy=false;$('next').disabled=i>=S.length;if(i>=S.length){$('watch').textContent='▶ watch again';auto=false;$('watch').disabled=false;}}
+async function watch(){if(auto)return;if(i>=S.length)reset();auto=true;$('watch').disabled=true;while(auto&&i<S.length){await step();await wait(3400);}$('watch').disabled=false;auto=false;}
+function reset(){auto=false;i=0;I={};ideas.length=0;$('cards').innerHTML='';$('flows').innerHTML='';$('marks').innerHTML='';notes=[];arrow=null;drawWorld();F.tgt={x:120,y:90};show(0);S[0].run();i=1;$('next').disabled=false;$('watch').textContent='▶ watch';}
+$('next').onclick=()=>{auto=false;step();};$('watch').onclick=watch;$('again').onclick=reset;
+fit();reset();frame();
+})();
+</script>

@@ -1,0 +1,387 @@
+<meta charset="utf-8">
+<title>Flutter Garden</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..600&family=Newsreader:ital,opsz,wght@0,6..72,300..500;1,6..72,300..500&display=swap">
+<style>
+/* Layout: a night garden. On the left a tree: the unknown in its canopy, your thinking growing down as roots. To the right the garden, where every idea lives. A still pond at the bottom, a small waterfall at the edge. */
+:root{--night:#0b100e;--ink:#ece9e0;--ink2:#8c958b;--faint:#5b635a;--rule:#25302a;--coach:#b6c3ec;--moss:#9fbf8f;--gold:#e9c37a;--sans:"Instrument Sans",system-ui,sans-serif;--serif:"Newsreader",Georgia,serif;color-scheme:dark}
+html,body{height:100%;background:var(--night);color:var(--ink);margin:0;overflow:hidden}
+body{font-family:var(--sans)}
+canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;transition:opacity 1.6s}
+.bar>*{pointer-events:auto}
+body.set .bar{opacity:0}body.set .bar>*{pointer-events:none}
+#line{width:min(640px,100%);box-sizing:border-box;background:rgba(11,16,14,.55);border:0;border-bottom:1px solid #2f3b33;color:var(--ink);font:400 17px/1.6 var(--sans);padding:6px 8px;outline:none;caret-color:var(--gold);border-radius:3px 3px 0 0}
+#line::placeholder{color:var(--faint)}#line:focus{border-bottom-color:#56665a}
+.status{min-height:18px;font:italic 400 14px var(--serif);color:var(--coach);opacity:.85}
+.chips{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;max-width:880px}
+.chips button,.top button{all:unset;cursor:pointer;font:400 12.5px var(--sans);color:var(--ink2)}
+.chips button:hover,.chips button:focus-visible,.top button:hover,.top button:focus-visible{color:var(--ink);text-decoration:underline 1px;text-underline-offset:3px}
+.top{position:fixed;top:max(14px,env(safe-area-inset-top,0px));right:max(18px,env(safe-area-inset-right,0px));display:flex;gap:18px;align-items:baseline}
+#show,#set{color:var(--gold)!important}
+.hint{position:fixed;left:62%;top:44%;transform:translate(-50%,-50%);font:italic 300 26px var(--serif);color:var(--faint);pointer-events:none;transition:opacity 1.6s;text-align:center;line-height:1.45}
+.hint small{display:block;font:400 13px var(--sans);font-style:normal;margin-top:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:900px){.hint{left:50%}}
+</style>
+
+<canvas id="cv" aria-label="A night garden. A tree holds the problem; your thinking grows as its roots; every idea lives in the garden and speaks for itself. Flutter, a butterfly, lives here too."></canvas>
+<nav class="top" aria-label="Garden"><button id="show">▶ show me</button><button id="set">✦ rest the garden</button><button id="clear">clear</button></nav>
+<div class="hint" id="hint">write a problem, and a garden grows<small>drag anything · drop one idea on another · shift-drag to connect · double-click your line to rewrite it</small></div>
+<div class="bar">
+  <div class="status" id="status" aria-live="polite"></div>
+  <input id="line" autocomplete="off" placeholder="write here, then press Enter" aria-label="Write in the garden">
+  <div class="chips" id="chips"></div>
+</div>
+<ul class="sr" id="log" aria-live="polite"></ul>
+
+<script>
+(function(){
+/* =============== the garden at night =============== */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let W=0,H=0,DPR=1;
+const bg=document.createElement('canvas'),bx=bg.getContext('2d'),glow=document.createElement('canvas'),gx=glow.getContext('2d');
+let POND=0,TREE=0,GROUND=0,padsDirty=true;
+function paintGarden(){bg.width=W*DPR;bg.height=H*DPR;bx.setTransform(DPR,0,0,DPR,0,0);
+  const sky=bx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#0e1513');sky.addColorStop(.55,'#0b110f');sky.addColorStop(1,'#080b0a');bx.fillStyle=sky;bx.fillRect(0,0,W,H);
+  let s=11;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};
+  // mist, low and slow
+  for(let i=0;i<7;i++){const y=H*(.25+r()*.5),w=W*(.3+r()*.5),x=r()*W;const g=bx.createRadialGradient(x,y,0,x,y,w/2);g.addColorStop(0,'rgba(159,191,143,.025)');g.addColorStop(1,'rgba(159,191,143,0)');bx.fillStyle=g;bx.fillRect(0,0,W,H);}
+  // the pond
+  const pg=bx.createLinearGradient(0,POND,0,H);pg.addColorStop(0,'rgba(20,32,28,.0)');pg.addColorStop(.12,'rgba(14,24,21,.9)');pg.addColorStop(1,'rgba(6,10,9,1)');bx.fillStyle=pg;bx.fillRect(0,POND-10,W,H-POND+10);
+  bx.strokeStyle='rgba(159,191,143,.08)';bx.lineWidth=1;bx.beginPath();bx.moveTo(0,POND+2);bx.bezierCurveTo(W*.3,POND-4,W*.6,POND+6,W,POND);bx.stroke();
+  // moss-grey stones along the water's edge
+  for(let i=0;i<14;i++){const x=r()*W,y=POND-4+r()*10,rw=20+r()*46,rh=7+r()*10;bx.fillStyle=`rgba(${44+r()*14|0},${52+r()*14|0},${47+r()*12|0},.5)`;bx.beginPath();bx.ellipse(x,y,rw,rh,0,0,7);bx.fill();bx.fillStyle='rgba(159,191,143,.06)';bx.beginPath();bx.ellipse(x-rw*.2,y-rh*.4,rw*.6,rh*.4,0,0,7);bx.fill();}
+  const im=bx.getImageData(0,0,bg.width,bg.height),p=im.data;for(let i=0;i<p.length;i+=4){const n=(r()-.5)*5;p[i]+=n;p[i+1]+=n;p[i+2]+=n;}bx.putImageData(im,0,0);
+  const v=bx.createRadialGradient(W*.55,H*.42,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.85);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.6)');bx.fillStyle=v;bx.fillRect(0,0,W,H);}
+function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);glow.width=Math.ceil(W/3);glow.height=Math.ceil(H/3);
+  POND=H-150;TREE=W>900?Math.min(380,W*.28):0;GROUND=250;paintGarden();padsDirty=true;}
+resize();addEventListener('resize',resize);
+const C={you:'236,233,224',flutter:'182,195,236',gold:'233,195,122',moss:'159,191,143',faint:'130,138,128',water:'140,170,160'};
+const RGBA={};const rgba=(c,a)=>{const q=Math.max(0,Math.min(30,Math.round(a*30)));const k=c+q;return RGBA[k]||(RGBA[k]=`rgba(${c},${(q/30).toFixed(3)})`);};
+const off=document.createElement('canvas'),oc=off.getContext('2d',{willReadFrequently:true});
+const SANS='"Instrument Sans",sans-serif',SERIF='"Newsreader",Georgia,serif';
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let T=0;const rnd=(a,b)=>a+Math.random()*(b-a);const fmt=v=>'$'+Math.round(v).toLocaleString('en-US');const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* =============== the dice game's exact values =============== */
+function ev(k,rule){let V=new Array(21).fill(0),R=0;for(let t=1;t<=100;t++){const avg=V.slice(1).reduce((a,b)=>a+b,0)/20,n=new Array(21).fill(0);
+  for(let f=1;f<=20;f++)n[f]=f>=k?(rule==='leaves'?f+R:rule==='casino'?f+(f>=9?avg:V[f]):f+V[f]):avg;R=avg;V=n;}return V[1];}
+
+/* =============== drawings, and the dust they're made of =============== */
+function sample(draw,w,h,step){off.width=Math.ceil(w);off.height=Math.ceil(h);oc.clearRect(0,0,off.width,off.height);oc.save();draw(oc,w,h);oc.restore();
+  const d=oc.getImageData(0,0,off.width,off.height).data,pts=[];for(let y=0;y<off.height;y+=step)for(let x=0;x<off.width;x+=step){const a=d[(y*off.width+x)*4+3];if(a>80)pts.push([x-off.width/2,y-off.height/2,.35+.65*a/255]);}
+  if(pts.length>2200){const keep=2200/pts.length;return pts.filter(()=>Math.random()<keep);}return pts;}
+function ink(c,w=2){c.strokeStyle='#fff';c.fillStyle='#fff';c.lineWidth=w;c.lineCap='round';c.lineJoin='round';}
+function txt(c,s,x,y,size,o={}){c.font=`${o.it?'italic ':''}${o.wt||400} ${size}px ${o.serif?SERIF:SANS}`;c.textAlign=o.a||'center';c.textBaseline='middle';c.fillText(s,x,y);}
+function wrap(s,max,size,serif,it){oc.font=`${it?'italic ':''}400 ${size}px ${serif?SERIF:SANS}`;const out=[];let cur='';for(const w of String(s).split(' ')){const n=cur?cur+' '+w:w;if(oc.measureText(n).width>max&&cur){out.push(cur);cur=w;}else cur=n;}if(cur)out.push(cur);return out;}
+function arrowHead(c,x,y,a){c.beginPath();c.moveTo(x+Math.cos(a+2.6)*8,y+Math.sin(a+2.6)*8);c.lineTo(x,y);c.lineTo(x+Math.cos(a-2.6)*8,y+Math.sin(a-2.6)*8);c.stroke();}
+const SHAPES={
+  text(e){const d=e.data,size=d.size||17,lines=wrap(d.s,d.max||300,size,d.serif,d.it);oc.font=`${d.it?'italic ':''}400 ${size}px ${d.serif?SERIF:SANS}`;const w=Math.max(...lines.map(l=>oc.measureText(l).width))+16,h=lines.length*size*1.38+8;
+    return{w,h,draw:c=>{ink(c);lines.forEach((l,i)=>{const y=6+size*.68+i*size*1.38;txt(c,l,8,y,size,{...d,a:'left'});if(d.struck){const lw=c.measureText(l).width;c.fillRect(6,y+1,lw+4,1.4);}});}};},
+  die(e){const f=e.data.face;return{w:140,h:140,draw:c=>{ink(c,2.1);c.beginPath();for(let i=0;i<=6;i++){const a=Math.PI/6+i*Math.PI/3;c.lineTo(70+Math.cos(a)*58,70+Math.sin(a)*58);}c.stroke();
+    c.lineWidth=1.3;c.beginPath();c.moveTo(70,32);c.lineTo(104,91);c.lineTo(36,91);c.closePath();c.stroke();txt(c,String(f??1),70,73,32,{wt:500});}};},
+  stones(e){const n=e.data.n||100,lit=e.data.lit||0,per=20,rows=Math.ceil(n/per);return{w:per*13+16,h:rows*13+16,draw:c=>{ink(c,1.15);
+    for(let i=0;i<n;i++){const x=14+(i%per)*13,y=14+Math.floor(i/per)*13;c.beginPath();c.arc(x,y,3.3,0,7);i<lit?c.fill():c.stroke();}}};},
+  coins(e){const t=e.data.total||0;return{w:200,h:96,draw:c=>{ink(c,1.6);for(let i=0;i<5;i++){c.beginPath();c.ellipse(42,72-i*8,28,7.5,0,0,7);c.stroke();}if(t)txt(c,fmt(t),136,50,24,{serif:1});}};},
+  strip(e){const k=e.data.k;return{w:340,h:78,draw:c=>{ink(c,1.25);for(let f=1;f<=20;f++){const x=10+(f-1)*16;c.strokeRect(x,24,13,22);if(f>=k)c.fillRect(x+3,27,7,16);}
+    c.lineWidth=2.4;const xk=10+(k-1)*16-2;c.beginPath();c.moveTo(xk,10);c.lineTo(xk,60);c.stroke();txt(c,`${k}`,xk,70,13);}};},
+  curve(e){const k=e.data.k,rule=e.data.rule,vals=[];for(let j=4;j<=20;j++)vals.push([j,ev(j,rule)]);const lo=Math.min(...vals.map(v=>v[1])),hi=Math.max(...vals.map(v=>v[1]));
+    return{w:340,h:200,draw:c=>{ink(c,1.1);c.beginPath();c.moveTo(20,16);c.lineTo(20,150);c.lineTo(322,150);c.stroke();const X=j=>20+(j-4)/16*296,Y=v=>144-(v-lo)/(hi-lo||1)*118;
+      c.lineWidth=2;c.beginPath();vals.forEach(([j,v],i)=>i?c.lineTo(X(j),Y(v)):c.moveTo(X(j),Y(v)));c.stroke();const v=ev(k,rule);c.beginPath();c.arc(X(k),Y(v),5.5,0,7);c.fill();
+      txt(c,`${k}`,X(k),Y(v)-16,13);txt(c,`about ${fmt(v)}`,170,180,20,{serif:1});}};},
+  loop(){return{w:280,h:120,draw:c=>{ink(c,1.7);c.beginPath();c.ellipse(64,58,40,28,0,0,7);c.stroke();c.beginPath();c.ellipse(216,58,40,28,0,0,7);c.stroke();txt(c,'roll',64,60,16);txt(c,'take',216,60,16);
+    c.lineWidth=1.4;c.beginPath();c.moveTo(102,44);c.quadraticCurveTo(140,16,178,44);c.stroke();c.beginPath();c.moveTo(178,72);c.quadraticCurveTo(140,100,102,72);c.stroke();arrowHead(c,178,44,.6);arrowHead(c,102,72,3.7);}};},
+  casino(){return{w:180,h:120,draw:c=>{ink(c,1.6);c.beginPath();c.arc(90,58,42,-2.6,2.2);c.stroke();arrowHead(c,90+42*Math.cos(2.2),58+42*Math.sin(2.2),3.8);txt(c,'casino',90,50,15);txt(c,'rerolls',90,68,15);}};},
+  bet(e){const d=e.data;return{w:96,h:84,draw:c=>{ink(c,1.4);c.beginPath();c.arc(48,40,30,0,7);c.stroke();c.beginPath();c.arc(48,40,24,0,7);c.lineWidth=.8;c.stroke();
+    txt(c,d.open?String(d.value):'?',48,42,d.open?22:26,{serif:1});if(d.open&&d.wrong){c.lineWidth=1.4;c.beginPath();c.moveTo(26,54);c.lineTo(70,26);c.stroke();}}};},
+  star(){return{w:34,h:34,draw:c=>{ink(c,1.4);c.beginPath();for(let i=0;i<=10;i++){const r=i%2?5:13,a=-Math.PI/2+i*Math.PI/5;c.lineTo(17+Math.cos(a)*r,17+Math.sin(a)*r);}c.stroke();}};},
+  scribble(e){const d=e.data,L=(d.lines||[]).slice(0,4).map(x=>String(x).slice(0,50)),size=15;oc.font=`italic 400 ${size}px ${SERIF}`;const tw=Math.max(0,...L.map(l=>oc.measureText(l).width));
+    const F=d.fig&&SHAPES[d.fig.kind]&&!['scribble','group','text'].includes(d.fig.kind)?SHAPES[d.fig.kind]({data:d.fig.data||d.fig}):null,fs=.5,w=Math.max(tw,F?F.w*fs:0)+16,h=L.length*20+(F?F.h*fs+6:0)+8;
+    return{w,h,draw:c=>{ink(c,1);L.forEach((l,i)=>txt(c,l,8,13+i*20,size,{serif:1,it:1,a:'left'}));if(F){c.save();c.translate(8,L.length*20+8);c.scale(fs,fs);F.draw(c,F.w,F.h);c.restore();}}};},
+  nodes(e){const it=(e.data.items||[]).slice(0,6),ln=e.data.links||[],w=Math.max(200,it.length*110),h=120;const X=i=>it.length===1?w/2:40+i*((w-80)/(it.length-1));
+    return{w,h,draw:c=>{ink(c,1.5);it.forEach((s,i)=>{c.beginPath();c.ellipse(X(i),58,42,24,0,0,7);c.stroke();txt(c,String(s).slice(0,12),X(i),59,13);});
+      ln.forEach(([a,b,l])=>{if(it[a]==null||it[b]==null)return;const xa=X(a),xb=X(b),fw=xb>xa;c.lineWidth=1.2;c.beginPath();const y=fw?34:82;c.moveTo(xa+(fw?18:-18),y);c.quadraticCurveTo((xa+xb)/2,fw?6:110,xb+(fw?-18:18),y);c.stroke();arrowHead(c,xb+(fw?-18:18),y,fw?.8:-2.3);if(l)txt(c,String(l).slice(0,14),(xa+xb)/2,fw?12:114,11,{serif:1,it:1});});}};},
+  bars(e){const L=(e.data.labels||[]).slice(0,12),V=(e.data.values||[]).slice(0,12).map(Number),mx=Math.max(...V.map(Math.abs),1),w=Math.max(180,L.length*28+30);
+    return{w,h:150,draw:c=>{ink(c,1.2);c.beginPath();c.moveTo(12,120);c.lineTo(w-8,120);c.stroke();V.forEach((v,i)=>{const bh=Math.abs(v)/mx*96,x=20+i*28;c.strokeRect(x,120-bh,17,bh);txt(c,String(L[i]??'').slice(0,4),x+8,136,11);});}};},
+  plot(e){const P=(e.data.points||[]).slice(0,60).map(p=>[+p[0],+p[1]]).filter(p=>isFinite(p[0])&&isFinite(p[1]));const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    return{w:320,h:170,draw:c=>{if(!P.length)return;ink(c,1.1);c.beginPath();c.moveTo(18,14);c.lineTo(18,150);c.lineTo(310,150);c.stroke();const X=x=>18+(x-x0)/((x1-x0)||1)*286,Y=y=>146-(y-y0)/((y1-y0)||1)*124;
+      c.lineWidth=1.9;c.beginPath();P.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.stroke();const m=e.data.mark;if(m){c.beginPath();c.arc(X(+m[0]),Y(+m[1]),5,0,7);c.fill();}}};},
+  dots(e){return SHAPES.stones({data:{n:Math.min(120,e.data.n||10),lit:e.data.lit||0}});},
+  number(e){return{w:220,h:110,draw:c=>{ink(c);txt(c,String(e.data.value).slice(0,10),110,56,64,{serif:1,wt:300});}};},
+  group(e){const kids=e.data.kids.map(k=>SHAPES[k.kind]({data:k.data})),gap=26,w=kids.reduce((a,k)=>a+k.w,0)+gap*(kids.length-1),h=Math.max(...kids.map(k=>k.h));
+    return{w,h,draw:c=>{let x=0;kids.forEach(k=>{c.save();c.translate(x,(h-k.h)/2);k.draw(c,k.w,k.h);c.restore();x+=k.w+gap;});}};}};
+
+/* =============== things: liquid while they form or move, crisp when they rest =============== */
+const things=[],dust=[],streams=[];let nid=1;
+function crispOf(e,s){const c=document.createElement('canvas'),k=DPR;c.width=Math.ceil(s.w*k);c.height=Math.ceil(s.h*k);const x=c.getContext('2d');x.scale(k,k);s.draw(x,s.w,s.h);
+  x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-in';x.fillStyle=`rgb(${e.color})`;x.fillRect(0,0,c.width,c.height);return c;}
+function make(kind,data,x,y,o={}){const e={id:nid++,kind,data,x,y,vx:0,vy:0,parts:[],color:o.color||C.you,owner:o.owner||'you',liquid:1,w:10,h:10,alpha:0,solid:0,mem:0,born:T};things.push(e);reshape(e,o.from||null);return e;}
+function reshape(e,from){const s=SHAPES[e.kind](e);e.crisp=crispOf(e,s);e.solid=Math.min(e.solid,.2);e.fine=e.kind==='text'||e.kind==='scribble';e.w=s.w;e.h=s.h;
+  const pts=sample(s.draw,s.w,s.h,e.fine?1:2);let ps=(from||e.parts).slice();
+  while(ps.length<pts.length){const src=ps.length?ps[(Math.random()*ps.length)|0]:{x:e.x+rnd(-20,20),y:e.y+rnd(-20,20)};ps.push({x:src.x+rnd(-2,2),y:src.y+rnd(-2,2),vx:0,vy:0,k:rnd(.016,.034),a:0,s:rnd(.9,1.7),ph:rnd(0,6.3)});}
+  ps.splice(pts.length).forEach(p=>dust.push({x:p.x,y:p.y,vx:rnd(-.25,.25),vy:rnd(.05,.5),a:.45,c:e.color}));
+  ps.sort((a,b)=>a.x-b.x);pts.sort((a,b)=>a[0]-b[0]);ps.forEach((p,i)=>{p.tx=pts[i][0];p.ty=pts[i][1];p.ta=pts[i][2];});e.parts=ps;e.liquid=Math.max(e.liquid,.7);}
+function melt(e){if(!things.includes(e))return;e.parts.forEach(p=>dust.push({x:p.x,y:p.y,vx:rnd(-.4,.4),vy:rnd(0,.6),a:.5,c:e.color}));things.splice(things.indexOf(e),1);}
+const byId=id=>id&&typeof id==='object'?id:things.find(e=>'t'+e.id===String(id)||e.id===+id);const find=k=>things.find(e=>e.kind===k);
+
+/* =============== residents: every idea has its own say in where it lives and what it shows =============== */
+// where each would rather live (next to what it belongs with), and what it says of itself
+const WANTS={coins:'stones',strip:'die',curve:'strip',loop:'die',casino:'die'};
+const SAYS={die:'I begin at 1. each roll is a fresh face.',stones:'a hundred turns. each one spent rolling is a payout gone.',coins:'I only grow when you take.',
+  strip:'I am the line you choose. drag me.',curve:'I rise while waiting is cheap, then fall. find my top.',loop:'now every payout costs you a roll first.',casino:'I reroll your best face. but the roll is on me.'};
+function speak(e,s){if(!e||!s)return;e.say=String(s).slice(0,80);e.sayT=T;}
+// the garden's layout: each resident lives near what it chose; nothing is pushed around
+function plan(){const G0=TREE+30,G1=W-80,top=128,bottom=POND-24;const res=things.filter(e=>e.resident&&!e.pinned);
+  const order=[];const placed=new Set();const wantOf=e=>{const w=e.want?byId(e.want):WANTS[e.kind]?find(WANTS[e.kind]):null;return w&&w!==e&&w.resident?w:null;};
+  const add=e=>{if(placed.has(e))return;const w=wantOf(e);if(w&&!placed.has(w))add(w);placed.add(e);const i=w?order.indexOf(w):-1;if(i>=0){let j=i+1;while(j<order.length&&wantOf(order[j])===w)j++;order.splice(j,0,e);}else order.push(e);};
+  res.sort((a,b)=>a.id-b.id).forEach(add);
+  const cols=G1-G0>980?3:G1-G0>600?2:1,cw=(G1-G0)/cols;let y=top,i=0;
+  while(i<order.length){const row=order.slice(i,i+cols);const rh=Math.max(...row.map(e=>e.h+extra(e)))+48;
+    row.forEach((e,c)=>{e.home={x:G0+cw*(c+.5)+(row.length<cols?cw*(cols-row.length)/2:0),y:y+e.h/2};});y+=rh;i+=cols;}
+  if(y>bottom){const k=(bottom-top)/(y-top);order.forEach(e=>{e.home.y=top+(e.home.y-top)*k;});}}
+function extra(e){return things.filter(o=>o.kind==='scribble'&&o.near===e.id).reduce((a,o)=>a+o.h+4,0)+(e.say?24:0);}
+
+/* =============== the tree: the unknown in its canopy, your thinking growing down as roots =============== */
+const world={rule:'stay',k:null,set:false,lines:[],q:null,slots:[]};
+const tree={cx:0,trunkTop:0,base:0};
+function treeGeom(){tree.cx=Math.max(120,TREE*.46);tree.trunkTop=120;tree.base=GROUND;}
+// a bonsai: three cloud pads of moss on a curving trunk; blossoms open on the pads as parts are found
+const PADS=[[-.36,.0,.30,.11],[.22,-.12,.30,.12],[-.02,-.30,.22,.10]];let padPts=[];
+function padDots(){let s=3;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};padPts=PADS.map(([dx,dy,rx,ry])=>Array.from({length:340},()=>{const a=r()*6.283,q=Math.sqrt(r());return{a,q,s:.9+r()*1.8,ph:r()*6.3};}));}
+function padXY(i){const[dx,dy,rx,ry]=PADS[i],T2=TREE||300;return{x:tree.cx+dx*T2,y:tree.trunkTop+dy*T2*.6,rx:rx*T2,ry:ry*T2};}
+function setQuestion(text,n){world.q=text;world.slots=Array.from({length:n},(_,i)=>({label:n>1?['I','II','III','IV'][i]:'',text:null,t:0}));say('the unknown: '+text);}
+function fill(i,text,src){const sl=world.slots[i];if(!sl||sl.text)return;sl.text=text;sl.t=T;say('found: '+text);
+  // the answer flows up into the canopy as a stream of gold, and a blossom opens
+  const from=src||{x:W/2,y:H/2},to=blossomPos(i);for(let k=0;k<70;k++)streams.push({x:from.x+rnd(-20,20),y:from.y+rnd(-20,20),tx:to.x+rnd(-6,6),ty:to.y+rnd(-6,6),d:k*14,t:0});}
+function blossomPos(i){const n=world.slots.length;const P=padXY(n===1?2:[0,1,2][i%3]);return{x:P.x+(i>2?-P.rx*.4:P.rx*.2),y:P.y-P.ry*.5};}
+
+/* =============== the trail: your lines, and his questions, as roots in order =============== */
+let ord=0,editing=null;const links=[];
+const NAMES={die:'the die',stones:'the turns',coins:'the coins',strip:'the threshold',curve:'the curve',loop:'the loop',casino:'the casino',bet:'his guess',group:'the cluster',nodes:'the diagram',bars:'the bars',plot:'the plot',dots:'the dots',number:'the number',scribble:'his scribble',text:'a thought'};
+function root(text,o){const e=make('text',{s:text,size:o.size||16,serif:o.serif,it:o.it,max:TREE?TREE-70:280},40,H-120,{color:o.color||C.you,owner:o.owner||'you'});e.trail=true;e.ord=++ord;e.note=o.note;return e;}
+function trailNote(text){return root(text,{size:13,serif:1,it:1,color:C.faint,owner:'faint',note:true});}
+function placeTrail(){const tr=things.filter(e=>e.trail).sort((a,b)=>a.ord-b.ord);let y=GROUND+30;const avail=POND-30-y,tot=tr.reduce((a,e)=>a+e.h+8,0),k=tot>avail?avail/tot:1;
+  tr.forEach(e=>{const ind=(e.owner==='flutter'||e.note)?20:0;e.home={x:30+ind+e.w/2,y:y+e.h/2};y+=(e.h+8)*k;});return tr;}
+
+/* =============== Flutter, who lives here too =============== */
+const fl={x:0,y:0,tx:0,ty:0,target:null,orbit:0};fl.x=fl.tx=innerWidth*.8;fl.y=fl.ty=innerHeight*.3;
+function visit(e,ms=1600){if(e){fl.target=e;fl.orbit=ms;}}
+function updateFlutter(dt){const e=fl.target&&things.includes(fl.target)?fl.target:null;
+  if(world.set){fl.tx=tree.cx+60;fl.ty=tree.trunkTop+10;}
+  else if(e){if(fl.orbit>0){fl.orbit-=dt;const a=T/900;fl.tx=e.x+Math.cos(a)*(e.w*.5+26);fl.ty=e.y+Math.sin(a)*(e.h*.5+18);}else{fl.tx=e.x+e.w/2+12;fl.ty=e.y-e.h/2-8;}}
+  fl.x+=(fl.tx-fl.x)*.022;fl.y+=(fl.ty-fl.y)*.022+Math.sin(T/700)*.12;}
+function drawFlutter(){const flap=world.set?.85:Math.sin(T/160)*.38+.62;ctx.save();ctx.translate(fl.x,fl.y);ctx.rotate(-.2);ctx.shadowColor='rgba(255,255,255,.9)';ctx.shadowBlur=14;ctx.fillStyle='rgba(255,255,255,.92)';
+  for(const s of[1,-1]){ctx.save();ctx.scale(s*flap,1);ctx.beginPath();ctx.moveTo(1,-1);ctx.bezierCurveTo(5,-14,18,-16,17,-5);ctx.bezierCurveTo(16,1,8,2,1,1);ctx.fill();ctx.beginPath();ctx.moveTo(1,1);ctx.bezierCurveTo(9,3,14,8,10,13);ctx.bezierCurveTo(6,16,2,9,1,3);ctx.fill();ctx.restore();}
+  ctx.fillRect(-1,-4,2,12);ctx.restore();}
+function voice(text,near){const t=byId(near);document.getElementById('status').textContent='';const v=root(text,{size:15,serif:1,it:1,color:C.flutter,owner:'flutter'});v.voice=true;v.near=t?t.id:null;if(t)visit(t,1200);say('Flutter: '+text);return v;}
+function scribble(lines,near,fig){const t=byId(near);const sc=make('scribble',{lines,fig},t?t.x:W*.6,t?t.y+t.h/2+20:H*.5,{color:C.flutter,owner:'flutter'});sc.near=t?t.id:null;if(t)visit(t,1300);say('Flutter scribbled: '+lines.join('; '));return sc;}
+function touch(near){const t=byId(near);if(t){visit(t,1800);t.liquid=Math.max(t.liquid,.35);}}
+function hold(near){const t=byId(near);if(t){t.hold=1;visit(t,1400);}}
+let betThing=null;
+function bet(value){if(betThing)return;betThing=make('bet',{value,open:false},W-120,74,{color:C.flutter,owner:'flutter'});speak(betThing,'his guess, sealed');say('Flutter sealed a guess.');}
+function openBet(wrong){if(!betThing)return;betThing.data.open=true;betThing.data.wrong=wrong;reshape(betThing);speak(betThing,wrong?'his guess, and it was low':'his guess');}
+function starFor(near){const t=byId(near);if(!t)return;const s=make('star',{},t.x+t.w/2+18,t.y,{color:C.gold,owner:'gold'});s.near=t.id;say('a star for your discovery');}
+
+/* =============== reading what you wrote =============== */
+function read(s){const t=s.toLowerCase(),out=[];
+  if(/\bd ?20\b|\bdie\b|\bdice\b/.test(t)&&!find('die')){const m=t.match(/starts? (?:on|at|showing) (\d+)/);out.push({kind:'die',data:{face:m?+m[1]:1}});}
+  const tm=t.match(/(\d+)\s*turns?/);if(tm&&!find('stones'))out.push({kind:'stones',data:{n:Math.min(100,+tm[1]),lit:0}});
+  if(/take .*(money|dollar|face|\$)/.test(t)&&!/until|threshold|or more/.test(t)&&!find('coins'))out.push({kind:'coins',data:{total:0}});
+  const km=t.match(/(?:roll )?until (?:about |around )?(\d+)|threshold (?:of |at )?(\d+)/);if(km){const k=+(km[1]||km[2]);if(k>=1&&k<=20)out.push({kind:'strip',data:{k},color:C.gold,owner:'gold'});}
+  if(/\b(ev|expected|average|on average|how much)\b/.test(t)&&!find('curve'))out.push({kind:'curve',data:{k:world.k||15,rule:world.rule},color:C.gold,owner:'gold'});
+  if(/remov\w* the die|die leaves|rolled again|must be rolled/.test(t)){world.rule='leaves';if(!find('loop'))out.push({kind:'loop',data:{}});}
+  if(/casino/.test(t)){world.rule='casino';if(!find('casino'))out.push({kind:'casino',data:{},color:C.flutter});}
+  return out;}
+function say(s){const li=document.createElement('li');li.textContent=s;document.getElementById('log').appendChild(li);}
+async function write(s,o={}){s=s.trim();if(!s)return;if(world.set)unrest();document.getElementById('hint').style.opacity=0;say('you wrote: '+s);world.lines.push(s);things.forEach(e=>{e.hold=0;});
+  const th=root(s,{});th.parts.forEach(p=>{p.x=W/2+rnd(-200,200);p.y=H-60+rnd(-4,4);});
+  if(o.revise&&things.includes(o.revise)){o.revise.data.struck=true;reshape(o.revise);trailNote('↳ rewrote the line above');}
+  const specs=read(s),made=[];
+  if(!world.q){const dice=specs.some(x=>x.kind==='die')&&specs.some(x=>x.kind==='stones');setQuestion(dice?'how to spend 100 turns for the most':s.slice(0,90),dice?3:1);}
+  await wait(1100);if(!things.includes(th))return made;
+  specs.forEach((sp,i)=>{
+    if(sp.kind==='strip'&&find('strip')){const prev=byId(world.kThought);if(prev&&prev!==th&&!prev.data.struck){prev.data.struck=true;reshape(prev);speak(prev,'I was a first guess.');}world.kThought=th.id;find('strip').origin=th.id;setK(sp.data.k);return;}
+    const from=th.parts.filter((_,k)=>k%2===i%2).map(p=>({...p,vx:rnd(1,3),vy:rnd(-.6,.6),a:p.a*.7}));
+    const e=make(sp.kind,sp.data,th.x+th.w/2+120,th.y,{color:sp.color,owner:sp.owner,from});e.origin=th.id;e.resident=true;made.push(e);
+    setTimeout(()=>speak(e,SAYS[sp.kind]),1400+i*900);
+    if(sp.kind==='strip'){world.kThought=th.id;setK(sp.data.k);}});
+  if(!made.length)made.push(th);
+  if(find('die')&&find('stones')&&find('strip'))chipPlay();
+  if(live)await thinkLive(s,made);else coachOffline(s,made);
+  return made;}
+function setK(k){k=Math.max(1,Math.min(20,Math.round(k)));const prev=world.k;world.k=k;const s=find('strip');if(s&&s.data.k!==k){s.data.k=k;reshape(s);}
+  const c=find('curve');if(c){c.data.k=k;c.data.rule=world.rule;reshape(c);}if(prev!==k)onK(k);}
+
+/* =============== thinking: Flutter and the residents, with Claude on claude.ai; a few habits without it =============== */
+let sampleFn=null,live=false;
+(async()=>{try{if(window.claude&&claude.use){sampleFn=await claude.use('sample');live=!!sampleFn;}}catch(_){live=false;}})();
+function worldSummary(){return things.filter(e=>!e.note).map(e=>`t${e.id} ${e.trail?(e.owner==='flutter'?'Flutter\'s question':'your thought'):e.kind}: ${e.kind==='text'?e.data.s:e.kind==='scribble'?e.data.lines.join(' / '):JSON.stringify(e.data).slice(0,110)}${e.say?' — says: '+e.say:''}`).join('\n')||'(empty)';}
+const PROMPT=(line)=>`This is a calm night garden where a person solves a puzzle by writing. Everything in it is alive and wants the puzzle solved, but the person drives.
+- THE GARDEN turns what they write into residents (drawings) they can drag and pour together.
+- FLUTTER, a butterfly, lives here: Pólya, Po-Shen Loh, von Neumann and a Jane Street quant in one: super smart, humble, helpful. He asks the one question that moves them, tries the smallest case, scribbles working in the margins like da Vinci, seals guesses. He never builds the answer and never grades. Most of the time he does one small thing or nothing.
+- Each RESIDENT speaks for itself, in the first person, in at most 10 quiet words: what it is, or what it notices. It never gives the answer away. It may choose to live next to another resident.
+
+The unknown: ${world.q}
+Parts found so far: ${world.slots.map((s,i)=>(s.label||'')+' '+(s.text||'?')).join(' · ')}
+Everything the person has written, in order:
+${world.lines.map((l,i)=>(i+1)+'. '+l).join('\n')}
+The garden now:
+${worldSummary()}
+The person just wrote: "${line}"
+
+Reply with only a JSON object {"make":[...],"flutter":[...],"residents":[...],"found":null}.
+"make": at most 2 new residents that show what this line means, only if nothing shows it already. Each is one of {"kind":"nodes","items":["a","b"],"links":[[0,1,"label"]],"say":"..."} {"kind":"bars","labels":["x"],"values":[1],"say":"..."} {"kind":"plot","points":[[0,1],[1,3]],"say":"..."} {"kind":"dots","n":12,"lit":3,"say":"..."} {"kind":"number","value":"42","say":"..."}. Every number must be correct; if unsure, make nothing.
+"flutter": 0 to 2 moves: {"do":"ask","text":"at most 14 words","near":"t3"} {"do":"scribble","lines":["at most 3 short lines of working, never the final answer"],"near":"t3"} {"do":"touch","near":"t3"} {"do":"bet","value":"15"} {"do":"open_bet","wrong":true} {"do":"star","near":"t3"}.
+"residents": 0 to 2: {"id":"t3","say":"first person, at most 10 words","near":"t5"} ("near" optional: who it wants to live beside).
+"found": only if the person themself has just stated the answer to a part: {"part":1,"text":"their answer, at most 8 words"}; otherwise null.
+Every id must be one listed above.`;
+async function thinkLive(line,made){const st=document.getElementById('status');st.textContent='the garden is listening…';
+  try{const r=await sampleFn.json(PROMPT(line),{modelTier:'quick',cache:false});st.textContent='';
+    (Array.isArray(r&&r.make)?r.make:[]).slice(0,2).forEach((m,i)=>{if(!m||!['nodes','bars','plot','dots','number'].includes(m.kind))return;const base=made[0];
+      const e=make(m.kind,m,(base?base.x:W*.6)+(i?160:-160),(base?base.y+100:H*.45),{color:m.kind==='number'?C.gold:C.you,owner:'world'});e.resident=true;e.origin=things.filter(x=>x.trail&&x.owner==='you').slice(-1)[0]?.id;if(m.say)setTimeout(()=>speak(e,m.say),1200);});
+    for(const rv of (Array.isArray(r&&r.residents)?r.residents:[]).slice(0,2)){const e=byId(rv&&rv.id);if(!e||e.trail)continue;if(rv.say)speak(e,rv.say);const w=byId(rv.near);if(w&&w!==e&&w.resident)e.want=w.id;}
+    for(const mv of (Array.isArray(r&&r.flutter)?r.flutter:[]).slice(0,2)){await wait(700);if(!mv)continue;
+      if(mv.do==='ask')voice(String(mv.text||'').slice(0,90),mv.near);else if(mv.do==='scribble'&&Array.isArray(mv.lines))scribble(mv.lines.slice(0,3).map(x=>String(x).slice(0,50)),mv.near);
+      else if(mv.do==='touch')touch(mv.near);else if(mv.do==='bet')bet(String(mv.value).slice(0,6));else if(mv.do==='open_bet')openBet(!!mv.wrong);else if(mv.do==='star')starFor(mv.near);}
+    if(r&&r.found&&r.found.part){fill(Math.max(0,Math.min(world.slots.length-1,(+r.found.part||1)-1)),String(r.found.text||'').slice(0,60),made[0]);}}
+  catch(e){const c=e&&e.code;st.textContent=c==='not_granted'?'Flutter can only think here once you allow Claude.':c==='rate_limited'?'the garden is resting for a minute.':'';if(c==='not_granted'||c==='sampling_disabled'){live=false;coachOffline(line,made);}}}
+const seen={};
+function coachOffline(line,made){const t=line.toLowerCase();
+  if(find('die')&&find('stones')&&!seen.small){seen.small=1;setTimeout(()=>{bet('15');setTimeout(()=>{voice('smallest case first: with one turn left, what would you take?',find('stones'));
+    setTimeout(()=>scribble(['P(face ≥ k) = (21 − k)/20','waiting ≈ 20/(21 − k) rolls'],find('die')),2400);},1800);},2400);return;}
+  if(/one turn|1 turn|last turn/.test(t)&&!seen.one){seen.one=1;setTimeout(()=>{touch(find('stones'));speak(find('stones'),'on the last turn, anything is better than nothing.');},900);return;}
+  if(made.some(e=>e.kind==='curve')&&!seen.curve){seen.curve=1;setTimeout(()=>{voice('drag the gold dot. where does it peak?',find('curve'));setTimeout(()=>scribble(['EV(k) ≈ (100 − wait) · (k + 20)/2','k = 15: wait 3.3, pays 17.5'],find('curve')),2200);},2600);return;}
+  if(made.some(e=>e.kind==='loop')&&!seen.loop){seen.loop=1;setTimeout(()=>{voice('what does taking cost you now?',find('loop'));setTimeout(()=>scribble(['take f only if f ≥ a turn’s worth','6+: ¾ · 13 / (1⅓ + 1) ≈ 5.57'],find('loop')),2400);},2600);return;}
+  if(/take 6|6 or more|6\+/.test(t)&&find('loop')&&!seen.six){seen.six=1;setTimeout(()=>fill(1,'take 6 or more · about $555',find('loop')),1200);return;}
+  if(made.some(e=>e.kind==='casino')&&!seen.cas){seen.cas=1;setTimeout(()=>voice('what does its reroll cost you?',find('casino')),2600);return;}
+  if(/free roll|costs? (me )?nothing|for free/.test(t)&&seen.cas&&!seen.star){seen.star=1;setTimeout(()=>{starFor(made[0]);speak(find('casino'),'you saw it. my reroll is your free roll.');
+    setTimeout(()=>{scribble(['its reroll: a fresh face, no turn spent','take 9+:  0.6 × 14.5 ≈ 8.7 a turn'],find('casino'));fill(2,'its reroll is your free roll · about $864',find('casino'));},2000);},1200);return;}}
+function onK(k){if(k===18&&find('curve')&&!seen.peak&&!live){seen.peak=1;setTimeout(()=>{openBet(true);speak(find('curve'),'here, at 18. this is my top.');voice('18. my sealed 15 was low too.',find('curve'));
+  setTimeout(()=>{scribble(['k = 18: wait 6.7, pays 19','(100 − 6.7) · 19 ≈ 1,773'],find('curve'));fill(0,'roll to 18 · about $1,773',find('curve'));},2200);},900);}}
+
+/* =============== playing the game forward, slowly =============== */
+let playing=false;
+async function play(){const d=find('die'),st=find('stones'),s=find('strip');if(!d||!st||!s||playing)return;playing=true;let co=find('coins');if(!co){co=make('coins',{total:0},st.x,st.y+60);co.resident=true;speak(co,SAYS.coins);}
+  let face=1,total=0;co.data.total=0;st.data.lit=0;reshape(st);visit(d,99999);
+  for(let t=0;t<100;t++){const k=world.k;if(face&&face>=k){total+=face;co.data.total=total;if(t%4===0)reshape(co);face=world.rule==='leaves'?0:world.rule==='casino'&&face>=9?1+(Math.random()*20|0):face;}
+    else face=1+(Math.random()*20|0);d.data.face=face||'·';if(t%2===0||t===99)reshape(d);st.data.lit=t+1;if(t%3===0||t===99)reshape(st);await wait(calm?10:70);}
+  reshape(co);fl.orbit=0;playing=false;say(`after 100 turns: ${fmt(total)}; expected ${fmt(ev(world.k,world.rule))}.`);speak(co,`${fmt(total)} this time. the curve expects ${fmt(ev(world.k,world.rule))}.`);}
+
+/* =============== resting the garden =============== */
+function rest(){world.set=true;document.body.classList.add('set');document.getElementById('set').textContent='← back to the work';say('The garden rests.');}
+function unrest(){world.set=false;document.body.classList.remove('set');document.getElementById('set').textContent='✦ rest the garden';}
+
+/* =============== your hands =============== */
+let drag=null,handle=null,linkDrag=null;const mouse={x:-999,y:-999};
+function hit(x,y){for(let i=things.length-1;i>=0;i--){const e=things[i];if(e.alpha<.2)continue;if(Math.abs(x-e.x)<e.w/2+8&&Math.abs(y-e.y)<e.h/2+8)return e;}return null;}
+cv.addEventListener('pointerleave',()=>{mouse.x=mouse.y=-999;});
+cv.addEventListener('dblclick',ev2=>{const e=hit(ev2.clientX,ev2.clientY);if(e&&e.trail&&e.owner==='you'&&!e.data.struck){editing=e;line.value=e.data.s;line.focus();document.getElementById('status').textContent='rewriting a line: Enter to set it, Esc to leave it';}});
+cv.addEventListener('pointerdown',ev2=>{const x=ev2.clientX,y=ev2.clientY,e=hit(x,y);if(!e)return;cv.setPointerCapture(ev2.pointerId);if(ev2.shiftKey){linkDrag={a:e,x,y};return;}
+  if(e.kind==='strip'&&y<e.y+e.h/2-14){handle={e};return;}if(e.kind==='curve'&&y<e.y+e.h/2-34){handle={e,curve:true};return;}
+  drag={e,dx:x-e.x,dy:y-e.y};e.liquid=Math.max(e.liquid,.6);things.splice(things.indexOf(e),1);things.push(e);});
+cv.addEventListener('pointermove',ev2=>{const x=ev2.clientX,y=ev2.clientY;mouse.x=x;mouse.y=y;if(linkDrag){linkDrag.x=x;linkDrag.y=y;return;}
+  if(handle){const e=handle.e;const rel=handle.curve?(x-(e.x-e.w/2+20))/296*16+4:(x-(e.x-e.w/2+10))/16+1;setK(rel);fl.target=e;fl.orbit=0;return;}
+  if(drag){drag.e.x=x-drag.dx;drag.e.y=y-drag.dy;drag.e.liquid=Math.max(drag.e.liquid,.5);}
+  const h=hit(x,y);cv.style.cursor=h?(h.kind==='strip'||h.kind==='curve'?'ew-resize':'grab'):'default';});
+cv.addEventListener('pointerup',ev2=>{if(linkDrag){const b=hit(ev2.clientX,ev2.clientY),a=linkDrag.a;linkDrag=null;if(b&&b!==a){links.push([a.id,b.id]);trailNote(`↳ connected ${a.trail?'a thought':NAMES[a.kind]||a.kind} and ${b.trail?'a thought':NAMES[b.kind]||b.kind}`);if(b.resident&&a.resident)b.want=a.id;}return;}
+  if(drag){const e=drag.e,o=things.find(t=>t!==e&&t.alpha>.2&&Math.abs(t.x-e.x)<(t.w+e.w)/2-20&&Math.abs(t.y-e.y)<(t.h+e.h)/2-20);if(o)merge(o,e);else if(e.resident){e.pinned={x:e.x,y:e.y};}}drag=null;handle=null;});
+function merge(a,b){if(a.trail||b.trail){const th=a.trail?a:b,o=th===a?b:a;if(!o.trail){links.push([th.id,o.id]);trailNote(`↳ connected a thought to ${NAMES[o.kind]||o.kind}`);}return;}
+  if(!a.resident||!b.resident)return;say('you poured two ideas together');trailNote(`↳ poured ${NAMES[b.kind]||b.kind} into ${NAMES[a.kind]||a.kind}`);
+  if((a.kind==='strip'&&b.kind==='curve')||(a.kind==='curve'&&b.kind==='strip')){const c=a.kind==='curve'?a:b,s=c===a?b:a;c.parts=c.parts.concat(s.parts);things.splice(things.indexOf(s),1);reshape(c);speak(c,'now I carry the line too.');return;}
+  const kids=[a,b].flatMap(e=>e.kind==='group'?e.data.kids:[{kind:e.kind,data:e.data}]);const parts=a.parts.concat(b.parts);[a,b].forEach(e=>things.splice(things.indexOf(e),1));
+  const g=make('group',{kids},(a.x+b.x)/2,(a.y+b.y)/2,{from:parts,color:a.color,owner:a.owner});g.resident=true;g.origin=a.origin;speak(g,'we are one idea now.');}
+
+/* =============== the living, calm loop =============== */
+const motes=Array.from({length:34},()=>({x:Math.random(),y:Math.random(),p:Math.random()*6.3,s:rnd(.6,1.6)}));const fall=Array.from({length:60},()=>({y:Math.random(),x:rnd(-6,6),v:rnd(.6,1.4)}));
+let last=performance.now();
+function tick(now){const dt=Math.min(50,now-last);last=now;T+=dt;treeGeom();if(padsDirty){padDots();padsDirty=false;}
+  const tr=placeTrail();plan();
+  const hov=drag?drag.e:hit(mouse.x,mouse.y);
+  for(const e of things){const m=hov&&(hov===e||hov.origin===e.id||e.origin===hov.id||hov.near===e.id||e.near===hov.id||links.some(([a,b])=>(a===hov.id&&b===e.id)||(b===hov.id&&a===e.id)))?1:0;e.mem+=(m-e.mem)*.08;}
+  for(const e of things){if(drag&&drag.e===e)continue;let hx=null,hy=null;
+    if(e.pinned){hx=e.pinned.x;hy=e.pinned.y;}else if(e.home){hx=e.home.x;hy=e.home.y;}
+    else if(e.near){const t=byId(e.near);if(t){const sib=things.filter(o=>o.kind==='scribble'&&o.near===e.near),si=sib.indexOf(e);
+      if(e.kind==='star'){hx=t.x+t.w/2+18;hy=t.y;}else{hx=t.x-t.w/2+e.w/2;hy=t.y+t.h/2+e.h/2+(t.say?26:8)+(si>0?sib.slice(0,si).reduce((a,o)=>a+o.h+4,0):0);}}}
+    else if(e.kind==='bet'){hx=W-130;hy=70;}
+    if(hx!=null){e.vx+=(hx-e.x)*.008;e.vy+=(hy-e.y)*.008;}
+    e.x+=e.vx;e.y+=e.vy;e.vx*=.9;e.vy*=.9;e.liquid=Math.max(world.set?0:.02,e.liquid-dt/3200);e.alpha+=(1-e.alpha)*.03;}
+  // the garden
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=world.set?.9:.5;ctx.drawImage(bg,0,0,W,H);ctx.globalAlpha=1;
+  gx.setTransform(1,0,0,1,0,0);gx.clearRect(0,0,glow.width,glow.height);gx.setTransform(1/3,0,0,1/3,0,0);
+  ctx.globalCompositeOperation='lighter';
+  // water: slow lines of light across the pond, and a small waterfall at the edge
+  for(let i=0;i<9;i++){const y=POND+16+i*14,x=(T*.006*(1+i*.2)+i*170)%(W+300)-150;ctx.fillStyle=rgba(C.water,.035);ctx.fillRect(x,y,90+i*12,1);}
+  const wx=W-34;for(const f of fall){f.y+=f.v*.0016*dt;if(f.y>1)f.y=0;const y=40+f.y*(POND-40);ctx.fillStyle=rgba(C.water,.18);ctx.fillRect(wx+f.x,y,1,4);}
+  for(let i=0;i<10;i++){const a=(T/900+i)%1;ctx.fillStyle=rgba(C.water,.12*(1-a));ctx.beginPath();ctx.arc(wx+rnd(-8,8),POND+4-a*10,1.2,0,7);ctx.fill();}
+  // fireflies, drifting
+  for(const m of motes){const x=(m.x*W+Math.sin(T/5000+m.p)*60+W)%W,y=(m.y*POND*.95+Math.cos(T/6000+m.p)*40),a=.25+.25*Math.sin(T/1300+m.p);ctx.fillStyle=rgba(C.gold,a*.6);ctx.fillRect(x,y,m.s,m.s);gx.fillStyle=rgba(C.gold,a*.5);gx.fillRect(x-2,y-2,5,5);}
+  // the tree: trunk, canopy of soft moss, blossoms for the parts we've found
+  if(world.q){const cx=tree.cx,tt=tree.trunkTop,b=tree.base;
+    // trunk and branches
+    ctx.globalCompositeOperation='source-over';ctx.strokeStyle='rgba(120,106,88,.55)';ctx.lineCap='round';
+    ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(cx-10,b);ctx.bezierCurveTo(cx-34,b-40,cx+30,tt+60,cx-6,tt+10);ctx.stroke();
+    ctx.lineWidth=4;PADS.forEach((_,k)=>{const P=padXY(k);ctx.beginPath();ctx.moveTo(cx-4,tt+40-k*12);ctx.quadraticCurveTo((cx+P.x)/2,P.y+30,P.x,P.y+P.ry*.4);ctx.stroke();});
+    ctx.globalCompositeOperation='lighter';
+    // moss pads, swaying a little
+    padPts.forEach((pts,k)=>{const P=padXY(k);pts.forEach(d=>{const sw=Math.sin(T/3200+d.ph)*1.4,x=P.x+Math.cos(d.a)*d.q*P.rx+sw,y=P.y+Math.sin(d.a)*d.q*P.ry*(Math.sin(d.a)<0?1:.55);const A=.3+.16*Math.sin(T/2600+d.ph);
+      ctx.fillStyle=rgba(C.moss,A);ctx.fillRect(x,y,d.s,d.s);if(d.s>1.8){gx.fillStyle=rgba(C.moss,A*.5);gx.fillRect(x-1,y-1,4,4);}});});
+    world.slots.forEach((sl,i)=>{const p=blossomPos(i);const open=sl.text?Math.min(1,(T-sl.t)/2600):0;ctx.strokeStyle=rgba(open?C.gold:C.you,.35+.2*open);ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,6,0,7);ctx.stroke();
+      if(open){for(let k=0;k<5;k++){const a=k/5*Math.PI*2+T/12000;ctx.fillStyle=rgba(C.gold,.8*open);ctx.beginPath();ctx.ellipse(p.x+Math.cos(a)*6*open,p.y+Math.sin(a)*6*open,4.4*open,2.6*open,a,0,7);ctx.fill();}gx.fillStyle=rgba(C.gold,.9*open);gx.fillRect(p.x-7,p.y-7,14,14);}});
+    // the unknown, and the parts we're looking for, at the head of the garden
+    ctx.globalCompositeOperation='source-over';const G0=TREE+30,G1=W-80,gc=(G0+G1)/2;ctx.textAlign='center';
+    ctx.fillStyle=rgba(C.faint,.85);ctx.font=`italic 400 13px ${SERIF}`;ctx.fillText('the unknown',gc,30);
+    ctx.fillStyle=rgba(C.you,.95);ctx.font=`400 22px ${SERIF}`;ctx.fillText(wrap(world.q,G1-G0-40,22,1)[0],gc,58);
+    const parts=world.slots.map(sl=>`${sl.label?sl.label+'  ':''}${sl.text||'?'}`);ctx.font=`400 14px ${SANS}`;const widths=parts.map(t=>ctx.measureText(t).width+34),tot=widths.reduce((a,b)=>a+b,0);let px=gc-tot/2;
+    parts.forEach((t,i)=>{const sl=world.slots[i];ctx.textAlign='left';ctx.fillStyle=rgba(sl.text?C.gold:C.faint,sl.text?Math.min(1,(T-sl.t)/2600)*.95+.05:.75);ctx.fillText(t,px+17,88);px+=widths[i];});
+    ctx.globalCompositeOperation='lighter';
+    // the roots: your thinking, growing down from the tree
+    if(tr.length){ctx.strokeStyle=rgba(C.moss,.28);ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(cx-4,b);let px=cx-4,py=b;tr.forEach((e,i)=>{const x=18,y=e.y;ctx.bezierCurveTo(px,py+20,x+6,y-20,x,y);px=x;py=y;});ctx.stroke();
+      tr.forEach(e=>{ctx.fillStyle=rgba(e.owner==='flutter'?C.flutter:e.note?C.faint:C.moss,.6);ctx.beginPath();ctx.arc(18,e.y,e.note?1.4:2.4,0,7);ctx.fill();ctx.strokeStyle=rgba(C.moss,.18);ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(18,e.y);ctx.quadraticCurveTo(24,e.y+4,e.x-e.w/2,e.y);ctx.stroke();});
+      for(let q=0;q<4;q++){const tt2=((T/7000+q/4)%1)*(tr.length-1),k=Math.floor(tt2),u=tt2-k;if(k<tr.length-1){const y=tr[k].y+(tr[k+1].y-tr[k].y)*u;ctx.fillStyle=rgba(C.gold,.45);ctx.fillRect(17,y-1,2,2);gx.fillStyle=rgba(C.gold,.5);gx.fillRect(15,y-3,6,6);}}}}
+  // tendrils: each resident is rooted to the thought that grew it; links you made; his questions' threads
+  const tendril=(x0,y0,x1,y1,c,a,bend=0)=>{const mx=(x0+x1)/2,my=(y0+y1)/2+bend;for(let k=1;k<34;k++){const u=k/34,x=(1-u)*(1-u)*x0+2*(1-u)*u*mx+u*u*x1,y=(1-u)*(1-u)*y0+2*(1-u)*u*my+u*u*y1;ctx.fillStyle=rgba(c,a);ctx.fillRect(x,y,1,1);}};
+  for(const o of things){if(!o.origin)continue;const t=byId(o.origin);if(t)tendril(t.x+t.w/2+4,t.y,o.x-o.w/2-6,o.y,C.moss,.06+.32*Math.max(o.mem,t.mem),30);}
+  for(const v of things){if(!v.voice||!v.near)continue;const t=byId(v.near);if(t)tendril(v.x+v.w/2+4,v.y,t.x-t.w/2-6,t.y-t.h/4,C.flutter,.05+.3*Math.max(v.mem,t.mem),-24);}
+  for(const[ia,ib]of links){const a=byId(ia),b=byId(ib);if(a&&b)tendril(a.x,a.y,b.x,b.y,C.gold,.14+.2*Math.max(a.mem,b.mem),-28);}
+  if(linkDrag)tendril(linkDrag.a.x,linkDrag.a.y,linkDrag.x,linkDrag.y,C.gold,.6);
+  // answers flowing up into the canopy
+  for(let i=streams.length-1;i>=0;i--){const s=streams[i];if(s.d>0){s.d-=dt;continue;}s.t=Math.min(1,s.t+dt/2600);const u=1-Math.pow(1-s.t,3),x=s.x+(s.tx-s.x)*u,y=s.y+(s.ty-s.y)*u-Math.sin(u*Math.PI)*60;
+    ctx.fillStyle=rgba(C.gold,.7*(1-s.t*.5));ctx.fillRect(x,y,1.8,1.8);gx.fillStyle=rgba(C.gold,.6);gx.fillRect(x-2,y-2,5,5);if(s.t>=1)streams.splice(i,1);}
+  // the residents and the thoughts: liquid while they move, crisp chalk at rest; they breathe; they light up with their kin when you come near
+  for(const e of things){const L=calm?0:e.liquid,col=e.color,al=e.alpha,br=calm?1:1+.006*Math.sin(T/2400+e.id*1.7)+(e.hold?.02*Math.sin(T/600):0);
+    let off2=0,cnt=0;for(let i=0;i<e.parts.length;i+=9){const p=e.parts[i];off2+=Math.abs(p.x-(e.x+p.tx*br))+Math.abs(p.y-(e.y+p.ty*br));cnt++;}
+    const settled=cnt&&off2/cnt<1.4&&e.liquid<.25&&!(drag&&drag.e===e);e.solid=Math.max(0,Math.min(1,e.solid+(settled?.025:-.06)));const S=calm?(settled?1:0):e.solid,pm=1-.92*S;
+    for(let i=0;i<e.parts.length;i++){const p=e.parts[i],gx0=e.x+p.tx*br,gy0=e.y+p.ty*br,n=L*.6;
+      p.vx+=(gx0-p.x)*p.k+Math.sin(p.ty*.05+T*.0018)*n*.12;p.vy+=(gy0-p.y)*p.k+Math.cos(p.tx*.05+T*.002)*n*.12;p.vx*=.88;p.vy*=.88;p.x+=p.vx;p.y+=p.vy;p.a+=(p.ta-p.a)*.05;
+      if(pm<.03)continue;const sp=Math.min(1,Math.hypot(p.vx,p.vy)/4),A=Math.min(1,p.a*(.85+.15*Math.sin(T*.0018+p.ph))*(.75+sp*.2))*al*pm;ctx.fillStyle=rgba(col,A);ctx.fillRect(p.x,p.y,p.s+sp,p.s+sp*.3);
+      if(i%3===0&&!e.fine){gx.fillStyle=rgba(col,A*.8);gx.fillRect(p.x,p.y,4,4);}}
+    if(S>.01&&e.crisp){const cw=e.crisp.width/DPR*br,ch=e.crisp.height/DPR*br,cx=e.x-cw/2,cy=e.y-ch/2;ctx.globalCompositeOperation='source-over';ctx.globalAlpha=S*al;ctx.drawImage(e.crisp,cx,cy,cw,ch);ctx.globalAlpha=1;ctx.globalCompositeOperation='lighter';
+      gx.globalAlpha=Math.min(1,S*al*(e.fine?.12:.45)+e.mem*.5);gx.drawImage(e.crisp,cx,cy,cw,ch);gx.globalAlpha=1;
+      // its reflection in the pond, for the residents that live low in the garden
+      if(!e.trail&&e.y+e.h/2>POND-200&&e.y<POND){ctx.globalCompositeOperation='source-over';ctx.save();ctx.globalAlpha=.07*S*al;ctx.translate(0,POND*2+8);ctx.scale(1,-1);ctx.drawImage(e.crisp,cx,cy,cw,ch);ctx.restore();ctx.globalCompositeOperation='lighter';}}
+    // what it says of itself
+    if(e.say&&!e.trail){const a=Math.min(1,(T-e.sayT)/1800)*al;ctx.globalCompositeOperation='source-over';ctx.font=`italic 400 14px ${SERIF}`;ctx.textAlign='left';ctx.fillStyle=rgba(e.owner==='flutter'?C.flutter:C.ink||C.you,.62*a);
+      ctx.fillText(e.say,e.x-e.w/2+6,e.y+e.h/2+16);ctx.globalCompositeOperation='lighter';}
+    if(e.say&&e.trail){const a=Math.min(1,(T-e.sayT)/1800)*al;ctx.globalCompositeOperation='source-over';ctx.font=`italic 400 12.5px ${SERIF}`;ctx.textAlign='left';ctx.fillStyle=rgba(C.faint,.8*a);ctx.fillText(e.say,e.x+e.w/2+8,e.y+4);ctx.globalCompositeOperation='lighter';}}
+  for(let i=dust.length-1;i>=0;i--){const d=dust[i];d.x+=d.vx;d.y+=d.vy;d.vy+=.008;d.a-=.006;if(d.a<=0){dust.splice(i,1);continue;}ctx.fillStyle=rgba(d.c,d.a);ctx.fillRect(d.x,d.y,1.2,1.2);}
+  ctx.globalAlpha=world.set?.55:.38;ctx.drawImage(glow,0,0,W,H);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  updateFlutter(dt);drawFlutter();}
+function frame(now){tick(now);requestAnimationFrame(frame);}
+ctx.drawImage(bg,0,0,W,H);requestAnimationFrame(frame);
+
+/* =============== the line you write on, the chips, the tour =============== */
+const line=document.getElementById('line');line.addEventListener('keydown',e=>{if(e.key==='Escape'&&editing){editing=null;line.value='';document.getElementById('status').textContent='';}if(e.key==='Enter'){const v=line.value,rv=editing;line.value='';editing=null;document.getElementById('status').textContent='';write(v,{revise:rv});}});
+const CHIPS=['Roll a d20 that starts on 1. 100 turns: each turn roll, or take the face in dollars.','Roll until about 15, then take every turn.','With one turn left I would take anything.','What is the average I win?','Taking removes the die, so it must be rolled again.','So a turn is worth about 5.6 dollars: take 6 or more.','The casino can reroll for free after I take.','Its reroll is a free roll for me!'];
+const chips=document.getElementById('chips');function chipPlay(){if(document.getElementById('playBtn'))return;const b=document.createElement('button');b.id='playBtn';b.textContent='▶ play 100 turns';b.style.color='var(--gold)';b.onclick=play;chips.prepend(b);}
+CHIPS.forEach(s=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>write(s);chips.appendChild(b);});
+document.getElementById('set').onclick=()=>world.set?unrest():rest();
+document.getElementById('clear').onclick=()=>{unrest();things.slice().forEach(melt);ord=0;links.length=0;editing=null;world.rule='stay';world.k=null;world.lines=[];world.q=null;world.slots=[];betThing=null;Object.keys(seen).forEach(k=>delete seen[k]);const p=document.getElementById('playBtn');if(p)p.remove();document.getElementById('hint').style.opacity=1;};
+async function typeLine(s){line.focus();line.value='';for(const ch of s){line.value+=ch;await wait(calm?2:34);}await wait(400);const v=line.value;line.value='';await write(v);}
+document.getElementById('show').onclick=async()=>{const was=live;live=false;document.getElementById('clear').click();await wait(1200);
+  await typeLine(CHIPS[0]);await wait(9000);await typeLine(CHIPS[1]);await wait(3500);await typeLine(CHIPS[2]);await wait(3500);await typeLine(CHIPS[3]);await wait(5500);
+  for(let k=15;k<=18;k++){setK(k);await wait(1100);}await wait(6000);await play();await wait(3000);
+  await typeLine(CHIPS[4]);await wait(6500);await typeLine(CHIPS[5]);await wait(4500);
+  await typeLine(CHIPS[6]);await wait(4500);setK(9);await wait(1200);await typeLine(CHIPS[7]);await wait(6500);rest();live=was;};
+})();
+</script>

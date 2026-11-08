@@ -49,7 +49,7 @@ if(window.REPLAY)window.REPLAY.sessions.unshift(window.STUDIO);
   if(k&&!location.hash.includes('watch'))try{history.replaceState(null,'','#watch='+k);}catch(_){location.hash='watch='+k;}
   document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#watchcap a');if(a)try{sessionStorage.setItem('flutterWatch',a.getAttribute('href').split('=')[1]);}catch(_){}},true);
   addEventListener('DOMContentLoaded',()=>{});
-  const go=()=>{const b=document.createElement('button');b.id='watchBtn';b.textContent='▶ watch him paint a session';
+  const go=()=>{const b=document.createElement('button');b.id='watchBtn';b.textContent='▶ watch a live session';
     b.onclick=()=>{M.replay=true;try{clearBoard();}catch(_){}hideChips&&hideChips(true);M.mem={moves:[],habits:[],held:[],history:[]};
       try{history.replaceState(null,'','#watch=S0');}catch(_){}b.remove();startReplay();};document.body.appendChild(b);};
   if(document.body)setTimeout(go,0);else addEventListener('DOMContentLoaded',go);})();

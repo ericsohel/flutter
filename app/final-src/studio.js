@@ -6,11 +6,12 @@
    ===================================================================================== */
 (function(){
 const STYLES={
+  gallery:{name:'Gallery',chalk:{white:'#efece6',blue:'#b6c3ec',yellow:'#e9c37a',pink:'#d9a6b6',green:'#a9c4a2',orange:'#dcae84',violet:'#b9addb'},coach:'#b6c3ec'},
   seminar:{name:'Seminar',chalk:{white:'#e6e2da',blue:'#a7b9d9',yellow:'#d8c690',pink:'#d4a3b2',green:'#a8bf9b',orange:'#d2a582',violet:'#b0a5d1'},coach:'#a7b9d9'},
   mono:{name:'Monochrome',chalk:{white:'#ece9e3',blue:'#d9d5cd',yellow:'#e6c27a',pink:'#cfcac1',green:'#c4bfb6',orange:'#e6c27a',violet:'#bdb8af'},coach:'#cfcac1'},
   lab:{name:'Lab',chalk:{white:'#e8e8e4',blue:'#7fc4d8',yellow:'#e3c46a',pink:'#e08f8f',green:'#8fcf9f',orange:'#e3a86a',violet:'#a99be0'},coach:'#7fc4d8'},
   modern:{name:'Modern',chalk:{white:'#f2f0eb',blue:'#9db4ff',yellow:'#ffd27a',pink:'#ff9ec0',green:'#8fe0b0',orange:'#ffb27a',violet:'#c4a8ff'},coach:'#9db4ff'}};
-let STYLE='modern';try{STYLE=localStorage.getItem('flutterStyle')||'modern';}catch(_){}if(!STYLES[STYLE])STYLE='modern';
+let STYLE='gallery';try{STYLE=localStorage.getItem('flutterStyle')||'gallery';}catch(_){}if(!STYLES[STYLE])STYLE='gallery';
 const CHALK=STYLES[STYLE].chalk;window.STYLES=STYLES;window.STYLE=STYLE;
 if(!window.NOTEBOOK){document.documentElement.dataset.style=STYLE;K.coach=STYLES[STYLE].coach;}
 const chalkOf=c=>window.NOTEBOOK?null:(CHALK[c]||null);
@@ -56,7 +57,8 @@ function ghostHaze(){if(window.NOTEBOOK)return;const W=board.clientWidth,H=Math.
 async function rubOut(el){const r=rel(el);wipe(r.x-30,r.y-18,r.w+60,r.h+36,{op:.1});const sm=await erase(el);sm.classList.add('keep');return sm;}
 
 // an arrow between two places on the board (their words, his scratch), with a few words on it
-function endPt(e){if(!e)return null;if(e.note){const el=noteEl(e.note)||(e.note&&noteByText(e.note)||{}).el;if(!el)return null;const r=rel(el),left=!!el.closest('.side-l');return left?{x:r.r+6,y:r.y+Math.min(r.h,40)/2,dir:1}:{x:r.x-6,y:r.y+Math.min(r.h,40)/2,dir:-1};}
+const shown=el=>!!el&&el.getClientRects().length>0;
+function endPt(e){if(!e)return null;if(e.note){const el0=noteEl(e.note)||(noteByText(e.note)||{}).el;if(!shown(el0))return null;}if(e.block){const b0=blk(e.block);if(!b0||!shown(b0.el))return null;}if(e.note){const el=noteEl(e.note)||(e.note&&noteByText(e.note)||{}).el;if(!el)return null;const r=rel(el),left=!!el.closest('.side-l');return left?{x:r.r+6,y:r.y+Math.min(r.h,40)/2,dir:1}:{x:r.x-6,y:r.y+Math.min(r.h,40)/2,dir:-1};}
   const b=blk(e.block);if(!b)return null;const q=qBox(e.block,e.quote);const r=q?{x:q.r,y:q.y+q.h/2}:(()=>{const R=rel(b.el);return{x:R.r,y:R.y+Math.min(R.h,30)/2};})();return{x:r.x+6,y:r.y,dir:1,blockPt:true,lx:q?q.x:rel(b.el).x};}
 function sideFix(P,Q){if(P&&Q&&P.blockPt&&Q.x<P.x-200){P.x=P.lx-6;P.dir=-1;}return P;}
 async function link(a){const A=endPt(a.a),B=endPt(a.b);if(!A||!B)return;await flyC(Math.max(A.x,B.x)+30,(A.y+B.y)/2,{show:true});
