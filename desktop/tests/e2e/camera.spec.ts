@@ -274,7 +274,7 @@ test('the camera after every change: every row of the transition table, then Eri
   const scribed = (id: string, text: string) => page.waitForFunction(([id, text]) => {
     const el = document.querySelector(`.n[data-id="${id}"]`)
     return !!el && !el.classList.contains('tidying') && (el.textContent ?? '').includes(text)
-  }, [id, text] as const, { timeout: 20000 })
+  }, [id, text] as const, { timeout: 20000 }).then(() => {})
   await page.locator('.n[data-id="P"]').click()
   let moved = ''
   await row('write a line the Scribe will place: the new card, tidying… under it', 'any', async () => {
