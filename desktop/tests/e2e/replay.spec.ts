@@ -220,7 +220,7 @@ test('pressing Replay demo twice quickly: undo stays blocked while the second ru
   const out = await page.evaluate(() => {
     const cards = [...document.querySelectorAll<HTMLElement>('.n')]
     const r = cards[cards.length - 1].getBoundingClientRect()
-    return r.left >= 0 && r.top >= 64 && r.right <= innerWidth - (innerWidth > 760 ? 310 : 0) && r.bottom <= innerHeight - 140 ? 'in' : `out ${r.left},${r.top},${r.right},${r.bottom}`
+    return r.left >= 0 && r.top >= 64 && r.right <= (window as any).__test.camera().area.w && r.bottom <= innerHeight - 140 ? 'in' : `out ${r.left},${r.top},${r.right},${r.bottom}`
   })
   expect(out).toBe('in')
   expect(errors).toEqual([])

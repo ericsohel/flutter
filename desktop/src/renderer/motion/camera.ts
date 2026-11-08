@@ -69,6 +69,8 @@ export const MARGIN = 40
 /** what is framed and still this far inside the visible area needs no move (less than MARGIN, so a card that
  *  settles a few px after a glide does not ask for another) */
 export const COMFORT = 30
+/** a board that fits the visible area only with this narrower margin is still framed whole */
+export const TIGHT_MARGIN = 12
 export const USER_ZOOM_MIN = 0.25
 export const USER_ZOOM_MAX = 1.6
 /** a lowered zoom-rate limit eases down with this time constant, so the zoom never brakes in one frame */
@@ -86,9 +88,9 @@ const unionBox = (a: Box, b: Box): Box => {
 }
 const centreDist = (a: Box, b: Box): number => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2)
 
-/** what a move frames: the set to centre (`set`), the part of it that must stay in view for no move (`core`) and
- *  the scale */
-export interface Framing { set: Box; core: Box; s: number }
+/** what a move frames: the set to centre (`set`), the part of it that must stay in view for no move (`core`), the
+ *  scale and the margin it is framed with */
+export interface Framing { set: Box; core: Box; s: number; margin: number }
 
 export class Camera {
   /** true after the person pans or zooms: focus() is ignored until recentre(), or the person's own change whose
@@ -300,11 +302,12 @@ export class Camera {
     if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0)) return
     const f = this.framing(box, opts)
     // comfort: where we are (or are heading) already shows what is framed, readably: stay still
-    if (readable && this.visible(f.core, dest, ko, COMFORT) && this.visible(subject, dest, ko, COMFORT)) return
+    const comfort = f.margin >= MARGIN ? COMFORT : f.margin / 2
+    if (readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort)) return
     if (cause === 'settle') this.corrections++
     // centre the framed set; one larger than the view shows its top-left part (where the subject leads)
-    const hw = Math.max(0, (area.w / 2 - MARGIN) / f.s)
-    const hh = Math.max(0, (area.h / 2 - MARGIN) / f.s)
+    const hw = Math.max(0, (area.w / 2 - f.margin) / f.s)
+    const hh = Math.max(0, (area.h / 2 - f.margin) / f.s)
     const set = f.set
     let cx = set.w > 2 * hw ? subject.x + hw : set.x + set.w / 2
     let cy = set.h > 2 * hh ? subject.y + hh : set.y + set.h / 2
@@ -324,7 +327,10 @@ export class Camera {
     const board = opts.board
     if (board) {
       const bs = this.fitScale(board, ko)
-      if (bs >= opts.minScale) return { set: board, core: board, s: Math.min(1, bs) }
+      if (bs >= opts.minScale) return { set: board, core: board, s: Math.min(1, bs), margin: MARGIN }
+      // a board that fits only with a narrower margin is still shown whole, at the readable scale: a card is never
+      // cut while there is room for it
+      if (this.fitScale(board, ko, TIGHT_MARGIN) >= opts.minScale) return { set: board, core: board, s: opts.minScale, margin: TIGHT_MARGIN }
     }
     const subject = opts.subject ?? box
     const s = clamp(this.fitScale(box, ko), opts.minScale, 1)
@@ -337,12 +343,15 @@ export class Camera {
       }
     }
     const nearest = (bs: Box[]) => [...bs].sort((a, b) => centreDist(a, subject) - centreDist(b, subject))
+    const around = opts.around ?? []
+    // the subject's anchors first (its question and the problem: the first two of `around`), then its group
     add([box])
+    add(around.slice(0, 2))
     add(nearest(opts.group ?? []))
     const core = u
-    add(opts.around ?? [])
+    add(around.slice(2))
     add(nearest(opts.cards ?? []))
-    return { set: u, core, s }
+    return { set: u, core, s, margin: MARGIN }
   }
 
   /** set the targets so world (cx, cy) sits at the centre of the visible area at scale s */
@@ -361,9 +370,9 @@ export class Camera {
     return { x: 0, y: ko.top, w: Math.max(1, this.vw - ko.right), h: Math.max(1, this.vh - ko.top - ko.bottom) }
   }
 
-  private fitScale(b: Box, ko: KeepOut): number {
+  private fitScale(b: Box, ko: KeepOut, margin = MARGIN): number {
     const a = this.area(ko)
-    return Math.min(Math.max(1, a.w - 2 * MARGIN) / Math.max(1, b.w), Math.max(1, a.h - 2 * MARGIN) / Math.max(1, b.h))
+    return Math.min(Math.max(1, a.w - 2 * margin) / Math.max(1, b.w), Math.max(1, a.h - 2 * margin) / Math.max(1, b.h))
   }
 
   private visible(b: Box, v: View, ko: KeepOut, margin: number): boolean {

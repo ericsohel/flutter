@@ -14,6 +14,8 @@ import type { BoardNode, BoardState, HistoryChange, Op, StoredOp } from '../../s
 import { derive, deriveFrom } from '../../shared/derive'
 import { cutUnits } from '../../shared/text'
 import { History } from './history'
+import { isAgentOp, opSubject, type Subject, type SubjectCause } from './subject'
+export { isAgentOp, opSubject, type Subject, type SubjectCause } from './subject'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
@@ -41,40 +43,6 @@ export const isPermanent = (err: unknown): boolean =>
 export const titleOf = (st: BoardState): string | null => {
   const t = st.nodes.get('P')?.text
   return t == null ? null : cutUnits(t.replace(/\s+/g, ' ').trim(), 500)
-}
-
-/**
- * What a change was about: the card the camera frames after it (`id`; null: an empty board), who made the change
- * (`cause`) and a counter that moves on every change with a subject (`v`).
- */
-export type SubjectCause = 'write' | 'undo' | 'redo' | 'open' | 'agent'
-export interface Subject { id: string | null; cause: SubjectCause; v: number }
-
-/** ops an agent writes (Flutter, the board): never the person's own change */
-const AGENT_OPS = new Set(['think', 'suggest', 'redpen', 'sig', 'livefig', 'phase'])
-export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op === 'shape' && !op.mine)
-
-/**
- * The card an op is about, and how much it says about its step: 2 a new card (or the problem) or a fold (a claim
- * closes a question: the folded question), 1 a change to a card (text, move, kind, a figure, a run). Ops that only
- * go with another (a link, a strike, a `from`) and the agents' ops have none.
- */
-export function opSubject(op: Op): { id: string; rank: number; adds: boolean } | null {
-  switch (op.op) {
-    case 'problem': return { id: 'P', rank: 2, adds: true }
-    case 'question':
-    case 'idea': return { id: op.id, rank: 2, adds: true }
-    case 'close': return { id: op.id, rank: 2, adds: false }
-    case 'restate': return { id: 'P', rank: 1, adds: false }
-    case 'text':
-    case 'move':
-    case 'kind':
-    case 'fig':
-    case 'run':
-    case 'out': return { id: op.id, rank: 1, adds: false }
-    case 'shape': return op.mine ? { id: op.q, rank: 1, adds: false } : null
-    default: return null
-  }
 }
 
 /** a step's subject: its highest-ranked op's card (the latest of equal rank), and whether the step added a card */
@@ -444,8 +412,9 @@ export class BoardSession {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window */
-export const keepOut = (w: number): KeepOut => ({ top: 64, bottom: 140, right: w > 760 ? 310 : 0 })
+/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window while it is shown (not
+ *  yet: Plan 2 draws it; until then the camera uses the whole width, so a board is not cut beside an empty margin) */
+export const keepOut = (w: number, margin = false): KeepOut => ({ top: 64, bottom: 140, right: margin && w > 760 ? 310 : 0 })
 /** a layout result still not back after this long is given up on (a new request is queued behind it) */
 const LAYOUT_STALL_MS = 1000
 const MIN_SCALE = 0.9
@@ -508,6 +477,8 @@ function readColors(): LinkColors {
 }
 
 export class BoardStage {
+  /** Flutter's margin is drawn at the right of a wide window (its width is then kept clear by the camera) */
+  static marginShown = false
   readonly el: HTMLElement
   private world: HTMLElement
   private canvas: HTMLCanvasElement
@@ -526,7 +497,6 @@ export class BoardStage {
   private routeVersion = 0
   private cam = { x: NaN, y: NaN, s: NaN }
   private rest = false
-  private placed = new Set<string>()
   /** the session subject counter the camera last framed */
   private subjectV = -1
   /** the card the camera frames (the subject, or the nearest shown card standing for it) */
@@ -588,7 +558,7 @@ export class BoardStage {
 
   /** world (0, 0), where the problem sits, at the centre of the visible area, at scale 1 */
   private static homeCamera(): Camera {
-    const ko = keepOut(innerWidth)
+    const ko = keepOut(innerWidth, BoardStage.marginShown)
     return new Camera(innerWidth, innerHeight, {
       x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
     })
@@ -603,7 +573,6 @@ export class BoardStage {
     this.layout.dispose()
     this.layout = this.newLayout()
     this.inFlight = 0
-    this.placed.clear()
     this.lastSide.clear()
     this.subjectV = -1
     this.subjectId = null
@@ -618,7 +587,7 @@ export class BoardStage {
   /** a test hook: the camera's state, the card it frames and the visible area */
   cameraState(): CameraState {
     const c = this.camera
-    const ko = keepOut(innerWidth)
+    const ko = keepOut(innerWidth, BoardStage.marginShown)
     return {
       x: c.x, y: c.y, s: c.s, target: c.targetView, hold: c.userHold, overview: c.overviewOn, subject: this.subjectId,
       area: { x: 0, y: ko.top, w: innerWidth - ko.right, h: innerHeight - ko.top - ko.bottom }
@@ -739,9 +708,6 @@ export class BoardStage {
     this.lastSide.clear()
     for (const [id, p] of t) if (p.side) this.lastSide.set(id, p.side)
     const st = this.session.state
-    for (const id of t.keys()) this.placed.add(id)
-    // a card that left the layout (undone) is forgotten: were it ever back, it would be placed as new
-    for (const id of this.placed) if (!t.has(id)) this.placed.delete(id)
     this.view.setTargets(t)
     this.routeVersion++
     this.linksDirty = true
@@ -771,9 +737,10 @@ export class BoardStage {
       this.subjectV = sub.v
       this.settling = true
     }
-    const ko = keepOut(innerWidth)
+    const ko = keepOut(innerWidth, BoardStage.marginShown)
     if (!board) {
       // an empty board: back to where its problem will appear, under the Pen
+      this.subjectId = null
       if (fresh) this.camera.home(ko)
       return
     }

@@ -1,0 +1,406 @@
+/**
+ * The camera after every change (Task 0): one scripted session walks every row of the transition table in the real
+ * app. For each row it checks that the subject's card lies inside the visible area, that the camera made at most one
+ * glide (one speed peak), and that it did not move at all on the rows that must not move. Then three replays of
+ * Eric's frames: Climbing stairs mid-replay and after the code attempt (everything in view, centred), and the end of
+ * Fermat (close up at a readable scale, the view full).
+ *
+ * The walk is recorded (1440 × 900) with a caption naming each row; CAMERA_CLIP=1 also converts it to
+ * test-results/camera-walk.mp4 and writes test-results/camera-walk.txt (each row's time in the clip).
+ */
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { launchApp } from './support/launch'
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import type { Op } from '../../src/shared/types'
+import { opSubject } from '../../src/renderer/model/subject'
+import { replayOps } from '../../src/renderer/replay/player'
+
+/** a replay's changes with a subject: at most one glide each */
+const subjects = (ops: Op[]) => replayOps(ops).filter((o) => opSubject(o)).length
+
+test.setTimeout(420000)
+
+const fixture = (n: string): { title: string; ops: Op[] } =>
+  JSON.parse(readFileSync(path.join(__dirname, '../fixtures', `${n}.json`), 'utf8'))
+
+const W = 1440
+const H = 900
+const OUT = path.join(__dirname, '../../test-results')
+const VIDEO_DIR = path.join(OUT, 'camera-walk-video')
+const FFMPEG = path.join(__dirname, '../../../app/ad/node_modules/ffmpeg-static/ffmpeg')
+
+type Sample = [number, number, number, number, number, number] // time (ms), x, y, s, window width, height
+
+async function waitForRest(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('data-rest') === '1', null, { timeout: 20000 })
+}
+
+/** sample the camera every frame until `stop` */
+const watch = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __cam: Sample[]; __camOn: boolean }
+    w.__cam = []
+    w.__camOn = true
+    const f = (now: number) => {
+      const c = window.__test!.camera()
+      w.__cam.push([now, c.x, c.y, c.s, innerWidth, innerHeight])
+      if (w.__camOn) requestAnimationFrame(f)
+    }
+    // resolves with the first sample taken: what the row does next is measured from before it
+    return new Promise<void>((r) => requestAnimationFrame((now) => { f(now); r() }))
+  })
+const stop = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __cam: Sample[]; __camOn: boolean }
+    w.__camOn = false
+    return w.__cam
+  })
+
+/** glides in a speed curve (smoothed over 3 frames for frame-time jitter): a start from rest, or a fresh rise to
+ *  ≥ 80 % of the peak after the speed had fallen below half of it; a "glide" whose peak stays under `minPeak` is the
+ *  sub-pixel snap that ends every glide (≤ 0.3 px, or 2e-4 in ln s, in one frame), not counted */
+function glidesOf(v: number[], rest: number, minPeak: number): number {
+  const sv = v.map((_, i) => (v[Math.max(0, i - 1)] + v[i] + v[Math.min(v.length - 1, i + 1)]) / 3)
+  let glides = 0
+  let peak = 0
+  let dipped = false
+  const end = () => { if (peak >= minPeak) glides++ }
+  for (const x of sv) {
+    if (x < rest) { end(); peak = 0; dipped = false; continue }
+    if (peak === 0) { peak = x; continue }
+    if (x < 0.5 * peak) dipped = true
+    else if (dipped && x > 0.8 * peak) { end(); dipped = false; peak = x; continue }
+    peak = Math.max(peak, x)
+  }
+  end()
+  return glides
+}
+
+/**
+ * How far the camera went (screen px, a zoom counted at the window's half-diagonal), and its glides: the camera's
+ * two springs (the world point at the window centre, and the zoom) are each one glide per move, so the pan speed
+ * (screen px/s) and the zoom speed (ln s per s) are counted apart, and the move's glides are the larger count.
+ */
+function analyse(s: Sample[]) {
+  const R = Math.hypot(W, H) / 2
+  let moved = 0
+  const pan: number[] = []
+  const zoom: number[] = []
+  // the world point at the window centre (a resize keeps it there: the window's own change is not a glide)
+  const cx = (k: Sample) => [(k[4] / 2 - k[1]) / k[3], (k[5] / 2 - k[2]) / k[3]]
+  for (let i = 1; i < s.length; i++) {
+    const dt = Math.max(1, s[i][0] - s[i - 1][0]) / 1000
+    const [ax, ay] = cx(s[i - 1])
+    const [bx, by] = cx(s[i])
+    pan.push((Math.hypot(bx - ax, by - ay) * s[i][3]) / dt)
+    zoom.push(Math.abs(Math.log(s[i][3] / s[i - 1][3])) / dt)
+    moved = Math.max(moved, Math.hypot(s[i][1] - s[0][1], s[i][2] - s[0][2]) + Math.abs(Math.log(s[i][3] / s[0][3])) * R)
+  }
+  return { moved, glides: Math.max(glidesOf(pan, 15, 60), glidesOf(zoom, 0.01, 0.05)) }
+}
+
+/** the subject's card on screen, against the visible area */
+async function subjectInView(page: Page): Promise<{ id: string | null; ok: boolean; box: string }> {
+  return page.evaluate(() => {
+    const c = window.__test!.camera()
+    const a = c.area
+    const el = c.subject ? document.querySelector(`.n[data-id="${c.subject}"]`) : null
+    if (!el) return { id: c.subject, ok: false, box: 'none' }
+    const r = el.getBoundingClientRect()
+    const ok = r.left >= a.x - 1 && r.top >= a.y - 1 && r.right <= a.x + a.w + 1 && r.bottom <= a.y + a.h + 1
+    return { id: c.subject, ok, box: `${r.left.toFixed(0)},${r.top.toFixed(0)},${r.right.toFixed(0)},${r.bottom.toFixed(0)}` }
+  })
+}
+
+/** every shown card's screen box, the visible area, and the camera's scale */
+async function cards(page: Page) {
+  return page.evaluate(() => {
+    const c = window.__test!.camera()
+    const boxes = [...document.querySelectorAll<HTMLElement>('.n')].map((e) => {
+      const r = e.getBoundingClientRect()
+      return { id: e.dataset.id!, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }
+    })
+    return { boxes, area: c.area, s: c.s }
+  })
+}
+
+/** cards cut by (or outside) the visible area */
+function outside(b: Awaited<ReturnType<typeof cards>>): string[] {
+  const a = b.area
+  return b.boxes
+    .filter((r) => r.x0 < a.x - 1 || r.y0 < a.y - 1 || r.x1 > a.x + a.w + 1 || r.y1 > a.y + a.h + 1)
+    .map((r) => `${r.id} ${r.x0.toFixed(0)},${r.y0.toFixed(0)},${r.x1.toFixed(0)},${r.y1.toFixed(0)}`)
+}
+
+/** how far the board's centre is from the visible area's centre (screen px) */
+function offCentre(b: Awaited<ReturnType<typeof cards>>): [number, number] {
+  const x0 = Math.min(...b.boxes.map((r) => r.x0)), x1 = Math.max(...b.boxes.map((r) => r.x1))
+  const y0 = Math.min(...b.boxes.map((r) => r.y0)), y1 = Math.max(...b.boxes.map((r) => r.y1))
+  const a = b.area
+  return [(x0 + x1) / 2 - (a.x + a.w / 2), (y0 + y1) / 2 - (a.y + a.h / 2)]
+}
+
+const menu = (app: ElectronApplication, id: 'undo' | 'redo') =>
+  app.evaluate(({ Menu }, id) => { Menu.getApplicationMenu()!.getMenuItemById(id)!.click() }, id)
+
+async function write(page: Page, text: string): Promise<void> {
+  await page.locator('#pen').click()
+  await page.keyboard.type(text, { delay: 4 })
+  await page.keyboard.press('Enter')
+}
+
+/** a two-finger scroll on the stage (synthetic: the real pointer's are kept out of the test) */
+const wheel = (page: Page, dx: number, dy: number) =>
+  page.evaluate(([dx, dy]) => {
+    document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: 500, clientY: 400, bubbles: true, cancelable: true }))
+  }, [dx, dy])
+
+const setContent = (app: ElectronApplication, w: number, h: number) =>
+  app.evaluate(({ BrowserWindow }, [w, h]) => { BrowserWindow.getAllWindows()[0].setContentSize(w, h) }, [w, h])
+
+/** the caption in the clip's corner (test-only: drawn by the test, not the app) */
+const caption = (page: Page, text: string) =>
+  page.evaluate((text) => {
+    let el = document.getElementById('__caption')
+    if (!el) {
+      el = document.createElement('div')
+      el.id = '__caption'
+      el.style.cssText =
+        'position:fixed;left:14px;bottom:14px;z-index:99;max-width:340px;padding:6px 10px;font:500 13px/1.35 -apple-system,sans-serif;' +
+        'color:#fff;background:rgba(27,25,22,.82);border-radius:6px;pointer-events:none'
+      document.body.appendChild(el)
+    }
+    el.textContent = text
+  }, text)
+
+test('the camera after every change: every row of the transition table, then Eric\'s three frames', async () => {
+  rmSync(VIDEO_DIR, { recursive: true, force: true })
+  const { app, close } = await launchApp({ recordVideo: { dir: VIDEO_DIR, size: { width: W, height: H } } })
+  const t0 = Date.now()
+  const page = await app.firstWindow()
+  const errors: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await page.waitForLoadState('domcontentloaded')
+  await page.waitForFunction(() => typeof window.__test?.loadOps === 'function')
+  // the window opens under the person's real pointer: only the test's own wheel reaches the stage
+  await page.evaluate(() => {
+    for (const t of ['wheel', 'dblclick']) addEventListener(t, (e) => { if (e.isTrusted) e.stopImmediatePropagation() }, { capture: true })
+  })
+  await setContent(app, W, H)
+
+  const log: Array<{ n: number; row: string; at: number; moved: number; glides: number; subject: string | null }> = []
+  let n = 0
+  /**
+   * One row: caption it, sample the camera through `act` until everything rests (and a little longer, for a late
+   * correction), then check the subject is in view, at most one glide, and no motion on a 'still' row.
+   */
+  async function row(name: string, expectMove: 'still' | 'glide' | 'any', act: () => Promise<void>, check = true) {
+    n++
+    await caption(page, `${n}. ${name}`)
+    const at = (Date.now() - t0) / 1000
+    await watch(page)
+    await act()
+    await waitForRest(page)
+    await page.waitForTimeout(500)
+    await waitForRest(page)
+    const m = analyse(await stop(page))
+    const sub = check ? await subjectInView(page) : { id: null, ok: true, box: '' }
+    log.push({ n, row: name, at, moved: +m.moved.toFixed(1), glides: m.glides, subject: sub.id })
+    console.log(`row ${n} ${name}: moved ${m.moved.toFixed(1)} px, ${m.glides} glide(s), subject ${sub.id} ${sub.ok ? 'in view' : 'OUT ' + sub.box}`)
+    expect.soft(sub.ok, `row ${n} (${name}): the subject ${sub.id} is in view`).toBe(true)
+    expect.soft(m.glides, `row ${n} (${name}): at most one glide`).toBeLessThanOrEqual(1)
+    if (expectMove === 'still') expect.soft(m.moved, `row ${n} (${name}): no camera motion`).toBeLessThan(0.5)
+    if (expectMove === 'glide') expect.soft(m.moved, `row ${n} (${name}): the camera glides`).toBeGreaterThan(0.5)
+    await page.waitForTimeout(400) // a beat in the clip between rows
+  }
+
+  // two stored boards: a small one (run-2's opening) and run-8
+  const small = fixture('run-2').ops.slice(0, 22)
+  await page.evaluate((o) => window.__test!.loadOps(o), small)
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-8').ops)
+  await waitForRest(page)
+
+  await row('open a board (from the board list): its newest card\'s group, the whole board if it fits', 'any', async () => {
+    await page.click('#bBoards')
+    await page.locator('button.board').filter({ hasText: 'n(n+1)/2' }).click()
+    await page.waitForSelector('.penwrap[data-ready="1"]')
+  })
+  const opened = await cards(page)
+  expect.soft(outside(opened), 'the small board is shown whole').toEqual([])
+
+  await row('switch board: as open', 'any', async () => {
+    await page.click('#bBoards')
+    await page.locator('button.board').filter({ hasText: 'linked list' }).click()
+    await page.waitForSelector('.penwrap[data-ready="1"]')
+  })
+
+  // write on the problem
+  await page.locator('.n[data-id="P"]').click()
+  await row('write an idea: the new card and its question group', 'any', () => write(page, 'For example a list 1 → 2 → 3 → 1 loops back after three steps'))
+  const card = (await page.evaluate(() => window.__test!.camera().subject))!
+  await row('write a question: the new card and its group', 'any', () => write(page, 'What does a slow and a fast pointer see inside a loop?'))
+  const qid = await page.evaluate(() => window.__test!.camera().subject)
+  await row('write an idea on the new question', 'any', () => write(page, 'The fast one gains one step per move, so it must land on the slow one'))
+  await row('a claim closes and folds the question: the folded question', 'any', () =>
+    write(page, 'claim: inside the loop the gap shrinks by one each move, so they meet'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(qid)
+  await row('undo of a fold: the question that unfolded', 'any', () => menu(app, 'undo'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(qid)
+  await row('redo: the subject the step had (the fold)', 'any', () => menu(app, 'redo'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(qid)
+
+  await page.locator('.n[data-id="P"]').click()
+  await row('write an idea on the problem', 'any', () => write(page, 'Floyd: two pointers, one twice as fast'))
+  await row('undo of a step that added a card: the subject of the step before it', 'any', () => menu(app, 'undo'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(qid)
+
+  // a text change and a move (of the first idea written), then their undo
+  await row('a text change', 'any', async () => {
+    await page.evaluate((id) => window.__test!.apply([{ t: Date.now(), op: 'text', id, text: 'A longer text now, so the card grows: '.repeat(4) }]), card)
+  })
+  await row('undo of a text change: the card that changed', 'any', () => menu(app, 'undo'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(card)
+  await row('a move (the card goes to another question)', 'any', async () => {
+    await page.evaluate(([id, to]) => window.__test!.apply([{ t: Date.now(), op: 'move', id, to }]), [card, qid!])
+  })
+  await row('undo of a move: the card that moved back', 'any', () => menu(app, 'undo'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(card)
+
+  await row('the layout reshapes a cluster (no new card): no move while the subject is in view', 'still', async () => {
+    await page.evaluate(() => window.__test!.apply([{ t: Date.now(), op: 'shape', q: 'P', shape: 'stack' }]))
+  })
+
+  // the person's hand
+  await row('manual pan', 'any', async () => {
+    await wheel(page, -260, -120)
+  }, false)
+  expect.soft(await page.evaluate(() => window.__test!.camera().hold)).toBe(true)
+  await row('after a manual pan, an agent\'s change: no camera move', 'still', async () => {
+    await page.evaluate(() => window.__test!.apply([{ t: Date.now(), op: 'think', at: 'P', text: 'Where does the fast pointer stand when the slow one enters the loop?' }]))
+  }, false)
+  await row('after a manual pan, a layout change: no camera move', 'still', async () => {
+    await page.evaluate(() => window.__test!.apply([{ t: Date.now(), op: 'shape', q: 'P', shape: 'fan' }]))
+  }, false)
+  await row('manual pan far away', 'any', async () => {
+    await wheel(page, 3000, 2000)
+  }, false)
+  await row('after a manual pan, the person writes a line that lands off-screen: one glide to it', 'glide', async () => {
+    await page.locator('#pen').click()
+    await page.keyboard.type('A counter: a list with no loop, the fast pointer just reaches the end', { delay: 4 })
+    await page.keyboard.press('Enter')
+  })
+  expect.soft(await page.evaluate(() => window.__test!.camera().hold)).toBe(false)
+
+  // the window
+  await row('window resize: the same subject, re-framed in one glide', 'any', () => setContent(app, 1180, 760))
+  await row('window back to 1440 × 900', 'any', () => setContent(app, W, H))
+
+  // overview
+  const before = await page.evaluate(() => window.__test!.camera())
+  await row('overview on: the whole board', 'any', () => page.evaluate(() => window.__test!.overview(true)), false)
+  const over = await cards(page)
+  expect.soft(outside(over), 'overview shows the whole board').toEqual([])
+  await row('overview off: back to the exact previous view', 'any', () => page.evaluate(() => window.__test!.overview(false)))
+  const after = await page.evaluate(() => window.__test!.camera())
+  expect.soft(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(1)
+  expect.soft(Math.abs(after.s - before.s)).toBeLessThan(1e-3)
+
+  // a new problem, and undo back to an empty board
+  await row('new problem: as open (an empty board)', 'any', async () => {
+    await page.click('#bNew')
+    await page.waitForSelector('.penwrap[data-ready="1"]')
+  }, false)
+  await row('write the problem', 'any', () => write(page, 'Why does a ball thrown up take as long to rise as to fall?'))
+  await row('undo to an empty board: the Pen area, scale ≤ 1', 'any', () => menu(app, 'undo'), false)
+  const home = await page.evaluate(() => {
+    const c = window.__test!.camera()
+    return { s: c.s, ox: c.x - (c.area.x + c.area.w / 2), oy: c.y - (c.area.y + c.area.h / 2) }
+  })
+  expect.soft(home.s).toBeLessThanOrEqual(1)
+  expect.soft(Math.abs(home.ox) + Math.abs(home.oy)).toBeLessThan(1)
+
+  // replay and demo: each played step's subject, one glide per step; Eric's frames
+  const stairs = fixture('run-5')
+  await caption(page, `${++n}. replay: Climbing stairs to "Group by first step?" (each step: its subject, one glide)`)
+  let at = (Date.now() - t0) / 1000
+  await watch(page)
+  await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 4, t as string), [stairs.ops.slice(0, 30), stairs.title] as const)
+  await waitForRest(page)
+  await page.waitForTimeout(600)
+  let m = analyse(await stop(page))
+  log.push({ n, row: 'replay to "Group by first step?"', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
+  expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 30)))
+  await expect(page.locator('#title')).toHaveText('Flutter · ' + stairs.title)
+  const mid = await cards(page)
+  console.log('climbing stairs mid-replay', JSON.stringify({ s: mid.s, out: outside(mid), off: offCentre(mid), glides: m.glides }))
+  await caption(page, `${n}. climbing stairs mid-replay: problem and every card fully in view, framing centred`)
+  expect.soft(outside(mid), 'climbing stairs mid-replay: every card in view').toEqual([])
+  for (const d of offCentre(mid)) expect.soft(Math.abs(d), 'climbing stairs mid-replay: centred').toBeLessThan(24)
+  expect.soft(mid.s).toBeGreaterThanOrEqual(0.9 - 1e-6)
+  mkdirSync(path.join(__dirname, '__screens__'), { recursive: true })
+  await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-mid.png') })
+  await page.waitForTimeout(1200)
+
+  await caption(page, `${++n}. replay: Climbing stairs to the code attempt (def ways(n)) and the answer`)
+  at = (Date.now() - t0) / 1000
+  await watch(page)
+  await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 4, t as string), [stairs.ops.slice(0, 47), stairs.title] as const)
+  await waitForRest(page)
+  await page.waitForTimeout(600)
+  m = analyse(await stop(page))
+  log.push({ n, row: 'replay to the code attempt', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
+  expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 47)))
+  const code = await cards(page)
+  console.log('climbing stairs after the code attempt', JSON.stringify({ s: code.s, out: outside(code), off: offCentre(code), glides: m.glides }))
+  await caption(page, `${n}. climbing stairs after the code attempt: the whole board in view, centred`)
+  expect.soft(outside(code), 'climbing stairs after the code attempt: the whole board in view').toEqual([])
+  for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
+  await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-code.png') })
+  await page.waitForTimeout(1200)
+
+  const flt = fixture('flt')
+  await caption(page, `${++n}. replay: the whole Fermat board`)
+  at = (Date.now() - t0) / 1000
+  await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 12, t as string), [flt.ops, flt.title] as const)
+  await waitForRest(page)
+  await page.waitForTimeout(600)
+  log.push({ n, row: 'replay: Fermat to the end', at, moved: 0, glides: 0, subject: await page.evaluate(() => window.__test!.camera().subject) })
+  await caption(page, `${n}. fermat end: stays close up at readable scale, the view full`)
+  const end = await cards(page)
+  const sub = await subjectInView(page)
+  console.log('fermat end', JSON.stringify({ s: end.s, subject: sub, cards: end.boxes.length, cut: outside(end).length }))
+  expect.soft(end.s, 'fermat end: readable, close up').toBeGreaterThanOrEqual(0.9 - 1e-6)
+  expect.soft(sub.ok, 'fermat end: the subject in view, not under the chrome').toBe(true)
+  // the view is full: cards reach within 120 px of every edge of the visible area (most run off it)
+  const a = end.area
+  const near = (f: (r: (typeof end.boxes)[0]) => boolean) => end.boxes.some(f)
+  expect.soft(near((r) => r.x0 < a.x + 120 && r.x1 > a.x), 'fermat end: cards at the left').toBe(true)
+  expect.soft(near((r) => r.x1 > a.x + a.w - 120 && r.x0 < a.x + a.w), 'fermat end: cards at the right').toBe(true)
+  expect.soft(near((r) => r.y0 < a.y + 120 && r.y1 > a.y), 'fermat end: cards at the top').toBe(true)
+  expect.soft(near((r) => r.y1 > a.y + a.h - 120 && r.y0 < a.y + a.h), 'fermat end: cards at the bottom').toBe(true)
+  await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-fermat-end.png') })
+  await page.waitForTimeout(1500)
+
+  expect.soft(errors).toEqual([])
+  const video = page.video()
+  await close()
+
+  // the clip and its row times
+  mkdirSync(OUT, { recursive: true })
+  const lines = log.map((l) => {
+    const t = `${Math.floor(l.at / 60)}:${(l.at % 60).toFixed(1).padStart(4, '0')}`
+    return `${String(l.n).padStart(2)}  ${t}  ${l.row}  (moved ${l.moved} px, ${l.glides} glide${l.glides === 1 ? '' : 's'}${l.subject ? ', subject ' + l.subject : ''})`
+  })
+  writeFileSync(path.join(OUT, 'camera-walk.txt'), lines.join('\n') + '\n')
+  console.log(lines.join('\n'))
+  if (process.env.CAMERA_CLIP && video && existsSync(FFMPEG)) {
+    const webm = await video.path()
+    execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', webm, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-movflags', '+faststart',
+      path.join(OUT, 'camera-walk.mp4')])
+    console.log('clip:', path.join(OUT, 'camera-walk.mp4'), readdirSync(VIDEO_DIR))
+  }
+})

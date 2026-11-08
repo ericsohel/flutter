@@ -114,6 +114,33 @@ describe('Camera after a change: use the space', () => {
     expect(c.step(1 / 120)).toBe(false)
   })
 
+  it('a board that fits only with a narrower margin is still shown whole, at the readable scale', () => {
+    // 1200 px wide: at 0.9 that is 1080 px, more than 1130 − 2·40 but inside 1130 − 2·12
+    const cards = [{ x: 0, y: 0, w: 300, h: 120 }, { x: 900, y: 0, w: 300, h: 120 }]
+    const c = cam(1500, 0, 1)
+    c.focus(cards[1], opts(cards, cards[1]))
+    settle(c)
+    expect(c.s).toBeCloseTo(0.9, 6)
+    for (const b of cards) expect(inside(c, b, 11)).toBe(true)
+    expect(Math.abs(centre(c, union(cards))[0] - AREA_C[0])).toBeLessThan(1)
+    // and it rests there: a later check finds it comfortable
+    c.focus(cards[1], opts(cards, cards[1], { cause: 'settle' }))
+    expect(c.step(1 / 120)).toBe(false)
+  })
+
+  it('a board too big to show whole: the problem and the subject\'s question come before the rest of its group', () => {
+    // the subject between the problem and a nearer idea of the group: both together would not fit
+    const P = { x: -600, y: 0, w: 300, h: 120 }
+    const subject = { x: 0, y: 0, w: 220, h: 90 }
+    const ideas = [subject, { x: 500, y: 0, w: 220, h: 90 }]
+    const cards = [P, ...ideas]
+    const c = cam(3000, 0, 1)
+    c.focus(union([P, ...ideas]), { ...opts(cards, subject), group: [P, ...ideas], around: [P] })
+    settle(c)
+    expect(inside(c, P)).toBe(true)
+    expect(inside(c, subject)).toBe(true)
+  })
+
   it('a subject larger than the view shows its top-left part', () => {
     const subject: Box = { x: 0, y: 0, w: 3000, h: 2000 }
     const c = cam(5000, 5000, 1)

@@ -70,7 +70,7 @@ test('run-8 renders one card per visible node, without overlaps, and is still at
   // the camera frames the work: the problem and the latest card (u17, the answer, an idea on P) are fully in view,
   // clear of the top bar, the Pen and Flutter's margin
   const inView = await page.evaluate(() => {
-    const area = { x0: 0, y0: 64, x1: innerWidth - (innerWidth > 760 ? 310 : 0), y1: innerHeight - 140 }
+    const area = { x0: 0, y0: 64, x1: (window as any).__test.camera().area.w, y1: innerHeight - 140 }
     return ['P', 'u17'].map((id) => {
       const r = document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
       const ok = r.left >= area.x0 && r.top >= area.y0 && r.right <= area.x1 && r.bottom <= area.y1

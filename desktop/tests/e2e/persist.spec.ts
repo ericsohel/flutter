@@ -33,7 +33,7 @@ async function open(profile?: string) {
 /** the card's screen box is inside the visible area: clear of the top bar, the Pen and Flutter's margin */
 const inView = (page: Page, id: string) =>
   page.evaluate((id) => {
-    const area = { x0: 0, y0: 64, x1: innerWidth - (innerWidth > 760 ? 310 : 0), y1: innerHeight - 140 }
+    const area = { x0: 0, y0: 64, x1: (window as any).__test.camera().area.w, y1: innerHeight - 140 }
     const r = document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
     return r.left >= area.x0 && r.top >= area.y0 && r.right <= area.x1 && r.bottom <= area.y1 ? 'in' : 'out'
   }, id)
