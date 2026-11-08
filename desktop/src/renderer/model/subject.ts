@@ -17,6 +17,11 @@ export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op ===
  * The card an op is about, and how much it says about its step: 2 a new card (or the problem) or a fold (a claim
  * closes a question: the folded question), 1 a change to a card (text, move, kind, a figure, a run). Ops that only
  * go with another (a link, a strike, a `from`) and the agents' ops have none.
+ *
+ * The Scribe's text, kind and move (Task 4) join the step of the line they tidy, ranked below the line's own card,
+ * so that card stays the subject (camera row "the Scribe moves a card": the moved card, re-framed with one glide only
+ * if the move took it out of view, as a reshape; never breaking a hold). A reply that lands after the person wrote on
+ * leaves the subject on their newer card.
  */
 export function opSubject(op: Op): { id: string; rank: number; adds: boolean } | null {
   switch (op.op) {

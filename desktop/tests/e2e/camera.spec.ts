@@ -208,7 +208,8 @@ const caption = (page: Page, text: string) =>
 
 test('the camera after every change: every row of the transition table, then Eric\'s three frames', async () => {
   rmSync(VIDEO_DIR, { recursive: true, force: true })
-  const { app, close } = await launchApp({ recordVideo: { dir: VIDEO_DIR, size: { width: W, height: H } } })
+  // the Scribe's first two replies move the walk's first two lines (tests/fixtures/brain/camera.json)
+  const { app, close } = await launchApp({ recordVideo: { dir: VIDEO_DIR, size: { width: W, height: H } }, env: { FLUTTER_TEST_BRAIN: 'camera' } })
   const t0 = Date.now()
   const page = await app.firstWindow()
   const errors: string[] = []
@@ -267,6 +268,38 @@ test('the camera after every change: every row of the transition table, then Eri
     await page.locator('button.board').filter({ hasText: 'linked list' }).click()
     await page.waitForSelector('.penwrap[data-ready="1"]')
   })
+
+  // the Scribe (Task 4): a line shows `tidying…` until his reply lands; his move is an agent change. The moved card
+  // stays the subject: the camera glides once only if it left the view, and never breaks the person's hold
+  const scribed = (id: string, text: string) => page.waitForFunction(([id, text]) => {
+    const el = document.querySelector(`.n[data-id="${id}"]`)
+    return !!el && !el.classList.contains('tidying') && (el.textContent ?? '').includes(text)
+  }, [id, text] as const, { timeout: 20000 })
+  await page.locator('.n[data-id="P"]').click()
+  let moved = ''
+  await row('write a line the Scribe will place: the new card, tidying… under it', 'any', async () => {
+    await write(page, 'reset one pointer to the beginning, then step both by one')
+    await expect(page.locator('.n.tidying')).toHaveCount(1)
+    moved = (await page.locator('.n.tidying').getAttribute('data-id'))!
+  })
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject)).toBe(moved)
+  await row('the Scribe moves it to the question it serves (an agent change): the moved card, one glide only if it left the view', 'any', () =>
+    scribed(moved, 'Reset one pointer to the beginning, then step both by one.'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject), 'the moved card is still the subject').toBe(moved)
+  await expect(page.locator('.n.tidying')).toHaveCount(0)
+  await page.locator('.n[data-id="P"]').click()
+  let held = ''
+  await row('write another line the Scribe will place', 'any', async () => {
+    await write(page, 'the distance to the entry equals the distance from the meeting spot')
+    await expect(page.locator('.n.tidying')).toHaveCount(1)
+    held = (await page.locator('.n.tidying').getAttribute('data-id'))!
+  })
+  await row('manual pan, while the Scribe reads the line', 'any', () => wheel(page, -200, -90), false)
+  expect.soft(await page.evaluate(() => window.__test!.camera().hold)).toBe(true)
+  await row('after a manual pan, the Scribe moves the card: no camera move', 'still', () =>
+    scribed(held, 'The distance to the entry equals the distance from the meeting spot.'), false)
+  expect.soft(await page.evaluate(() => window.__test!.camera().hold), 'the Scribe never breaks a hold').toBe(true)
+  await row('recentre (⌘0) after the Scribe', 'any', () => page.keyboard.press('Meta+0'))
 
   // write on the problem
   await page.locator('.n[data-id="P"]').click()

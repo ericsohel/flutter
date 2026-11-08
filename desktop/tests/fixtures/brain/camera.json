@@ -1,0 +1,66 @@
+{
+ "//": "camera.spec (the camera walk): the default quiet replies, except the Scribe: its first two replies move the walk’s first two lines (written on the problem of run-8) to the open questions u12 and u13, slowly enough that the rows around them have settled; every later line is left as it is.",
+ "delayMs": 40,
+ "scribe": [
+  {
+   "text": "{\"text\":\"Reset one pointer to the beginning, then step both by one.\",\"kind\":\"attempt\",\"on\":\"#u12\",\"links\":[],\"why\":\"it is about where the cycle starts\"}",
+   "delayMs": 6000
+  },
+  {
+   "text": "{\"text\":\"The distance to the entry equals the distance from the meeting spot.\",\"kind\":\"observation\",\"on\":\"#u13\",\"links\":[],\"why\":\"it explains the coincidence\"}",
+   "delayMs": 9000
+  },
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}",
+  "{\"skip\":true}"
+ ],
+ "shape": [
+  "{\"skip\":true}"
+ ],
+ "coach": [
+  "{\"phase\":null,\"moves\":[]}"
+ ],
+ "visual": [
+  "{\"skip\":true}"
+ ],
+ "draw": [
+  "{\"skip\":true}"
+ ]
+}
