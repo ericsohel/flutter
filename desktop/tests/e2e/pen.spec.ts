@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchApp } from './support/launch'
 
 async function waitForRest(page: Page): Promise<void> {
@@ -24,6 +24,9 @@ async function launch() {
 }
 
 const pen = (page: Page) => page.locator('#pen')
+/** click Edit › Undo / Redo the way the menu does (a script's click names no window: main uses the only one) */
+const menu = (app: ElectronApplication, id: 'undo' | 'redo') =>
+  app.evaluate(({ Menu }, id) => { Menu.getApplicationMenu()!.getMenuItemById(id)!.click() }, id)
 const penHeight = (page: Page) => pen(page).evaluate((e) => (e as HTMLElement).offsetHeight)
 
 /** the card's screen box is inside the visible area: clear of the top bar, the Pen and Flutter's margin */
@@ -42,8 +45,8 @@ async function write(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Enter')
 }
 
-test('the Pen places a problem, then a question that becomes the target; ⌘Z / ⇧⌘Z undo and redo the step', async () => {
-  const { page, errors, close } = await launch()
+test('the Pen places a problem, then a question that becomes the target; Edit › Undo / Redo (⌘Z / ⇧⌘Z) undo and redo the step', async () => {
+  const { app, page, errors, close } = await launch()
   await expect(page.locator('#kind')).toHaveText('problem')
 
   await write(page, 'Two sum: find two numbers in an array that add up to a target')
@@ -65,28 +68,29 @@ test('the Pen places a problem, then a question that becomes the target; ⌘Z / 
   expect(await inView(page, qid!)).toBe('in')
   expect(await inView(page, 'P')).toBe('in')
 
-  // the Pen has focus and is empty: ⌘Z undoes the board's step, ⇧⌘Z redoes it
+  // the Pen has focus and is empty: Undo (the menu item ⌘Z fires) undoes the board's step, Redo redoes it
   await expect(pen(page)).toBeFocused()
-  await page.keyboard.press('Meta+z')
+  await menu(app, 'undo')
   await expect(page.locator('.n.q')).toHaveCount(0)
   await expect(page.locator('#on')).toHaveText('on the problem')
   await expect(page.locator('#hint')).toContainText('Undone.')
-  await page.keyboard.press('Meta+Shift+z')
+  await expect(pen(page)).toHaveValue('')
+  await menu(app, 'redo')
   await expect(page.locator('.n.q')).toHaveCount(1)
   await expect(page.locator('#hint')).toHaveText('Redone.')
 
   // the Pen does not have focus: the board's undo too
   await pen(page).evaluate((e) => (e as HTMLElement).blur())
-  await page.keyboard.press('Meta+z')
+  await menu(app, 'undo')
   await expect(page.locator('.n.q')).toHaveCount(0)
-  await page.keyboard.press('Meta+Shift+z')
+  await menu(app, 'redo')
   await expect(page.locator('.n.q')).toHaveCount(1)
 
   expect(errors).toEqual([])
   await close()
 })
 
-test('⌘Z while the Pen has text undoes the text, not the board (keyboard and the Edit menu)', async () => {
+test('⌘Z while the Pen has text undoes the text, not the board (native keys and Edit › Undo)', async () => {
   const { app, page, errors, close } = await launch()
   await write(page, 'a problem')
   await write(page, 'why?')
@@ -101,20 +105,16 @@ test('⌘Z while the Pen has text undoes the text, not the board (keyboard and t
   await expect(page.locator('.n.q')).toHaveCount(1)
   await expect(page.locator('.n.problem')).toHaveCount(1)
 
-  // the Edit menu keeps its Undo role, whose action is the page's native undo (webContents.undo(); on macOS through
-  // the responder chain, which a test cannot drive): it undoes text, never the board
+  // Edit › Undo (what ⌘Z fires) with text in the Pen undoes the text, never the board; Redo brings the text back
   await pen(page).fill('')
   await page.keyboard.type('xyz')
   await expect(pen(page)).toHaveValue('xyz')
-  const hasRole = await app.evaluate(({ Menu, BrowserWindow }) => {
-    const roles = (items: Electron.MenuItem[]): string[] =>
-      items.flatMap((i) => [String(i.role ?? '').toLowerCase(), ...(i.submenu ? roles(i.submenu.items) : [])])
-    BrowserWindow.getAllWindows()[0].webContents.undo()
-    return roles(Menu.getApplicationMenu()!.items).includes('undo')
-  })
-  expect(hasRole).toBe(true)
+  await menu(app, 'undo')
   await expect(pen(page)).not.toHaveValue('xyz')
   await page.waitForTimeout(300)
+  await expect(page.locator('.n.q')).toHaveCount(1)
+  await menu(app, 'redo')
+  await expect(pen(page)).toHaveValue('xyz')
   await expect(page.locator('.n.q')).toHaveCount(1)
 
   expect(errors).toEqual([])
@@ -199,6 +199,44 @@ test('typeInto types into the Pen (the replay hook) and can be cancelled', async
     try { await p; return 'finished' } catch (e) { return (e as Error).name }
   })
   expect(cancelled).toBe('AbortError')
+  expect(errors).toEqual([])
+  await close()
+})
+
+test('a question asked right after a counter hangs from that counter', async () => {
+  const { page, errors, close } = await launch()
+  await write(page, 'Two sum: find two numbers in an array that add up to a target')
+  await write(page, 'maybe sort the array first')
+  await write(page, 'but sorting loses the original indices')
+  await expect(page.locator('.n.card.counter')).toHaveCount(1)
+  await write(page, 'how do I keep track of the indices?')
+  await expect(page.locator('.n.q')).toHaveCount(1)
+  const counter = await page.locator('.n.card.counter').getAttribute('data-id')
+  const q = await page.locator('.n.q').getAttribute('data-id')
+  // stored: the question grew from the counter, in the question's step
+  const ops = await page.evaluate(async () => {
+    const [b] = await window.flutter.store.listBoards()
+    return (await window.flutter.store.loadBoard(b.id)).map((s) => ({ step: s.step, op: s.op }))
+  })
+  const qOp = ops.find((o) => o.op.op === 'question')!
+  const fromOp = ops.find((o) => o.op.op === 'from')!
+  expect(fromOp.op).toMatchObject({ q, from: counter })
+  expect(fromOp.step).toBe(qOp.step)
+  // the layout hangs it beside the counter: nearer the counter than any other card, a short gap away
+  await waitForRest(page)
+  const near = await page.evaluate(([q, c]) => {
+    const scale = Number(document.querySelector('#stage')?.getAttribute('data-scale') ?? 1)
+    const box = (id: string) => document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
+    const gap = (a: DOMRect, b: DOMRect) =>
+      Math.hypot(Math.max(0, b.left - a.right, a.left - b.right), Math.max(0, b.top - a.bottom, a.top - b.bottom)) / scale
+    const qb = box(q!)
+    const others = [...document.querySelectorAll<HTMLElement>('.n')].map((e) => e.dataset.id!).filter((id) => id !== q)
+    const gaps = Object.fromEntries(others.map((id) => [id, Math.round(gap(qb, box(id)))]))
+    const nearest = others.reduce((m, id) => (gaps[id] < gaps[m] ? id : m))
+    return { nearest, gap: gaps[c!], gaps }
+  }, [q, counter])
+  expect(near.nearest, JSON.stringify(near.gaps)).toBe(counter)
+  expect(near.gap).toBeLessThan(120)
   expect(errors).toEqual([])
   await close()
 })

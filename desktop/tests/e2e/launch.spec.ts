@@ -23,8 +23,13 @@ test('app launches with title, paper background and no console errors', async ()
     walk(Menu.getApplicationMenu())
     return out
   })
-  expect(roles).toContain('undo')
+  // Undo / Redo are routed items (the renderer picks the Pen's text or the board), not roles
+  expect(roles).not.toContain('undo')
+  expect(roles).toContain('copy')
   expect(roles).toContain('quit')
+  const accels = await app.evaluate(({ Menu }) =>
+    ['undo', 'redo'].map((id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.accelerator ?? null))
+  expect(accels).toEqual(['CmdOrCtrl+Z', 'Shift+CmdOrCtrl+Z'])
   expect(roles.filter((r) => /zoom/.test(r))).toEqual([])
   expect(errors).toEqual([])
   await close()

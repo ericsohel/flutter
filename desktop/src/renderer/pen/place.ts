@@ -8,11 +8,15 @@
  *  - an `example` with an array gets its figure; a `diagram` draws an array when it names one;
  *  - an `attempt` that replaces a red-penned attempt `corrects` it and strikes it;
  *  - a `counter` refutes the latest conjecture or attempt on that question;
+ *  - a question asked within 2 minutes of a counter on its question hangs from that counter (`from`);
  *  - a line written on the problem moves to the open question it shares the most words with (`localPlace`).
  */
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
 import { autoFig } from '../render/figs'
 import { isCode, localPlace, tidy, type PenKind } from './sniff'
+
+/** a question this soon after a counter on its question grows out of it */
+const GROW_MS = 120000
 
 export interface PlaceSession { readonly state: BoardState; beginStep(): void; apply(op: Op): void }
 
@@ -43,7 +47,7 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
   const st0 = s.state
   const hasP = st0.nodes.has('P')
   const code = kind === 'attempt' && isCode(raw)
-  const text = code || !hasP ? raw : tidy(raw)
+  const text = code || kind === 'problem' || !hasP ? raw : tidy(raw)
   s.beginStep()
   const t = now
   if (!hasP) {
@@ -75,6 +79,9 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
   const q = st0.nodes.get(at)!
   if (kind === 'question') {
     s.apply({ t, op: 'question', id, parent: q.type === 'i' ? q.parent ?? 'P' : q.id, text })
+    // a question asked right after a counter grows out of it: it hangs from that counter (the prototype's growFrom)
+    const lc = kidsOf(st0, q.id).filter((n) => n.kind === 'counter').pop()
+    if (lc && lc.t != null && now - lc.t < GROW_MS) s.apply({ t, op: 'from', q: id, from: lc.id })
     return { target: id, id }
   }
   // the PenKind union has narrowed to the card kinds here
@@ -85,7 +92,8 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
       s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig: null })
       s.apply({ t, op: 'rel', a: id, b: old.id, t2: 'corrects' })
       s.apply({ t, op: 'strike', id: old.id })
-      return placed()
+      // a correction is never offered back: "put it back" would leave its corrects and strike behind
+      return { target: from, id }
     }
   }
   let fig: Fig | null = null

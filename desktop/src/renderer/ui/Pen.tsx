@@ -5,9 +5,10 @@
  *  - the kind chip shows the kind and cycles on click; `on "…"` names the target;
  *  - Enter places, Shift+Enter breaks the line; in code (an attempt) Enter breaks the line (indenting after a colon),
  *    Enter on an empty last line or ⌘/Ctrl+Enter places; Tab inserts 4 spaces;
- *  - ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Shift+Z, Ctrl+Y) undo and redo board steps, unless the Pen has focus and text: then
- *    the textarea's own undo runs (the keydown is left alone, so the Edit menu's Undo role handles it). Board undo
- *    calls preventDefault, which keeps the menu's role from firing too.
+ *  - Undo / Redo come from the app menu (⌘Z / ⇧⌘Z or a click; main sends `edit:undo` / `edit:redo`) and take one
+ *    path: the Pen's own text undo when the Pen has focus and text (any other text field: its own), else a board
+ *    step; Redo right after a text undo redoes the text, even when that undo emptied the Pen. Off macOS, Chromium may handle Ctrl+Z in a text field before the menu sees it, so a keydown handler takes
+ *    Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y itself (by key code, any layout) and the menu's echo just after is ignored.
  * `typeInto` types a line into the mounted Pen for the replay player.
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
@@ -19,6 +20,8 @@ import { typeText } from '../pen/type'
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const MAX_H = 180
+/** off macOS: the menu's accelerator echo of a Ctrl+Z the keydown handler already took */
+const ECHO_MS = 300
 
 const trim = (s: string, k: number): string => (s.length > k ? s.slice(0, k - 1) + '…' : s)
 const plain = (s: string): string => String(s).replace(/\$([^$]*)\$/g, '$1').replace(/\s+/g, ' ').trim()
@@ -68,6 +71,8 @@ export function Pen({ session, ready, target, onTarget }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   const kindManual = useRef<PenKind | null>(null)
   const inserting = useRef(false)
+  /** the Pen's last text edit was undone: Redo brings it back even when the undo emptied the Pen */
+  const textRedo = useRef(false)
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const [flash, setFlash] = useState<string | null>(null)
   const [lastPlace, setLastPlace] = useState<{ id: string; from: string } | null>(null)
@@ -113,6 +118,7 @@ export function Pen({ session, ready, target, onTarget }: Props) {
     const kind = kindNow()
     el.value = ''
     kindManual.current = null
+    textRedo.current = false
     setFlash(null)
     sync()
     const r = place(session, v, kind, validTarget(session.state, targetRef.current))
@@ -145,7 +151,9 @@ export function Pen({ session, ready, target, onTarget }: Props) {
     commit()
   }
 
-  const onInput = () => {
+  const onInput = (e: React.FormEvent<HTMLTextAreaElement>) => {
+    const t = (e.nativeEvent as InputEvent).inputType
+    if (t !== 'historyUndo' && t !== 'historyRedo') textRedo.current = false
     if (!inserting.current) kindManual.current = null
     setLastPlace(null)
     setFlash(null)
@@ -157,21 +165,19 @@ export function Pen({ session, ready, target, onTarget }: Props) {
     sync()
   }
 
-  // ⌘Z / ⇧⌘Z: the board's steps, unless the Pen has focus and text (its own undo)
+  // Undo / Redo: the Pen's text when it has focus and text, any other text field its own, else the board's steps
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || !(e.metaKey || e.ctrlKey)) return
-      const key = e.key.toLowerCase()
-      const redoY = !MAC && e.ctrlKey && key === 'y'
-      if (key !== 'z' && !redoY) return
+    const route = (cmd: 'undo' | 'redo') => {
       const el = ta.current
       const a = document.activeElement
-      if (a === el && el?.value) return
-      // any other text field keeps its own undo
-      if (a !== el && a instanceof HTMLElement && (a.isContentEditable || a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)) return
-      e.preventDefault()
+      const field = a instanceof HTMLElement && (a.isContentEditable || a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)
+      if ((a === el && (el?.value || (cmd === 'redo' && textRedo.current))) || (field && a !== el)) {
+        document.execCommand(cmd)
+        if (a === el) textRedo.current = cmd === 'undo' || (textRedo.current && document.queryCommandEnabled('redo'))
+        return
+      }
       setLastPlace(null)
-      if (e.shiftKey || redoY) {
+      if (cmd === 'redo') {
         if (!session.canRedo) return setFlash('Nothing to redo.')
         session.redo()
         setFlash('Redone.')
@@ -181,8 +187,24 @@ export function Pen({ session, ready, target, onTarget }: Props) {
         setFlash('Undone. ' + (MAC ? '⇧⌘Z' : 'Ctrl+Shift+Z') + ' brings it back.')
       }
     }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    let keyAt = -Infinity
+    const offMenu = window.flutter.onEdit((cmd) => {
+      if (performance.now() - keyAt < ECHO_MS) return // the keydown below already did it
+      route(cmd)
+    })
+    const onKey = (e: KeyboardEvent) => {
+      if (MAC || e.altKey || e.metaKey || !e.ctrlKey) return
+      const cmd = e.code === 'KeyZ' ? (e.shiftKey ? 'redo' : 'undo') : e.code === 'KeyY' && !e.shiftKey ? 'redo' : null
+      if (!cmd) return
+      e.preventDefault()
+      keyAt = performance.now()
+      route(cmd)
+    }
+    if (!MAC) addEventListener('keydown', onKey)
+    return () => {
+      offMenu()
+      if (!MAC) removeEventListener('keydown', onKey)
+    }
   }, [session])
 
   // the replay player types through the Pen

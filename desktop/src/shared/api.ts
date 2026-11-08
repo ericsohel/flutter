@@ -21,6 +21,8 @@ export interface FlutterApi {
   store: FlutterStoreApi
   /** true only when the app was started with FLUTTER_TEST=1 (the e2e suite): the renderer then installs `window.__test` */
   test: boolean
+  /** Edit › Undo / Redo (⌘Z / ⇧⌘Z) from the app menu; returns an unsubscribe */
+  onEdit(fn: (cmd: 'undo' | 'redo') => void): () => void
   /** main asks before closing: `fn` resolves true when every write is stored */
   onFlushRequest(fn: () => Promise<boolean>): void
 }

@@ -129,3 +129,43 @@ describe('place', () => {
     expect(nextId(derive(base))).toBe('u1')
   })
 })
+
+describe('place: growFrom, forced problem, corrections', () => {
+  const withCounter = (tc: number): Op[] => [...base, { t: tc, op: 'idea', id: 'u1', on: 'P', kind: 'counter', text: 'but [3,3] fails' }]
+
+  it('a question asked within 2 minutes of a counter on the same question hangs from that counter, in the same step', () => {
+    const s = fake(withCounter(1000))
+    place(s, 'why does it fail?', 'question', 'P', 1000 + 60000)
+    expect(added(s, 2)).toEqual([
+      { op: 'question', id: 'u2', parent: 'P', text: 'Why does it fail?' },
+      { op: 'from', q: 'u2', from: 'u1' }
+    ])
+    expect(s.steps).toEqual([2])
+    expect(s.state.nodes.get('u2')!.from).toBe('u1')
+  })
+
+  it('later than 2 minutes, the question hangs on its question as usual', () => {
+    const s = fake(withCounter(1000))
+    place(s, 'why does it fail?', 'question', 'P', 1000 + 120001)
+    expect(added(s, 2)).toEqual([{ op: 'question', id: 'u2', parent: 'P', text: 'Why does it fail?' }])
+  })
+
+  it('a forced problem kind is never tidied', () => {
+    const s = fake(base)
+    place(s, 'two  sum ,  again', 'problem', 'P')
+    expect(s.state.nodes.get('P')!.text).toBe('two  sum ,  again')
+  })
+
+  it('an attempt moved by localPlace that corrects a red-penned one is not offered back', () => {
+    const s = fake([
+      ...base,
+      { t: 1, op: 'question', id: 'u1', parent: 'P', text: 'How do I loop over the array pairs?' },
+      { t: 2, op: 'idea', id: 'u2', on: 'u1', kind: 'attempt', text: 'loop over pairs badly' },
+      { t: 3, op: 'redpen', id: 'u2', line: '1', text: 'wrong' }
+    ])
+    const r = place(s, 'loop over the array pairs, i < j', 'attempt', 'P')
+    expect((s.ops[4] as Extract<Op, { op: 'idea' }>).on).toBe('u1')
+    expect(s.state.nodes.get('u2')!.struck).toBe(true)
+    expect(r.movedFrom).toBeUndefined()
+  })
+})

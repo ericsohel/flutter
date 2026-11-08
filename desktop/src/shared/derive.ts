@@ -66,6 +66,7 @@ function apply(s: BoardState, o: Op): void {
       if (!q || get(o.id)) return
       const code = o.kind === 'attempt' && isCode(o.text)
       const n: BoardNode = { id: o.id, type: 'i', parent: q.id, text: o.text, vis: true }
+      if (typeof o.t === 'number') n.t = o.t
       if (isKind(o.kind)) n.kind = o.kind // an unknown kind is dropped
       if (code) n.src = o.text
       if (o.fig) n.fig = o.fig

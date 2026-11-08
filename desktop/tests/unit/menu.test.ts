@@ -1,15 +1,30 @@
 import { describe, it, expect } from 'vitest'
-import { appMenuTemplate } from '../../src/main/menu'
+import { appMenuTemplate, type EditCommand } from '../../src/main/menu'
 
-type Item = { role?: string; submenu?: Item[] }
-const roles = (items: Item[]): string[] => items.flatMap((i) => [i.role ?? '', ...roles(i.submenu ?? [])]).filter(Boolean)
+type Item = { id?: string; role?: string; accelerator?: string; click?: (...a: unknown[]) => void; submenu?: Item[] }
+const flat = (items: Item[]): Item[] => items.flatMap((i) => [i, ...flat(i.submenu ?? [])])
+const roles = (items: Item[]): string[] => flat(items).map((i) => i.role ?? '').filter(Boolean)
 
 describe('app menu', () => {
   for (const platform of ['darwin', 'win32', 'linux'] as const) {
     it(`${platform}: keeps Edit and Quit, has no zoom roles (so ⌘0, ⌘+ and ⌘− reach the board)`, () => {
       const r = roles(appMenuTemplate(platform) as Item[]).map((x) => x.toLowerCase())
-      for (const need of ['undo', 'redo', 'cut', 'copy', 'paste', 'selectall', 'quit']) expect(r).toContain(need)
+      for (const need of ['cut', 'copy', 'paste', 'selectall', 'quit']) expect(r).toContain(need)
       for (const bad of ['zoomin', 'zoomout', 'resetzoom', 'viewmenu', 'editmenu', 'appmenu']) expect(r).not.toContain(bad)
+    })
+
+    it(`${platform}: Undo and Redo are routed (not roles): ⌘Z / ⇧⌘Z call onEdit with the window`, () => {
+      const calls: Array<[EditCommand, unknown]> = []
+      const items = flat(appMenuTemplate(platform, (cmd, win) => calls.push([cmd, win])) as Item[])
+      expect(roles(items).map((x) => x.toLowerCase())).not.toContain('undo')
+      expect(roles(items).map((x) => x.toLowerCase())).not.toContain('redo')
+      const undo = items.find((i) => i.id === 'undo')!
+      const redo = items.find((i) => i.id === 'redo')!
+      expect(undo.accelerator).toBe('CmdOrCtrl+Z')
+      expect(redo.accelerator).toBe('Shift+CmdOrCtrl+Z')
+      undo.click!({}, 'win')
+      redo.click!({}, 'win')
+      expect(calls).toEqual([['undo', 'win'], ['redo', 'win']])
     })
   }
 })

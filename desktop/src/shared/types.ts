@@ -66,6 +66,8 @@ export interface BoardNode {
   orig?: string
   sig?: string
   folded?: string[]
+  /** when the card was written (its idea op's t) */
+  t?: number
   vis: boolean
 }
 

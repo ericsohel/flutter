@@ -17,6 +17,17 @@ const api: FlutterApi = {
   },
   // main passes this flag only when FLUTTER_TEST=1
   test: process.argv.includes('--flutter-test'),
+  onEdit: (fn) => {
+    // two fixed channels, no payload: nothing from main reaches the page but the command's name
+    const undo = () => fn('undo')
+    const redo = () => fn('redo')
+    ipcRenderer.on('edit:undo', undo)
+    ipcRenderer.on('edit:redo', redo)
+    return () => {
+      ipcRenderer.removeListener('edit:undo', undo)
+      ipcRenderer.removeListener('edit:redo', redo)
+    }
+  },
   onFlushRequest: (fn) => {
     ipcRenderer.removeAllListeners('app:flush')
     ipcRenderer.on('app:flush', (_e, token: number) => {
