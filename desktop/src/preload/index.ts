@@ -13,7 +13,6 @@ const api: FlutterApi = {
     openBoard: (id) => inv('store:openBoard', id),
     latestSnapshot: (id) => inv('store:latestSnapshot', id),
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
-    deleteBoard: (id) => inv('store:deleteBoard', id),
     writeRecovery: (id, data) => inv('store:writeRecovery', id, data)
   },
   // main passes this flag only when FLUTTER_TEST=1

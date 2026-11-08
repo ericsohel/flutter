@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { registerStoreIpc } from './ipc'
 import { appMenuTemplate, type OnEdit, type OnView } from './menu'
 import { QuitGuard } from './quit'
+import { appUrl, isAppUrl } from './nav'
 
 /** how long a close waits for the renderer to store its queued writes before asking */
 const FLUSH_TIMEOUT_MS = 3000
@@ -14,7 +15,8 @@ app.on('before-quit', () => { quitting = true })
 // main → renderer "flush" requests, answered by token
 let flushToken = 0
 const flushWaiters = new Map<number, (ok: boolean) => void>()
-ipcMain.on('app:flushed', (_e, token: unknown, ok: unknown) => {
+ipcMain.on('app:flushed', (e, token: unknown, ok: unknown) => {
+  if (!isAppUrl(e.senderFrame?.url)) return
   const r = flushWaiters.get(token as number)
   flushWaiters.delete(token as number)
   r?.(ok === true)
@@ -87,11 +89,26 @@ function createWindow(): void {
   })
   win.once('ready-to-show', () => win.show())
   guardClose(win)
+  guardNavigation(win)
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
     void win.loadFile(join(__dirname, '../renderer/index.html'))
   }
+}
+
+/** the window shows the app and nothing else: a dropped file, a link or a script cannot navigate it away (the page
+ *  would lose the board and get the store bridge), and no new window opens (the app has no outside links) */
+function guardNavigation(win: BrowserWindow): void {
+  const wc = win.webContents
+  const stay = (e: Electron.Event, url: string) => {
+    if (!isAppUrl(url, appUrl())) e.preventDefault()
+  }
+  wc.on('will-navigate', (e, url) => stay(e, url))
+  wc.on('will-frame-navigate', (e) => stay(e, e.url))
+  wc.on('will-redirect', (e, url) => stay(e, url))
+  wc.on('will-attach-webview', (e) => e.preventDefault())
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }))
 }
 
 /** Edit › Undo / Redo (and ⌘Z / ⇧⌘Z): the renderer decides between the Pen's text and the board's steps */

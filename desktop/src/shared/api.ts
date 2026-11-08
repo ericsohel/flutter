@@ -15,7 +15,6 @@ export interface FlutterStoreApi {
   /** Latest valid snapshot (derived live state up to and including `seq`), or null. */
   latestSnapshot(boardId: string): Promise<{ seq: number; state: BoardState } | null>
   renameBoard(id: string, title: string): Promise<void>
-  deleteBoard(id: string): Promise<void>
   /** keep writes the store rejected for good in `<userData>/recovery/<board>-<time>.json`; returns its path */
   writeRecovery(boardId: string, data: { writes: unknown[]; error?: string }): Promise<string>
 }
