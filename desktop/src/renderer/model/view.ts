@@ -1,11 +1,12 @@
 /**
  * BoardStage: ties a session to the screen — cards (BoardView), links (canvas), layout (worker) and motion (springs,
- * camera, frame loop) — plus the minimal stage input (pan, pinch zoom, recentre). The pure framing helpers
- * (what the camera frames around a subject) live here too.
+ * camera, frame loop) — plus the minimal stage input (pan, pinch zoom, recentre). What the camera frames around a
+ * subject (focusGroup, subjectCard, surroundings) is in ./subject.
  */
 import type { CameraState } from '../../shared/api'
 import type { BoardNode, BoardState } from '../../shared/types'
 import type { BoardSession } from './session'
+import { focusGroup, subjectCard, surroundings } from './subject'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
@@ -31,46 +32,6 @@ function union(boxes: Box[]): Box | null {
     x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h)
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-}
-
-/**
- * What the camera frames around card `at` (ids from `vis`, the shown and placed ones):
- * - a card (or question) on a question: that question, its cards and sub-questions, and the question's parent;
- * - a card on the problem: the problem, its own cards (its shape) and `at` — never the top-level questions, which
- *   also hang from P and would make the focus most of the board.
- */
-export function focusGroup(st: BoardState, at: string, vis: readonly string[]): string[] {
-  const an = st.nodes.get(at)
-  if (!an) return []
-  const qid = an.type === 'i' ? an.parent ?? 'P' : an.id
-  if (qid === 'P') return vis.filter((id) => id === 'P' || id === at || (st.nodes.get(id)?.parent === 'P' && st.nodes.get(id)?.type === 'i'))
-  const parent = st.nodes.get(qid)?.parent
-  return vis.filter((id) => id === qid || id === parent || st.nodes.get(id)?.parent === qid)
-}
-
-/**
- * The shown card that stands for subject `id`: the card itself when shown, else its nearest shown ancestor (an idea
- * folded into a closed question: that question), else the latest shown card.
- */
-export function subjectCard(st: BoardState, id: string | null, vis: readonly string[]): string {
-  const shown = new Set(vis)
-  for (let at = id ?? undefined, hops = 0; at && hops < 64; hops++) {
-    if (shown.has(at)) return at
-    at = st.nodes.get(at)?.parent ?? (at !== 'P' && st.nodes.has(at) ? 'P' : undefined)
-  }
-  return vis[vis.length - 1]
-}
-
-/** what is worth seeing around the subject, in order: the problem, the subject's question, the cards it links to */
-export function surroundings(st: BoardState, at: string, vis: readonly string[]): string[] {
-  const shown = new Set(vis)
-  const n = st.nodes.get(at)
-  const out = ['P', n?.type === 'i' ? n.parent ?? 'P' : n?.parent ?? 'P']
-  for (const l of st.links) {
-    if (l.a === at) out.push(l.b)
-    else if (l.b === at) out.push(l.a)
-  }
-  return [...new Set(out)].filter((id) => id !== at && shown.has(id))
 }
 
 function readColors(): LinkColors {
@@ -329,9 +290,10 @@ export class BoardStage {
     const st = this.session.state
     const sub = this.session.subject
     const vis = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id))
-    let fresh = sub.v !== this.subjectV
-    // a result solved before the change reached the layout lacks the subject's card: wait for the one that has it
-    if (fresh && sub.id && st.nodes.get(sub.id)?.vis && !t.has(sub.id)) fresh = false
+    // a result solved before the change reached the layout lacks the subject's card: no framing at all until the
+    // one that has it (a stand-in card would spend the change's glide, or its one correction)
+    if (sub.id && st.nodes.get(sub.id)?.vis && !t.has(sub.id)) return
+    const fresh = sub.v !== this.subjectV
     const boxOf = (id: string) => this.view.cardBox(id)
     const boxes = (ids: readonly string[]) => ids.map(boxOf).filter((b): b is Box => !!b)
     const cards = boxes(vis)

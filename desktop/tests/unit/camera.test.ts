@@ -155,11 +155,66 @@ describe('Camera after a change: use the space', () => {
 describe('Camera after a change: causes', () => {
   const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(3, 0, 0)]
 
-  it('layout (a reshape, no new subject): no move while the subject is in view, even with the board cut', () => {
-    const subject = cards[3]
-    const c = cam(subject.x - 200, 0, 1)
-    c.focus(subject, opts(cards, subject, { cause: 'layout' }))
+  it('layout (a reshape, no new subject) on a board too big to show whole: no move while the subject is in view', () => {
+    const big: Box[] = []
+    for (let y = 0; y < 2000; y += 160) big.push(...row(11, 0, y))
+    const subject = big[60]
+    const c = cam(subject.x - 300, subject.y, 1) // the subject in view, off to the side
+    c.focus(subject, opts(big, subject, { cause: 'layout' }))
     expect(c.step(1 / 120)).toBe(false)
+  })
+
+  it('layout: a reshape that leaves a board shown whole > 24 px off-centre re-centres it in one glide', () => {
+    const subject = cards[3]
+    const c = cam(380, 0, 1)
+    c.focus(subject, opts(cards, subject))
+    settle(c)
+    // the reshape narrows the board from the right: its centre moves 50 px left of the area's
+    const narrower = [...cards.slice(0, 3), { ...cards[3], x: cards[3].x - 100 }]
+    c.focus(narrower[3], opts(narrower, narrower[3], { cause: 'layout' }))
+    let peaks = 0, prev = 0, rising = false
+    for (let i = 0; i < 600; i++) {
+      const x0 = c.x
+      c.step(1 / 120)
+      const v = Math.abs(c.x - x0)
+      if (v > prev) rising = true
+      else if (rising && v < prev) { if (prev > 0.5) peaks++; rising = false } // (not the ≤ 0.3 px snap)
+      prev = v
+    }
+    expect(peaks).toBe(1)
+    expect(Math.abs(centre(c, union(narrower))[0] - AREA_C[0])).toBeLessThan(1)
+  })
+
+  it('layout: a board shown whole up to 24 px off-centre, a held camera, or a board too big to show whole: no re-centre', () => {
+    const subject = cards[3]
+    const c = cam(380, 0, 1)
+    c.focus(subject, opts(cards, subject))
+    settle(c)
+    const nudged = [...cards.slice(0, 3), { ...cards[3], x: cards[3].x - 40 }] // centre 20 px off
+    c.focus(nudged[3], opts(nudged, nudged[3], { cause: 'layout' }))
+    expect(c.step(1 / 120)).toBe(false)
+    const narrower = [...cards.slice(0, 3), { ...cards[3], x: cards[3].x - 100 }]
+    c.userZoom(1.02, 500, 400)
+    c.focus(narrower[3], opts(narrower, narrower[3], { cause: 'layout' }))
+    expect(c.step(1 / 120)).toBe(false)
+    // a big board, the subject in view, the board's centre far off: the close-up stays
+    const big: Box[] = []
+    for (let y = 0; y < 2000; y += 160) big.push(...row(11, 0, y))
+    const d = cam(big[60].x + 110, big[60].y + 45, 1)
+    d.focus(big[60], opts(big, big[60], { cause: 'layout' }))
+    expect(d.step(1 / 120)).toBe(false)
+  })
+
+  it('a manual zoom holds the camera through agent, layout and settle changes', () => {
+    const subject = cards[3]
+    const c = cam(380, 0, 1)
+    c.userZoom(0.8, 300, 300)
+    const at = [c.x, c.y, c.s]
+    for (const cause of ['auto', 'layout', 'settle', 'resize'] as const) {
+      c.focus(subject, opts([...cards, { x: 3000, y: 0, w: 200, h: 90 }], subject, { cause }))
+      expect(c.step(1 / 120)).toBe(false)
+      expect([c.x, c.y, c.s]).toEqual(at)
+    }
   })
 
   it('layout: the subject left the view: one glide back to it', () => {

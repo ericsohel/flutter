@@ -153,10 +153,12 @@ async function write(page: Page, text: string): Promise<void> {
 }
 
 /** a two-finger scroll on the stage (synthetic: the real pointer's are kept out of the test) */
-const wheel = (page: Page, dx: number, dy: number) =>
-  page.evaluate(([dx, dy]) => {
-    document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, deltaY: dy, clientX: 500, clientY: 400, bubbles: true, cancelable: true }))
-  }, [dx, dy])
+const wheel = (page: Page, dx: number, dy: number, pinch = false) =>
+  page.evaluate(([dx, dy, pinch]) => {
+    document.querySelector('#stage')!.dispatchEvent(
+      new WheelEvent('wheel', { deltaX: dx, deltaY: dy, ctrlKey: pinch, clientX: 500, clientY: 400, bubbles: true, cancelable: true })
+    )
+  }, [dx, dy, pinch] as const)
 
 const setContent = (app: ElectronApplication, w: number, h: number) =>
   app.evaluate(({ BrowserWindow }, [w, h]) => { BrowserWindow.getAllWindows()[0].setContentSize(w, h) }, [w, h])
@@ -285,6 +287,12 @@ test('the camera after every change: every row of the transition table, then Eri
   await row('after a manual pan, a layout change: no camera move', 'still', async () => {
     await page.evaluate(() => window.__test!.apply([{ t: Date.now(), op: 'shape', q: 'P', shape: 'fan' }]))
   }, false)
+  await row('manual zoom (a pinch)', 'any', async () => {
+    await wheel(page, 0, 12, true)
+  }, false)
+  await row('after a manual zoom, an agent\'s change: no camera move', 'still', async () => {
+    await page.evaluate(() => window.__test!.apply([{ t: Date.now(), op: 'think', at: 'P', text: 'And when the list has no loop at all?' }]))
+  }, false)
   await row('manual pan far away', 'any', async () => {
     await wheel(page, 3000, 2000)
   }, false)
@@ -325,65 +333,76 @@ test('the camera after every change: every row of the transition table, then Eri
 
   // replay and demo: each played step's subject, one glide per step; Eric's frames
   const stairs = fixture('run-5')
-  await caption(page, `${++n}. replay: Climbing stairs to "Group by first step?" (each step: its subject, one glide)`)
-  let at = (Date.now() - t0) / 1000
-  await watch(page)
-  await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 4, t as string), [stairs.ops.slice(0, 30), stairs.title] as const)
-  await waitForRest(page)
-  await page.waitForTimeout(600)
-  let m = analyse(await stop(page))
-  log.push({ n, row: 'replay to "Group by first step?"', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
-  expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 30)))
-  await expect(page.locator('#title')).toHaveText('Flutter · ' + stairs.title)
-  const mid = await cards(page)
-  console.log('climbing stairs mid-replay', JSON.stringify({ s: mid.s, out: outside(mid), off: offCentre(mid), glides: m.glides }))
-  await caption(page, `${n}. climbing stairs mid-replay: problem and every card fully in view, framing centred`)
-  expect.soft(outside(mid), 'climbing stairs mid-replay: every card in view').toEqual([])
-  for (const d of offCentre(mid)) expect.soft(Math.abs(d), 'climbing stairs mid-replay: centred').toBeLessThan(24)
-  expect.soft(mid.s).toBeGreaterThanOrEqual(0.9 - 1e-6)
-  mkdirSync(path.join(__dirname, '__screens__'), { recursive: true })
-  await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-mid.png') })
-  await page.waitForTimeout(1200)
+  let at = 0
+  let m = { moved: 0, glides: 0 }
+  await test.step('climbing stairs mid-replay: problem and every card fully in view, framing centred', async () => {
+    await caption(page, `${++n}. replay: Climbing stairs to "Group by first step?" (each step: its subject, one glide)`)
+    at = (Date.now() - t0) / 1000
+    await watch(page)
+    await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 4, t as string), [stairs.ops.slice(0, 30), stairs.title] as const)
+    await waitForRest(page)
+    await page.waitForTimeout(600)
+    m = analyse(await stop(page))
+    log.push({ n, row: 'replay to "Group by first step?"', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
+    expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 30)))
+    await expect(page.locator('#title')).toHaveText('Flutter · ' + stairs.title)
+    const mid = await cards(page)
+    console.log('climbing stairs mid-replay', JSON.stringify({ s: mid.s, out: outside(mid), off: offCentre(mid), glides: m.glides }))
+    await caption(page, `${n}. climbing stairs mid-replay: problem and every card fully in view, framing centred`)
+    expect.soft(outside(mid), 'climbing stairs mid-replay: every card in view').toEqual([])
+    for (const d of offCentre(mid)) expect.soft(Math.abs(d), 'climbing stairs mid-replay: centred').toBeLessThan(24)
+    expect.soft(mid.s).toBeGreaterThanOrEqual(0.9 - 1e-6)
+    mkdirSync(path.join(__dirname, '__screens__'), { recursive: true })
+    await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-mid.png') })
+    await page.waitForTimeout(1200)
+  })
 
-  await caption(page, `${++n}. replay: Climbing stairs to the code attempt (def ways(n)) and the answer`)
-  at = (Date.now() - t0) / 1000
-  await watch(page)
-  await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 4, t as string), [stairs.ops.slice(0, 47), stairs.title] as const)
-  await waitForRest(page)
-  await page.waitForTimeout(600)
-  m = analyse(await stop(page))
-  log.push({ n, row: 'replay to the code attempt', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
-  expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 47)))
-  const code = await cards(page)
-  console.log('climbing stairs after the code attempt', JSON.stringify({ s: code.s, out: outside(code), off: offCentre(code), glides: m.glides }))
-  await caption(page, `${n}. climbing stairs after the code attempt: the whole board in view, centred`)
-  expect.soft(outside(code), 'climbing stairs after the code attempt: the whole board in view').toEqual([])
-  for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
-  await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-code.png') })
-  await page.waitForTimeout(1200)
+  await test.step('climbing stairs after the code attempt: the whole board in view, centred', async () => {
+    await caption(page, `${++n}. replay: Climbing stairs to the code attempt (def ways(n)) and the answer`)
+    at = (Date.now() - t0) / 1000
+    await watch(page)
+    await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 4, t as string), [stairs.ops.slice(0, 47), stairs.title] as const)
+    await waitForRest(page)
+    await page.waitForTimeout(600)
+    m = analyse(await stop(page))
+    log.push({ n, row: 'replay to the code attempt', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
+    expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 47)))
+    const code = await cards(page)
+    console.log('climbing stairs after the code attempt', JSON.stringify({ s: code.s, out: outside(code), off: offCentre(code), glides: m.glides }))
+    await caption(page, `${n}. climbing stairs after the code attempt: the whole board in view, centred`)
+    expect.soft(outside(code), 'climbing stairs after the code attempt: the whole board in view').toEqual([])
+    for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
+    await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-code.png') })
+    await page.waitForTimeout(1200)
+  })
 
-  const flt = fixture('flt')
-  await caption(page, `${++n}. replay: the whole Fermat board`)
-  at = (Date.now() - t0) / 1000
-  await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 12, t as string), [flt.ops, flt.title] as const)
-  await waitForRest(page)
-  await page.waitForTimeout(600)
-  log.push({ n, row: 'replay: Fermat to the end', at, moved: 0, glides: 0, subject: await page.evaluate(() => window.__test!.camera().subject) })
-  await caption(page, `${n}. fermat end: stays close up at readable scale, the view full`)
-  const end = await cards(page)
-  const sub = await subjectInView(page)
-  console.log('fermat end', JSON.stringify({ s: end.s, subject: sub, cards: end.boxes.length, cut: outside(end).length }))
-  expect.soft(end.s, 'fermat end: readable, close up').toBeGreaterThanOrEqual(0.9 - 1e-6)
-  expect.soft(sub.ok, 'fermat end: the subject in view, not under the chrome').toBe(true)
-  // the view is full: cards reach within 120 px of every edge of the visible area (most run off it)
-  const a = end.area
-  const near = (f: (r: (typeof end.boxes)[0]) => boolean) => end.boxes.some(f)
-  expect.soft(near((r) => r.x0 < a.x + 120 && r.x1 > a.x), 'fermat end: cards at the left').toBe(true)
-  expect.soft(near((r) => r.x1 > a.x + a.w - 120 && r.x0 < a.x + a.w), 'fermat end: cards at the right').toBe(true)
-  expect.soft(near((r) => r.y0 < a.y + 120 && r.y1 > a.y), 'fermat end: cards at the top').toBe(true)
-  expect.soft(near((r) => r.y1 > a.y + a.h - 120 && r.y0 < a.y + a.h), 'fermat end: cards at the bottom').toBe(true)
-  await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-fermat-end.png') })
-  await page.waitForTimeout(1500)
+  await test.step('fermat end: stays close up at readable scale, the view full', async () => {
+    const flt = fixture('flt')
+    await caption(page, `${++n}. replay: the whole Fermat board`)
+    at = (Date.now() - t0) / 1000
+    await watch(page)
+    await page.evaluate(([o, t]) => window.__test!.play(o as Op[], 12, t as string), [flt.ops, flt.title] as const)
+    await waitForRest(page)
+    await page.waitForTimeout(600)
+    m = analyse(await stop(page))
+    log.push({ n, row: 'replay: Fermat to the end', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: await page.evaluate(() => window.__test!.camera().subject) })
+    expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(flt.ops))
+    await caption(page, `${n}. fermat end: stays close up at readable scale, the view full`)
+    const end = await cards(page)
+    const sub = await subjectInView(page)
+    console.log('fermat end', JSON.stringify({ s: end.s, subject: sub, cards: end.boxes.length, cut: outside(end).length }))
+    expect.soft(end.s, 'fermat end: readable, close up').toBeGreaterThanOrEqual(0.9 - 1e-6)
+    expect.soft(sub.ok, 'fermat end: the subject in view, not under the chrome').toBe(true)
+    // the view is full: cards reach within 120 px of every edge of the visible area (most run off it)
+    const a = end.area
+    const near = (f: (r: (typeof end.boxes)[0]) => boolean) => end.boxes.some(f)
+    expect.soft(near((r) => r.x0 < a.x + 120 && r.x1 > a.x), 'fermat end: cards at the left').toBe(true)
+    expect.soft(near((r) => r.x1 > a.x + a.w - 120 && r.x0 < a.x + a.w), 'fermat end: cards at the right').toBe(true)
+    expect.soft(near((r) => r.y0 < a.y + 120 && r.y1 > a.y), 'fermat end: cards at the top').toBe(true)
+    expect.soft(near((r) => r.y1 > a.y + a.h - 120 && r.y0 < a.y + a.h), 'fermat end: cards at the bottom').toBe(true)
+    await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-fermat-end.png') })
+    await page.waitForTimeout(1500)
+  })
 
   expect.soft(errors).toEqual([])
   const video = page.video()

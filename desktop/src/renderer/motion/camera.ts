@@ -69,6 +69,9 @@ export const MARGIN = 40
 /** what is framed and still this far inside the visible area needs no move (less than MARGIN, so a card that
  *  settles a few px after a glide does not ask for another) */
 export const COMFORT = 30
+/** a board shown whole whose centre a reshape leaves further than this from the visible area's centre is
+ *  re-centred (screen px) */
+export const RECENTRE_PX = 24
 /** a board that fits the visible area only with this narrower margin is still framed whole */
 export const TIGHT_MARGIN = 12
 export const USER_ZOOM_MIN = 0.25
@@ -298,12 +301,15 @@ export class Camera {
     const dest = this.targetView
     const subject = opts.subject ?? box
     const readable = dest.s >= opts.minScale - 1e-9
-    // a reshape with no new subject: no move while the subject is still in view
-    if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0)) return
     const f = this.framing(box, opts)
+    // a reshape (no new subject) that leaves a board shown whole off-centre: re-centre it, in one glide
+    const reshape = cause === 'layout' || cause === 'settle'
+    const recentre = reshape && readable && f.set === opts.board && this.offCentre(f.set, dest, ko) > RECENTRE_PX
+    // a reshape with no new subject: no move while the subject is still in view
+    if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0) && !recentre) return
     // comfort: where we are (or are heading) already shows what is framed, readably: stay still
     const comfort = f.margin >= MARGIN ? COMFORT : f.margin / 2
-    if (readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort)) return
+    if (readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
     if (cause === 'settle') this.corrections++
     // centre the framed set; one larger than the view shows its top-left part (where the subject leads)
     const hw = Math.max(0, (area.w / 2 - f.margin) / f.s)
@@ -368,6 +374,14 @@ export class Camera {
 
   private area(ko: KeepOut): Box {
     return { x: 0, y: ko.top, w: Math.max(1, this.vw - ko.right), h: Math.max(1, this.vh - ko.top - ko.bottom) }
+  }
+
+  /** how far box b's centre sits from the visible area's centre in view v (screen px, the larger axis) */
+  private offCentre(b: Box, v: View, ko: KeepOut): number {
+    const a = this.area(ko)
+    const cx = v.x + (b.x + b.w / 2) * v.s
+    const cy = v.y + (b.y + b.h / 2) * v.s
+    return Math.max(Math.abs(cx - (a.x + a.w / 2)), Math.abs(cy - (a.y + a.h / 2)))
   }
 
   private fitScale(b: Box, ko: KeepOut, margin = MARGIN): number {

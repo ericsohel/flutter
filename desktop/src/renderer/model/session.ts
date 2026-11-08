@@ -17,7 +17,8 @@ import { isAgentOp, opSubject, type Subject, type SubjectCause } from './subject
 export { isAgentOp, opSubject, type Subject, type SubjectCause } from './subject'
 import { WriteQueue, type SaveIssue, type SaveState } from './persist'
 export { isPermanent, type SaveIssue, type SaveState } from './persist'
-export { BoardStage, keepOut, focusGroup, subjectCard, surroundings } from './view'
+export { BoardStage, keepOut } from './view'
+export { focusGroup, subjectCard, surroundings } from './subject'
 
 /** a board's title: its problem, on one line, as the store takes it (at most 500 UTF-16 units, cut at a whole
  *  grapheme so no emoji or mark is split) */

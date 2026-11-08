@@ -1,6 +1,6 @@
 /** What a change is about: the card the camera frames after it (Task 0's transition table). No DOM, no layout: the
  *  e2e reads it too. */
-import type { Op } from '../../shared/types'
+import type { BoardState, Op } from '../../shared/types'
 
 /**
  * What a change was about: the card the camera frames after it (`id`; null: an empty board), who made the change
@@ -36,3 +36,42 @@ export function opSubject(op: Op): { id: string; rank: number; adds: boolean } |
   }
 }
 
+/**
+ * What the camera frames around card `at` (ids from `vis`, the shown and placed ones):
+ * - a card (or question) on a question: that question, its cards and sub-questions, and the question's parent;
+ * - a card on the problem: the problem, its own cards (its shape) and `at` — never the top-level questions, which
+ *   also hang from P and would make the focus most of the board.
+ */
+export function focusGroup(st: BoardState, at: string, vis: readonly string[]): string[] {
+  const an = st.nodes.get(at)
+  if (!an) return []
+  const qid = an.type === 'i' ? an.parent ?? 'P' : an.id
+  if (qid === 'P') return vis.filter((id) => id === 'P' || id === at || (st.nodes.get(id)?.parent === 'P' && st.nodes.get(id)?.type === 'i'))
+  const parent = st.nodes.get(qid)?.parent
+  return vis.filter((id) => id === qid || id === parent || st.nodes.get(id)?.parent === qid)
+}
+
+/**
+ * The shown card that stands for subject `id`: the card itself when shown, else its nearest shown ancestor (an idea
+ * folded into a closed question: that question), else the latest shown card.
+ */
+export function subjectCard(st: BoardState, id: string | null, vis: readonly string[]): string {
+  const shown = new Set(vis)
+  for (let at = id ?? undefined, hops = 0; at && hops < 64; hops++) {
+    if (shown.has(at)) return at
+    at = st.nodes.get(at)?.parent ?? (at !== 'P' && st.nodes.has(at) ? 'P' : undefined)
+  }
+  return vis[vis.length - 1]
+}
+
+/** what is worth seeing around the subject, in order: the problem, the subject's question, the cards it links to */
+export function surroundings(st: BoardState, at: string, vis: readonly string[]): string[] {
+  const shown = new Set(vis)
+  const n = st.nodes.get(at)
+  const out = ['P', n?.type === 'i' ? n.parent ?? 'P' : n?.parent ?? 'P']
+  for (const l of st.links) {
+    if (l.a === at) out.push(l.b)
+    else if (l.b === at) out.push(l.a)
+  }
+  return [...new Set(out)].filter((id) => id !== at && shown.has(id))
+}
