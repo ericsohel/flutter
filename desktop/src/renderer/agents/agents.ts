@@ -3,9 +3,9 @@
  * their checked replies back through the session, on the step they were asked for. Ported from the prototype's
  * place / respond / closeQ / poke (app/lantern/lantern.html L392-411, L715-722, L953-971, L985-989).
  *
- * Coach first (Plan 2's execution order): this wires Flutter and the local fallbacks. The Scribe (Task 4), the
- * Shape agent (Task 5) and the Visualizer and drawings (Task 7) add their triggers in `onStep`, before and after the
- * coach, and use `markTidying` / `unmarkTidying` for the `tidying…` mark.
+ * Coach first (Plan 2's execution order): this wires Flutter, the Scribe/Placer (Task 4) and the local fallbacks.
+ * After a line the Scribe runs first (its card shows `tidying…` until the reply applies or fails), then the coach;
+ * the Shape agent (Task 5) and the Visualizer and drawings (Task 7) add their triggers in `onStep`.
  *
  * The rules every agent keeps:
  *  - every request carries the step that caused it (the line's, the claim's; for a merged queue the newest live
@@ -25,6 +25,8 @@ import { isAgentOp } from '../model/subject'
 import type { CoachEvent } from './board'
 import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
+import { scribeOps, scribeRequest, scribeRuns } from './scribe'
+import { tidy } from '../pen/sniff'
 
 /** a claim closes a question: Flutter speaks after the fold has settled (L409) */
 export const CLOSE_MS = 1200
@@ -87,6 +89,8 @@ export class Agents {
   private statusFns = new Set<(s: AgentsStatus) => void>()
   private streams = new Map<string, CoachStream>()
   private offs: Array<() => void> = []
+  /** the line the Pen just sent, as typed (the Scribe sees it before the Pen's tidy) */
+  private lastSent: string | null = null
   private now: () => number
   private onSelect: (id: string) => void
 
@@ -142,6 +146,12 @@ export class Agents {
       this.prevPhase = st.phase
       this.applyOps([{ t: this.now(), op: 'phase', p: 'resting' }], this.session.currentStep())
     }, IDLE_MS)
+  }
+
+  /** the Pen is about to place `raw`, exactly as typed: the Scribe is shown the line as sent (L959-970), not the
+   *  Pen's tidied card text. Used only by the very next step, and only when that step's card came from it. */
+  sent(raw: string): void {
+    this.lastSent = raw
   }
 
   /** Flutter's notes as they stream (Task 9's margin renders them); returns an unsubscribe */
@@ -201,12 +211,20 @@ export class Agents {
 
   /** what a step of the person's sets off (L953-971): the coach on a new card, a claim's fold, a run */
   private onStep(ops: Op[], step: number): void {
+    const sent = this.lastSent
+    this.lastSent = null
     if (ops.some((o) => o.op === 'problem')) return this.coach({ type: 'problem' }, step)
     const card = ops.find((o): o is Extract<Op, { op: 'idea' | 'question' }> => o.op === 'idea' || o.op === 'question')
     if (card) {
-      // Task 4: the Scribe runs here first, for an idea or question that is not code, a diagram, a restate or a claim;
-      // Task 7: drawDiagram for a `diagram` card, and the Visualizer (not awaited) for ideas, after the coach
-      return this.coach(card.op === 'idea' && card.kind === 'answer' ? { type: 'answered', id: card.id } : { type: 'placed', id: card.id }, step)
+      const ev: CoachEvent = card.op === 'idea' && card.kind === 'answer' ? { type: 'answered', id: card.id } : { type: 'placed', id: card.id }
+      // the Scribe first (an idea, question or answer that is not code, a diagram or a correction), then the coach,
+      // once its reply applied or failed (L959, L963, L970); Task 7: drawDiagram for a `diagram` card, and the
+      // Visualizer (not awaited) for ideas, after the coach
+      if (this.online && scribeRuns(ops)) {
+        void this.scribe(card, rawOf(sent, card), step).then((go) => { if (go) this.coach(ev, step) })
+        return
+      }
+      return this.coach(ev, step)
     }
     const close = ops.find((o): o is Extract<Op, { op: 'close' }> => o.op === 'close')
     if (close) return this.closed(close.id, step)
@@ -434,7 +452,38 @@ export class Agents {
     }
   }
 
-  // ---------- the tidying… mark (the Scribe, Task 4) ----------
+  // ---------- the Scribe/Placer ----------
+
+  /** ask the Scribe about the new card; its checked reply lands on the line's step, all of it or none of it.
+   *  Resolves true when the coach should speak next (the reply applied or failed), false when the step or the
+   *  board went away meanwhile (nothing landed; the coach is not asked either) */
+  private async scribe(card: Extract<Op, { op: 'idea' | 'question' }>, raw: string, step: number): Promise<boolean> {
+    const s = this.session
+    const board = s.boardId
+    if (!board || !this.active() || !s.isLive(step) || !s.state.nodes.has(card.id)) return false
+    const id = 'scribe:' + ++this.seq
+    const call = this.track(id, board, step)
+    const prompt = scribeRequest(s.state, card.id, raw, card.op === 'question' ? 'question' : card.kind)
+    this.markTidying(card.id, step)
+    let r: AskResult
+    try {
+      r = await this.brain.ask(id, 'scribe', prompt, { board, step })
+    } catch {
+      r = { ok: false, code: 'failed' }
+    }
+    this.calls.delete(call)
+    this.unmarkTidying(card.id)
+    if (!this.alive(call)) return false
+    if (!r.ok) {
+      // Claude went away: the coach answers from the habits; a timeout or a failure just keeps the Pen's card
+      if (r.code === 'unavailable') this.setOnline(false)
+      return true
+    }
+    this.applyOps(scribeOps(parseReply(r.text), s.state, card.id, raw, this.now()), step)
+    return true
+  }
+
+  // ---------- the tidying… mark ----------
 
   /** card `id` waits on the Scribe's reply for `step` */
   protected markTidying(id: string, step: number): void {
@@ -456,6 +505,16 @@ export class Agents {
       try { fn(ids) } catch (err) { console.error(err) }
     }
   }
+}
+
+/** the line as the person sent it, when `sent` is what the Pen made `card` from (tidied, and for an answer without its
+ *  `claim:`, as place() does); else the card's own text */
+function rawOf(sent: string | null, card: Extract<Op, { op: 'idea' | 'question' }>): string {
+  if (sent === null) return card.text
+  const claim = /^(claim|answer)\s*:\s*/i
+  const line = card.op === 'idea' && card.kind === 'answer' ? sent.replace(claim, '') : sent
+  const made = card.op === 'idea' && card.kind === 'answer' ? tidy(sent).replace(claim, '') : tidy(sent)
+  return made === card.text || line === card.text ? line : card.text
 }
 
 /** an agent op may only name cards that are on the board when it lands (a think on a card that is gone: dropped) */

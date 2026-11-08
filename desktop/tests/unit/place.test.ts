@@ -94,6 +94,16 @@ describe('place', () => {
     expect(s.state.nodes.get('u2')!.refuted).toBe(true)
   })
 
+  it('with the Scribe there, a counter refutes nothing locally: the Scribe names what it refutes (L968)', () => {
+    const s = fake([
+      ...base,
+      { t: 1, op: 'idea', id: 'u1', on: 'P', kind: 'conjecture', text: 'maybe a' }
+    ])
+    place(s, 'but that fails for [3,3]', 'counter', 'P', 5, { scribe: true })
+    expect(added(s, 2).map((o) => o.op)).toEqual(['idea'])
+    expect(s.state.nodes.get('u1')!.refuted).toBeUndefined()
+  })
+
   it('a line on P moves to the matching open question (localPlace) and says where it came from', () => {
     const s = fake([...base, { t: 1, op: 'question', id: 'u1', parent: 'P', text: 'How do I keep the original indices while sorting?' }])
     const r = place(s, 'store the original indices first', 'observation', 'P')

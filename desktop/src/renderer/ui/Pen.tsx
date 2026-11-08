@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { BoardState } from '../../shared/types'
 import type { BoardSession } from '../model/session'
+import type { Agents } from '../agents/agents'
 import { place } from '../pen/place'
 import { KINDS, sniff, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
@@ -63,9 +64,11 @@ interface Props {
   ready: boolean
   target: string
   onTarget(id: string): void
+  /** the agents: told the line as typed (the Scribe reads it), and whether Claude is there to read it */
+  agents?: Agents | null
 }
 
-export function Pen({ session, ready, target, onTarget }: Props) {
+export function Pen({ session, ready, target, onTarget, agents }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   const kindManual = useRef<PenKind | null>(null)
   const inserting = useRef(false)
@@ -148,7 +151,8 @@ export function Pen({ session, ready, target, onTarget }: Props) {
     textRedo.current = false
     setFlash(null)
     sync()
-    const r = place(session, v, kind, validTarget(session.state, targetRef.current))
+    agents?.sent(v)
+    const r = place(session, v, kind, validTarget(session.state, targetRef.current), Date.now(), { scribe: !!agents?.status.online })
     onTarget(r.target)
     setLastPlace(r.movedFrom && r.id ? { id: r.id, from: r.movedFrom } : null)
   }

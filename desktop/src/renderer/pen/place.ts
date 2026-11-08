@@ -9,7 +9,8 @@
  *  - a question hangs on the target (on an idea's question when the target is an idea) and becomes the target;
  *  - an `example` with an array gets its figure; a `diagram` draws an array when it names one;
  *  - an `attempt` that replaces a red-penned attempt `corrects` it and strikes it;
- *  - a `counter` refutes the latest conjecture or attempt on that question;
+ *  - a `counter` refutes the latest conjecture or attempt on that question, unless the Scribe will read it (`scribe`):
+ *    then the Scribe names what it refutes, if anything, so red never lands on a guess (L968, trial 3);
  *  - a question asked within 2 minutes of a counter on its question hangs from that counter (`from`);
  *  - a line written on the problem moves to the open question it shares the most words with (`localPlace`).
  */
@@ -53,7 +54,12 @@ export function nextId(st: BoardState, used: Iterable<string> = []): string {
 const kidsOf = (st: BoardState, qid: string): BoardNode[] =>
   st.order.map((id) => st.nodes.get(id)!).filter((n) => n.parent === qid && n.vis)
 
-export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, now: number = Date.now()): Placed {
+export interface PlaceOpts {
+  /** Claude is there: the Scribe reads this line (it names what a counter refutes) */
+  scribe?: boolean
+}
+
+export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, now: number = Date.now(), opts: PlaceOpts = {}): Placed {
   if (!raw.trim()) return { target: on }
   const st0 = s.state
   const hasP = st0.nodes.has('P')
@@ -115,7 +121,7 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
     if (f) fig = { ...f, caption: f.caption || desc }
   }
   s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig })
-  if (k === 'counter') {
+  if (k === 'counter' && !opts.scribe) {
     const v = kidsOf(st0, q.id).filter((n) => n.kind === 'conjecture' || n.kind === 'attempt').pop()
     if (v) s.apply({ t, op: 'rel', a: id, b: v.id, t2: 'refutes' })
   }

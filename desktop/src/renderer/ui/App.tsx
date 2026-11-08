@@ -218,7 +218,7 @@ export function App() {
       {ready && session && <Margin session={session} agents={agents} stage={stage} />}
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />
-      {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} />}
+      {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} agents={agents} />}
       <PerfOverlay solveMs={solveMs} />
       {session && !ready && <BoardList boards={boards} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} />}
       {/* a write failed: the work is kept and retried; say so until it is stored */}

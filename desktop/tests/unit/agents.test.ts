@@ -18,9 +18,12 @@ function memStore(): FlutterStoreApi {
 
 interface FakeCall { id: string; role: Role; prompt: string; opts: AskOpts; done: boolean; sent: number; resolve(r: AskResult): void }
 
-/** a Brain the test answers by hand: `stream` sends deltas, `reply` sends the rest and resolves with the whole text */
-function fakeBrain(status: BrainStatus = { available: true }) {
+/** a Brain the test answers by hand: `stream` sends deltas, `reply` sends the rest and resolves with the whole text.
+ *  `scribe: 'auto'` (the coach's tests): the Scribe's asks are answered at once with a reply that changes nothing,
+ *  and kept apart in `scribeCalls`, so `calls` holds the coach's; `'manual'`: they are in `calls`, answered by hand */
+function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | 'manual' = 'auto') {
   const calls: FakeCall[] = []
+  const scribeCalls: Array<{ id: string; prompt: string; opts: AskOpts }> = []
   const cancels: Array<{ board: string; step?: number; id?: string }> = []
   const deltaFns = new Set<(id: string, d: string) => void>()
   const statusFns = new Set<(s: BrainStatus) => void>()
@@ -29,6 +32,10 @@ function fakeBrain(status: BrainStatus = { available: true }) {
   const api: FlutterBrainApi = {
     ask: (id, role, prompt, opts) =>
       new Promise<AskResult>((res) => {
+        if (role === 'scribe' && scribe === 'auto') {
+          scribeCalls.push({ id, prompt, opts })
+          return res({ ok: true, text: '{}', ms: 1, cached: false })
+        }
         const c: FakeCall = { id, role, prompt, opts, done: false, sent: 0, resolve: (r) => { if (!c.done) { c.done = true; res(r) } } }
         calls.push(c)
       }),
@@ -48,6 +55,7 @@ function fakeBrain(status: BrainStatus = { available: true }) {
   const b = {
     api,
     calls,
+    scribeCalls,
     cancels,
     get statusAsks() { return statusAsks },
     running: () => calls.filter((c) => !c.done),
@@ -67,19 +75,21 @@ function fakeBrain(status: BrainStatus = { available: true }) {
   return b
 }
 
-const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
+const settle = async () => { for (let i = 0; i < 16; i++) await Promise.resolve() }
 const EMPTY = '{"phase":null,"moves":[]}'
 const note = (text: string, about = '', tone = 'plain') => JSON.stringify({ phase: null, moves: [{ do: 'note', about, text, tone }] })
 
 /** a stored board with its problem already written, then the coordinator attached */
-async function setup(status?: BrainStatus, onSelect?: (id: string) => void) {
+async function setup(status?: BrainStatus, onSelect?: (id: string) => void, scribe: 'auto' | 'manual' = 'auto') {
   const s = new BoardSession(memStore())
   await s.open('b1')
   place(s, 'Find two numbers in a list that add up to a target.', 'problem', 'P')
-  const brain = fakeBrain(status)
+  const brain = fakeBrain(status, scribe)
   const agents = new Agents(s, brain.api, { onSelect })
   await settle()
+  /** the Pen's commit: it tells the agents the line as typed, then places it */
   const write = async (text: string, kind: Parameters<typeof place>[2], on = 'P') => {
+    agents.sent(text)
     const r = place(s, text, kind, on)
     await settle()
     return r
@@ -219,6 +229,170 @@ describe('Agents: the coach on the person\'s steps', () => {
     await settle()
     expect(s.state.notes.map((n) => n.at)).toEqual([e.id, q.id])
     expect(agents.status.online).toBe(true) // a timeout is not "offline"
+    agents.dispose()
+  })
+})
+
+describe('Agents: the Scribe, then the coach', () => {
+  /** a board with an open question the next line can be placed on */
+  async function withQuestion() {
+    const t = await setup(undefined, undefined, 'manual')
+    const q = await t.write('What if the list is sorted?', 'question')
+    t.brain.reply(t.brain.calls[0], '{}') // its Scribe: nothing to change
+    await settle()
+    t.brain.reply(t.brain.calls[1], EMPTY) // its coach
+    await settle()
+    return { ...t, q: q.id! }
+  }
+  const scribed = (on: string, text = 'Walk from both ends.') =>
+    JSON.stringify({ text, kind: 'attempt', on: '#' + on, links: [], why: 'about the sorted list' })
+
+  it('a line runs Scribe then coach', async () => {
+    const { s, brain, agents, write, q } = await withQuestion()
+    const marks: string[][] = []
+    agents.onTidying((ids) => marks.push([...ids]))
+    const e = await write('walk  from both ends', 'observation')
+    const step = s.currentStep()
+    expect(brain.calls.slice(2).map((c) => c.role)).toEqual(['scribe']) // the coach waits for the Scribe
+    const c = brain.calls[2]
+    expect(c.opts).toEqual({ board: 'b1', step })
+    expect(c.prompt).toContain('The line, exactly as sent: "walk  from both ends"') // as typed, not the Pen's tidy
+    expect(c.prompt).toContain('They sent it while on #P. The page guessed kind: observation.')
+    expect(agents.tidying).toEqual(new Set([e.id]))
+    brain.reply(c, scribed(q))
+    await settle()
+    // its whole reply landed on the line's step, then the coach was asked about the tidied, placed card
+    const n = s.state.nodes.get(e.id!)!
+    expect([n.text, n.kind, n.parent]).toEqual(['Walk from both ends.', 'attempt', q])
+    expect(agents.tidying.size).toBe(0)
+    expect(marks).toEqual([[e.id], []])
+    expect(brain.calls.slice(3).map((x) => x.role)).toEqual(['coach'])
+    expect(brain.calls[3].opts.step).toBe(step)
+    expect(brain.calls[3].prompt).toContain('#' + e.id + ' attempt on #' + q + ': Walk from both ends.')
+    s.undo() // the line's step takes the Scribe's ops with it
+    expect(s.state.nodes.has(e.id!)).toBe(false)
+    expect(s.currentStep()).toBeLessThan(step)
+    agents.dispose()
+  })
+
+  it('undo while the Scribe runs cancels it and no ops land', async () => {
+    const { s, brain, agents, write, q } = await withQuestion()
+    const e = await write('walk from both ends', 'observation')
+    const c = brain.calls[2]
+    const step = c.opts.step
+    s.undo()
+    expect(brain.cancels).toContainEqual({ board: 'b1', step })
+    expect(c.done).toBe(true)
+    expect(agents.tidying.size).toBe(0)
+    s.redo()
+    brain.reply(c, scribed(q)) // too late
+    await settle()
+    expect(s.state.nodes.get(e.id!)!.parent).toBe('P')
+    expect(s.state.nodes.get(e.id!)!.text).toBe('Walk from both ends')
+    expect(brain.calls).toHaveLength(3) // and the coach is not asked about it
+    agents.dispose()
+  })
+
+  it('a Scribe reply for a step undone and redone is dropped', async () => {
+    const { s, brain, agents, write, q } = await withQuestion()
+    const e = await write('walk from both ends', 'observation')
+    const c = brain.calls[2]
+    vi.spyOn(brain.api, 'cancel').mockImplementation(() => {}) // main has not seen the cancel yet
+    s.undo()
+    s.redo()
+    expect(s.isLive(c.opts.step)).toBe(true)
+    brain.reply(c, scribed(q))
+    await settle()
+    expect(s.state.nodes.get(e.id!)!.parent).toBe('P')
+    expect(s.state.nodes.get(e.id!)!.kind).toBe('observation')
+    expect(brain.calls).toHaveLength(3)
+    expect(agents.tidying.size).toBe(0)
+    agents.dispose()
+  })
+
+  it('switching boards while the Scribe runs: nothing lands, no coach on the new board', async () => {
+    const { s, brain, agents, write, q } = await withQuestion()
+    await write('walk from both ends', 'observation')
+    const c = brain.calls[2]
+    const cancel = vi.spyOn(brain.api, 'cancel').mockImplementation(() => {})
+    s.openNew()
+    expect(cancel).toHaveBeenCalledWith({ board: 'b1' })
+    expect(agents.tidying.size).toBe(0)
+    brain.reply(c, scribed(q))
+    await settle()
+    expect(brain.calls).toHaveLength(3)
+    agents.dispose()
+  })
+
+  it('the tidying mark shows and clears: on a reply, a reply of the wrong shape, a timeout', async () => {
+    const { s, brain, agents, write } = await withQuestion()
+    const marks: string[][] = []
+    agents.onTidying((ids) => marks.push([...ids]))
+    const a = await write('nums = [2, 7, 11, 15]', 'example')
+    expect(agents.tidying).toEqual(new Set([a.id]))
+    brain.reply(brain.calls[2], '{"skip":true}') // the wrong shape: nothing changes, the coach still speaks
+    await settle()
+    expect(agents.tidying.size).toBe(0)
+    expect(s.state.nodes.get(a.id!)!.text).toBe('nums = [2, 7, 11, 15]')
+    expect(brain.calls[3].role).toBe('coach')
+    brain.reply(brain.calls[3], EMPTY)
+    await settle()
+    const b = await write('nums = [3, 3]', 'example')
+    expect(agents.tidying).toEqual(new Set([b.id]))
+    brain.fail(brain.calls[4], 'timeout')
+    await settle()
+    expect(agents.tidying.size).toBe(0)
+    expect(brain.calls[5].role).toBe('coach') // after a timeout too
+    expect(marks).toEqual([[a.id], [], [b.id], []])
+    agents.dispose()
+  })
+
+  it('unavailable brain → no tidying mark stays, and the habits answer', async () => {
+    // offline from the start: the Scribe is never asked, no mark is shown
+    const off = await setup({ available: false }, undefined, 'manual')
+    const marks: number[] = []
+    off.agents.onTidying((ids) => marks.push(ids.size))
+    const e = await off.write('nums = [2, 7, 11, 15]', 'example')
+    expect(off.brain.calls).toHaveLength(0)
+    expect(marks).toEqual([])
+    expect(off.s.state.notes.map((n) => n.at)).toEqual([e.id])
+    off.agents.dispose()
+    // the Scribe's ask answers unavailable: the mark clears, Flutter goes offline and the habit answers at once
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'manual')
+    const f = await write('nums = [2, 7, 11, 15]', 'example')
+    expect(agents.tidying.size).toBe(1)
+    brain.fail(brain.calls[0], 'unavailable')
+    await settle()
+    expect(agents.tidying.size).toBe(0)
+    expect(agents.status.online).toBe(false)
+    expect(brain.calls).toHaveLength(1)
+    expect(s.state.notes.map((n) => [n.at, n.text])).toEqual([[f.id, 'A concrete case. What do you notice in it?']])
+    agents.dispose()
+  })
+
+  it('no Scribe for code, a diagram or the problem: the coach is asked at once', async () => {
+    const { brain, agents, write } = await setup(undefined, undefined, 'manual')
+    await write('def f(nums):\n    return nums', 'attempt')
+    expect(brain.calls.map((c) => c.role)).toEqual(['coach'])
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    await write('draw the list as boxes', 'diagram')
+    expect(brain.calls.map((c) => c.role)).toEqual(['coach', 'coach'])
+    agents.dispose()
+  })
+
+  it('an answer is tidied without its "claim:", then judged', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'manual')
+    const a = await write('claim: keep a table of the  numbers seen', 'claim', 'P')
+    const c = brain.calls[0]
+    expect(c.role).toBe('scribe')
+    expect(c.prompt).toContain('The line, exactly as sent: "keep a table of the  numbers seen"')
+    expect(c.prompt).toContain('The page guessed kind: answer.')
+    // an answer keeps its kind and its place
+    brain.reply(c, JSON.stringify({ text: 'Keep a table of the numbers seen.', kind: 'conjecture', on: '#P', links: [] }))
+    await settle()
+    expect(s.state.nodes.get(a.id!)).toMatchObject({ kind: 'answer', text: 'Keep a table of the numbers seen.' })
+    expect(brain.calls[1].prompt).toContain('as their answer to the whole problem')
     agents.dispose()
   })
 })
