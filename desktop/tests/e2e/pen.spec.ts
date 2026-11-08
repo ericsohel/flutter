@@ -16,7 +16,8 @@ async function launch() {
   await page.waitForLoadState('domcontentloaded')
   // the window opens under the person's real pointer: their trackpad must not pan the board mid-test (keys stay live)
   await page.evaluate(() => {
-    for (const t of ['wheel', 'dblclick']) addEventListener(t, (e) => e.stopImmediatePropagation(), { capture: true })
+    // (a test's own synthetic wheel still reaches the stage)
+    for (const t of ['wheel', 'dblclick']) addEventListener(t, (e) => { if (e.isTrusted) e.stopImmediatePropagation() }, { capture: true })
   })
   // the Pen is ready once a board is open
   // the board list comes first: start a new problem
@@ -239,6 +240,33 @@ test('a question asked right after a counter hangs from that counter', async () 
   }, [q, counter])
   expect(near.nearest, JSON.stringify(near.gaps)).toBe(counter)
   expect(near.gap).toBeLessThan(120)
+  expect(errors).toEqual([])
+  await close()
+})
+
+test('a card written after an undo gets a new id, and the camera treats it as new: pan away, write, it comes into view', async () => {
+  const { app, page, errors, close } = await launch()
+  await write(page, 'Two sum: find two numbers in an array that add up to a target')
+  await write(page, 'what am i asked?')
+  await expect(page.locator('.n.q')).toHaveCount(1)
+  const first = await page.locator('.n.q').getAttribute('data-id')
+  await waitForRest(page)
+  await menu(app, 'undo')
+  await expect(page.locator('.n.q')).toHaveCount(0)
+  await waitForRest(page)
+  // the person pans far away: the camera holds their view
+  await page.evaluate(() => {
+    document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { deltaX: 3000, deltaY: 2000, bubbles: true, cancelable: true }))
+  })
+  await waitForRest(page)
+  expect(await inView(page, 'P')).not.toBe('in')
+  await write(page, 'what is given?')
+  await expect(page.locator('.n.q')).toHaveCount(1)
+  const second = await page.locator('.n.q').getAttribute('data-id')
+  // a new card that would land off-screen breaks the hold, once
+  await waitForRest(page)
+  expect(await inView(page, second!)).toBe('in')
+  expect(second).not.toBe(first)
   expect(errors).toEqual([])
   await close()
 })

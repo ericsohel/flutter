@@ -18,7 +18,13 @@ import { isCode, localPlace, tidy, type PenKind } from './sniff'
 /** a question this soon after a counter on its question grows out of it */
 const GROW_MS = 120000
 
-export interface PlaceSession { readonly state: BoardState; beginStep(): void; apply(op: Op): void }
+export interface PlaceSession {
+  readonly state: BoardState
+  beginStep(): void
+  apply(op: Op): void
+  /** every card id the board's log has ever used, undone and dead ops included (ids are never handed out twice) */
+  usedIds?(): Iterable<string>
+}
 
 export interface Placed {
   /** the Pen's target after the step */
@@ -29,13 +35,16 @@ export interface Placed {
   movedFrom?: string
 }
 
-/** the next free user id (u1, u2, …), never one of the board's live ids */
-export function nextId(st: BoardState): string {
+/** the next free user id (u1, u2, …): above every live id and every id in `used` (the whole log, undone and dead
+ *  ops too), so a card written after an undo is never mistaken for the one undone */
+export function nextId(st: BoardState, used: Iterable<string> = []): string {
   let max = 0
-  for (const id of st.nodes.keys()) {
+  const see = (id: string) => {
     const m = /^u(\d+)$/.exec(id)
     if (m) max = Math.max(max, +m[1])
   }
+  for (const id of st.nodes.keys()) see(id)
+  for (const id of used) see(id)
   return 'u' + (max + 1)
 }
 
@@ -59,7 +68,7 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
     s.apply({ t, op: 'restate', text })
     return { target: on }
   }
-  const id = nextId(st0)
+  const id = nextId(st0, s.usedIds?.() ?? [])
   const from = st0.nodes.has(on) ? on : 'P'
   const fq = st0.nodes.get(from)!
   if (kind === 'claim') {

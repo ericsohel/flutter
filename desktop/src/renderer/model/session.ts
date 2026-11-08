@@ -93,6 +93,15 @@ export class BoardSession {
     }
     return this.current
   }
+  /** every card id in the board's log, undone and dead ops included */
+  usedIds(): string[] {
+    const ids: string[] = []
+    for (const o of this.history.all()) {
+      const op = o.op as { op: string; id?: unknown }
+      if ((op.op === 'question' || op.op === 'idea') && typeof op.id === 'string') ids.push(op.id)
+    }
+    return ids
+  }
   get canUndo(): boolean { return this.history.canUndo }
   get canRedo(): boolean { return this.history.canRedo }
 
@@ -573,6 +582,8 @@ export class BoardStage {
     let fresh: string | undefined
     for (const id of st.order) if (t.has(id) && !this.placed.has(id) && st.nodes.get(id)?.vis) fresh = id
     for (const id of t.keys()) this.placed.add(id)
+    // a card that left the layout (undone) is forgotten: were it ever back, it would be placed as new
+    for (const id of this.placed) if (!t.has(id)) this.placed.delete(id)
     if (fresh && !first) this.newestId = fresh
     // a board's first placement: the latest card is the one to keep in view
     if (first) this.newestId = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id)).pop()

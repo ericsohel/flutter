@@ -128,6 +128,37 @@ describe('place', () => {
     expect(nextId(derive([...base, { t: 1, op: 'question', id: 'u7', parent: 'P', text: 'q' }]))).toBe('u8')
     expect(nextId(derive(base))).toBe('u1')
   })
+
+  it('ids never reuse an id the board has ever used: place, undo, place again gives a new id', async () => {
+    const { BoardSession } = await import('../../src/renderer/model/session')
+    const store = {
+      openBoard: async () => ({ ops: [], snapshot: null, title: '' }),
+      renameBoard: async () => {}, appendOps: async () => {}, setFlags: async () => {}
+    } as unknown as import('../../src/shared/api').FlutterStoreApi
+    const s = new BoardSession(store)
+    await s.open('b')
+    place(s, 'Two sum', 'problem', 'P')
+    const a = place(s, 'what am i asked?', 'question', 'P')
+    expect(a.id).toBe('u1')
+    s.undo()
+    expect(s.state.nodes.has('u1')).toBe(false)
+    const b = place(s, 'what is given?', 'question', 'P')
+    expect(b.id).toBe('u2') // u1 is undone (and now dead) in the log: never handed out again
+    // a restored board counts its stored undone and dead ops too
+    const s2 = new BoardSession({
+      ...store,
+      openBoard: async () => ({
+        ops: [
+          { seq: 1, step: 1, undone: false, dead: false, op: { t: 0, op: 'problem', text: 'p' } },
+          { seq: 2, step: 2, undone: true, dead: true, op: { t: 1, op: 'question', id: 'u5', parent: 'P', text: 'q' } },
+          { seq: 3, step: 3, undone: true, dead: false, op: { t: 2, op: 'idea', id: 'u9', on: 'P', kind: 'example', text: 'e' } }
+        ],
+        snapshot: null, title: 'p'
+      })
+    } as unknown as import('../../src/shared/api').FlutterStoreApi)
+    await s2.open('c')
+    expect(place(s2, 'why?', 'question', 'P').id).toBe('u10')
+  })
 })
 
 describe('place: growFrom, forced problem, corrections', () => {
