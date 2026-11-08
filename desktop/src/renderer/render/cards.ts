@@ -271,6 +271,13 @@ export class BoardView {
     return o
   }
 
+  /** where each placed card is heading: its target centre and measured size (world px), for routing the links */
+  targetPlaces(): Map<string, Placed> {
+    const out = new Map<string, Placed>()
+    for (const [id, c] of this.cards) if (c.spring) out.set(id, { x: c.spring.tx, y: c.spring.ty, w: c.w, h: c.h })
+    return out
+  }
+
   /** where a card is heading (its target box, world px), or null if it has no place yet */
   cardBox(id: string): Box | null {
     const c = this.cards.get(id)

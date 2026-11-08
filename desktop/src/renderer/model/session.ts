@@ -21,7 +21,7 @@ import { Camera, type Box, type KeepOut } from '../motion/camera'
 import { startLoop } from '../motion/loop'
 import { frameMeter } from '../motion/meter'
 import { BoardView } from '../render/cards'
-import { drawLinks, type LinkColors } from '../render/links'
+import { drawLinks, LinkRouter, type LinkColors } from '../render/links'
 
 export type SaveState = 'saved' | 'saving' | 'retrying'
 type Write =
@@ -413,6 +413,9 @@ export class BoardStage {
   private needLayout = false
   private inFlight = 0 // when the current request was sent (0: none)
   private linksDirty = true
+  /** the links' routes, chosen from the targets once per layout result (`routeVersion`), not per frame */
+  private router = new LinkRouter()
+  private routeVersion = 0
   private cam = { x: NaN, y: NaN, s: NaN }
   private rest = false
   private placed = new Set<string>()
@@ -548,7 +551,8 @@ export class BoardStage {
     const { x, y, s } = this.cam
     c.setTransform(d * s, 0, 0, d * s, d * x, d * y)
     c.lineCap = 'round'
-    drawLinks(c, this.session.state, this.view.positions, this.colors)
+    const st = this.session.state
+    drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()))
   }
 
   private requestLayout(now: number): void {
@@ -610,6 +614,7 @@ export class BoardStage {
     // a board's first placement: the latest card is the one to keep in view
     if (first) this.newestId = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id)).pop()
     this.view.setTargets(t)
+    this.routeVersion++
     this.linksDirty = true
 
     const vis = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id))
