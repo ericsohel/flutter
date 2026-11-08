@@ -347,6 +347,14 @@ export class BoardStage {
     this.newestId = undefined
   }
 
+  /** a card was clicked (not a button on it) */
+  onPick: ((id: string) => void) | null = null
+
+  /** ring the Pen's target */
+  select(id: string | null): void {
+    this.view.select(id)
+  }
+
   dispose(): void {
     this.stop()
     for (const f of this.off) f()
@@ -488,6 +496,12 @@ export class BoardStage {
     }, { passive: false })
     on(this.el, 'dblclick', (e: MouseEvent) => {
       if (!(e.target as Element).closest?.('.n')) this.camera.recentre()
+    })
+    on(this.world, 'click', (e: MouseEvent) => {
+      const t = e.target as Element
+      if (t.closest?.('button, a')) return
+      const id = (t.closest?.('.n') as HTMLElement | null)?.dataset.id
+      if (id) this.onPick?.(id)
     })
     on(window, 'keydown', (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === '0') {

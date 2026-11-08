@@ -1,0 +1,82 @@
+/**
+ * The Pen's local intelligence, ported from the prototype (app/lantern/lantern.html): what kind a line is (`sniff`),
+ * whether it is code (`isCode`, trial 8's shape test), a light tidy that never changes meaning (`tidy`, guarded by
+ * `keepsMeaning`), and the local Placer (`localPlace`): a line written on the problem goes to the open question it
+ * shares the most content words with (at least 2). Pure functions.
+ */
+import type { BoardState, Kind } from '../../shared/types'
+import { isCode } from '../../shared/derive'
+
+export { isCode }
+
+export type PenKind = Kind | 'question' | 'problem' | 'claim' | 'restate'
+
+/** the kinds the chip cycles through, in order */
+export const KINDS: readonly PenKind[] = [
+  'question', 'example', 'observation', 'conjecture', 'attempt', 'check', 'counter', 'reframing', 'diagram', 'claim', 'restate'
+]
+
+export function sniff(s: string, hasProblem: boolean): PenKind {
+  if (!hasProblem) return 'problem'
+  if (/^(draw|sketch|diagram|picture)\b/i.test(s)) return 'diagram'
+  if (/^(claim|answer)\s*:/i.test(s)) return 'claim'
+  if (/\?\s*$/.test(s)) return 'question'
+  if (isCode(s)) return 'attempt'
+  if (/^(but|counter)|✗|wrong|fails|breaks/i.test(s)) return 'counter'
+  if (/✓|works|passes/i.test(s)) return 'check'
+  if (/^(maybe|perhaps|i think|i bet|what if|guess|conjecture)/i.test(s)) return 'conjecture'
+  if (/^(really|so it's|it's really|it’s really|reframe|in other words)/i.test(s)) return 'reframing'
+  if (/\[.*\]|=\s*-?\d|e\.g\./.test(s)) return 'example'
+  return 'observation'
+}
+
+/** spacing, arrows and relations, a lone "i", a first capital — never a word or a number more or less */
+export function tidy(t0: string): string {
+  const t = String(t0).replace(/[ \t]+/g, ' ').trim()
+    .replace(/\s*->\s*/g, ' → ').replace(/\s*!=\s*/g, ' ≠ ').replace(/\s*<=\s*/g, ' ≤ ').replace(/\s*>=\s*/g, ' ≥ ')
+    .replace(/(^|\s)i(?=['’](m|ve|d|ll)\b)/g, '$1I')
+    .replace(/\b(can|do|did|should|could|would|will|may|must|have|am|if|so|then|when|maybe)\s+i(?=\s+[a-z]{2,})/gi, '$1 I')
+    .replace(/(^|[.!?]\s+)i(?=\s+(am|have|had|think|want|need|keep|see|know|can|will|should|could|tried|try|use|get|just|only|also|guess)\b)/g, '$1I')
+    .replace(/\s+([,.;:!?])(?=\s|$)/g, '$1')
+  return /^[a-z]{2,}\s+(?![=([])/.test(t) && !/^(nums|arr|def|let|const|for|while|if|return|print)\b/.test(t)
+    ? t.charAt(0).toUpperCase() + t.slice(1)
+    : t
+}
+
+const nums = (t: string): string => (String(t).match(/\d+(?:\.\d+)?/g) ?? []).sort().join(',')
+
+/** a rewording keeps the meaning when it keeps every number and about the same length */
+export function keepsMeaning(orig: string, next: unknown): boolean {
+  if (!next || typeof next !== 'string') return false
+  const n = next.trim()
+  return !!n && nums(orig) === nums(n) && n.length <= orig.length * 1.6 + 30 && n.length >= orig.length * 0.5
+}
+
+export const STOP: ReadonlySet<string> = new Set(
+  'the a an and or but of to in on for is are be it this that i my we can do does how what why when where which with as at by from if so not into than then there these those was were will would should could have has had me you your its about'.split(' ')
+)
+
+/** content words: lower case, no maths, no stop words, longer than 2 letters */
+export const words = (t: string): Set<string> =>
+  new Set(String(t).toLowerCase().replace(/\$[^$]*\$/g, ' ').match(/[a-z][a-z0-9]+/g)?.filter((w) => !STOP.has(w) && w.length > 2) ?? [])
+
+/** a line written on the problem goes to the open, shown question sharing the most content words (≥ 2) */
+export function localPlace(text: string, on: string, state: BoardState): string {
+  const q = state.nodes.get(on)
+  if (!q || q.type !== 'P') return on
+  const ws = words(text)
+  let best = on
+  let bs = 1
+  for (const id of state.order) {
+    const c = state.nodes.get(id)
+    if (!c || c.type !== 'q' || !c.open || !c.vis) continue
+    const cw = words(c.text)
+    let s = 0
+    ws.forEach((w) => { if (cw.has(w)) s++ })
+    if (s > bs) {
+      bs = s
+      best = c.id
+    }
+  }
+  return best
+}

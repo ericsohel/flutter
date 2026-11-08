@@ -206,3 +206,17 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 /* the top bar's "not saved" mark: small, persistent while writes fail */
 .savemark { position: fixed; z-index: 6; top: 18px; right: 18px; font: 400 12px var(--sans); color: var(--red); pointer-events: none; }
 .savemark::before { content: '●'; margin-right: 6px; font-size: 8px; vertical-align: 1px; }
+/* the Pen: one line when empty, grows to at most 180 px */
+.penwrap { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: min(600px, calc(100% - 32px)); }
+.pen { display: flex; gap: 10px; align-items: flex-end; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 12px; }
+.pen:focus-within { border-color: var(--ink3); }
+.pen textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink); font: 400 16px/1.45 var(--serif); height: 22px; max-height: 180px; padding: 0; margin: 0; tab-size: 4; overflow-y: auto; }
+.pen textarea.code { font: 400 14px/1.55 var(--mono); }
+.pen textarea::placeholder { color: var(--ink3); }
+.pen .meta { display: flex; gap: 10px; align-items: baseline; flex: none; font: 400 12px var(--sans); color: var(--ink3); }
+.pen .meta button { all: unset; cursor: pointer; font: 500 10.5px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.pen .meta button:focus-visible { color: var(--ink); border-color: var(--ink); }
+.pen .meta #on { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hint { font: 400 12px var(--sans); color: var(--ink3); text-align: center; margin-top: 6px; min-height: 15px; }
+.hint button { all: unset; cursor: pointer; color: var(--ink2); text-decoration: underline 1px; text-underline-offset: 3px; }
+@media (max-width: 640px) { .pen .meta #on { display: none; } }

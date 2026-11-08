@@ -1,0 +1,108 @@
+/**
+ * Placing a line from the Pen (the prototype's `place`, without the Claude parts — the Scribe and Flutter's reply
+ * come in Plan 2). One user action is ONE step: `beginStep()` once, then all of its ops.
+ *  - the first line is the problem (as written); `restate` rewrites it;
+ *  - the line is tidied (code and the problem are kept as written);
+ *  - `claim:` closes the target question; a claim on the problem is the learner's answer, an `answer` card (trial 4);
+ *  - a question hangs on the target (on an idea's question when the target is an idea) and becomes the target;
+ *  - an `example` with an array gets its figure; a `diagram` draws an array when it names one;
+ *  - an `attempt` that replaces a red-penned attempt `corrects` it and strikes it;
+ *  - a `counter` refutes the latest conjecture or attempt on that question;
+ *  - a line written on the problem moves to the open question it shares the most words with (`localPlace`).
+ */
+import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
+import { autoFig } from '../render/figs'
+import { isCode, localPlace, tidy, type PenKind } from './sniff'
+
+export interface PlaceSession { readonly state: BoardState; beginStep(): void; apply(op: Op): void }
+
+export interface Placed {
+  /** the Pen's target after the step */
+  target: string
+  /** the card or question this step made, if any */
+  id?: string
+  /** set when the local Placer moved the line away from where it was written */
+  movedFrom?: string
+}
+
+/** the next free user id (u1, u2, …), never one of the board's live ids */
+export function nextId(st: BoardState): string {
+  let max = 0
+  for (const id of st.nodes.keys()) {
+    const m = /^u(\d+)$/.exec(id)
+    if (m) max = Math.max(max, +m[1])
+  }
+  return 'u' + (max + 1)
+}
+
+const kidsOf = (st: BoardState, qid: string): BoardNode[] =>
+  st.order.map((id) => st.nodes.get(id)!).filter((n) => n.parent === qid && n.vis)
+
+export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, now: number = Date.now()): Placed {
+  if (!raw.trim()) return { target: on }
+  const st0 = s.state
+  const hasP = st0.nodes.has('P')
+  const code = kind === 'attempt' && isCode(raw)
+  const text = code || !hasP ? raw : tidy(raw)
+  s.beginStep()
+  const t = now
+  if (!hasP) {
+    s.apply({ t, op: 'problem', text })
+    return { target: 'P' }
+  }
+  // 'problem' is never offered once there is one; a forced one rewrites it
+  if (kind === 'restate' || kind === 'problem') {
+    s.apply({ t, op: 'restate', text })
+    return { target: on }
+  }
+  const id = nextId(st0)
+  const from = st0.nodes.has(on) ? on : 'P'
+  const fq = st0.nodes.get(from)!
+  if (kind === 'claim') {
+    const c = text.replace(/^(claim|answer)\s*:\s*/i, '')
+    if (fq.type === 'q' && fq.open) {
+      s.apply({ t, op: 'close', id: fq.id, claim: c })
+      return { target: fq.parent ?? 'P' }
+    }
+    // "claim:" on the problem is their answer to it: shown as their answer, never re-filed as a guess (trial 4)
+    if (fq.type === 'P') {
+      s.apply({ t, op: 'idea', id, on: 'P', kind: 'answer', text: c, fig: null })
+      return { target: from, id }
+    }
+    kind = 'observation'
+  }
+  const at = kind === 'question' ? from : localPlace(text, from, st0)
+  const q = st0.nodes.get(at)!
+  if (kind === 'question') {
+    s.apply({ t, op: 'question', id, parent: q.type === 'i' ? q.parent ?? 'P' : q.id, text })
+    return { target: id, id }
+  }
+  // the PenKind union has narrowed to the card kinds here
+  const k = kind as Exclude<PenKind, 'question' | 'problem' | 'claim' | 'restate'>
+  if (k === 'attempt') {
+    const old = kidsOf(st0, q.id).filter((n) => n.kind === 'attempt' && n.redpen && !n.struck).pop()
+    if (old) {
+      s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig: null })
+      s.apply({ t, op: 'rel', a: id, b: old.id, t2: 'corrects' })
+      s.apply({ t, op: 'strike', id: old.id })
+      return placed()
+    }
+  }
+  let fig: Fig | null = null
+  if (k === 'example') fig = autoFig(text)
+  if (k === 'diagram') {
+    const desc = text.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i, '')
+    const f = autoFig(desc + ' ')
+    if (f) fig = { ...f, caption: f.caption || desc }
+  }
+  s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig })
+  if (k === 'counter') {
+    const v = kidsOf(st0, q.id).filter((n) => n.kind === 'conjecture' || n.kind === 'attempt').pop()
+    if (v) s.apply({ t, op: 'rel', a: id, b: v.id, t2: 'refutes' })
+  }
+  return placed()
+
+  function placed(): Placed {
+    return at !== from ? { target: from, id, movedFrom: from } : { target: from, id }
+  }
+}

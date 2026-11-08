@@ -11,6 +11,8 @@ const fixture = (n: string): Op[] =>
 const LONG = Array.from({ length: 400 }, (_, i) => `word${i % 10}`).join(' ').slice(0, 2000)
 
 async function waitForRest(page: Page): Promise<void> {
+  // two frames first: a change made just now has not yet cleared a data-rest="1" left from before it
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('data-rest') === '1', null, { timeout: 15000 })
 }
 

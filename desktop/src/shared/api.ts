@@ -29,6 +29,8 @@ export interface FlutterApi {
 export interface FlutterTestApi {
   /** create a new board, open it, and apply `ops` to it as one step (stored first, as always) */
   loadOps(ops: import('./types').Op[]): Promise<void>
+  /** the replay's typing into the Pen (Task 10) */
+  typeInto(text: string, kind: string, signal?: AbortSignal): Promise<void>
 }
 
 declare global {

@@ -1,0 +1,260 @@
+/**
+ * The Pen: where the learner writes (ported from the prototype's Pen). Each line becomes a card on the target
+ * question, of the kind the line reads as (`sniff`), tidied but never changed in meaning (`place`).
+ *  - one line when empty; grows with the text to at most 180 px; never stays tall when emptied;
+ *  - the kind chip shows the kind and cycles on click; `on "…"` names the target;
+ *  - Enter places, Shift+Enter breaks the line; in code (an attempt) Enter breaks the line (indenting after a colon),
+ *    Enter on an empty last line or ⌘/Ctrl+Enter places; Tab inserts 4 spaces;
+ *  - ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Shift+Z, Ctrl+Y) undo and redo board steps, unless the Pen has focus and text: then
+ *    the textarea's own undo runs (the keydown is left alone, so the Edit menu's Undo role handles it). Board undo
+ *    calls preventDefault, which keeps the menu's role from firing too.
+ * `typeInto` types a line into the mounted Pen for the replay player.
+ */
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import type { BoardState } from '../../shared/types'
+import type { BoardSession } from '../model/session'
+import { place } from '../pen/place'
+import { KINDS, sniff, type PenKind } from '../pen/sniff'
+import { typeText } from '../pen/type'
+
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const MAX_H = 180
+
+const trim = (s: string, k: number): string => (s.length > k ? s.slice(0, k - 1) + '…' : s)
+const plain = (s: string): string => String(s).replace(/\$([^$]*)\$/g, '$1').replace(/\s+/g, ' ').trim()
+
+/** the Pen's target, when it can still take writing: the problem or an open, shown question */
+export function validTarget(st: BoardState, target: string): string {
+  let id: string | undefined = target
+  for (let i = 0; id && i < 64; i++) {
+    const n = st.nodes.get(id)
+    if (n && (n.type === 'P' || (n.type === 'q' && n.open && n.vis))) return id
+    id = n?.parent
+  }
+  return 'P'
+}
+
+export function onLabel(st: BoardState, target: string): string {
+  const n = st.nodes.get(target)
+  if (!n || n.type === 'P') return 'on the problem'
+  return 'on “' + trim(plain(n.text || n.kind || ''), 28) + '”'
+}
+
+interface PenControl {
+  type(text: string, kind: string, signal?: AbortSignal): Promise<void>
+  clear(): void
+}
+let control: PenControl | null = null
+
+/** type `text` into the Pen as `kind` (the replay's timing); rejects with an AbortError when `signal` aborts */
+export function typeInto(text: string, kind: string, signal?: AbortSignal): Promise<void> {
+  if (!control) return Promise.reject(new Error('The Pen is not mounted'))
+  return control.type(text, kind, signal)
+}
+/** empty the Pen (after a replayed line is placed) */
+export function clearPen(): void {
+  control?.clear()
+}
+
+interface Props {
+  session: BoardSession
+  /** a board is open (writing before that would have nowhere to go) */
+  ready: boolean
+  target: string
+  onTarget(id: string): void
+}
+
+export function Pen({ session, ready, target, onTarget }: Props) {
+  const ta = useRef<HTMLTextAreaElement>(null)
+  const kindManual = useRef<PenKind | null>(null)
+  const inserting = useRef(false)
+  const [, rerender] = useReducer((x: number) => x + 1, 0)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [lastPlace, setLastPlace] = useState<{ id: string; from: string } | null>(null)
+  const targetRef = useRef(target)
+  targetRef.current = target
+
+  // the board changes: chip, label and hint follow
+  useEffect(() => session.onChange(() => rerender()), [session])
+
+  const st = session.state
+  const hasP = st.nodes.has('P')
+  const value = ta.current?.value ?? ''
+  const kindNow = (): PenKind => kindManual.current ?? sniff(ta.current?.value ?? '', session.state.nodes.has('P'))
+  const k = kindNow()
+
+  /** size the Pen to its text: one line when empty, at most 180 px */
+  const sync = useCallback(() => {
+    const el = ta.current
+    if (!el) return
+    el.style.height = '22px'
+    el.style.height = el.value ? Math.min(MAX_H, el.scrollHeight) + 'px' : ''
+    rerender()
+  }, [])
+  useLayoutEffect(() => { sync() }, [sync])
+
+  /** insert at the caret as typing would (so the textarea's own undo has it) */
+  const insert = (s: string) => {
+    const el = ta.current!
+    inserting.current = true
+    try {
+      if (!document.execCommand('insertText', false, s)) el.setRangeText(s, el.selectionStart, el.selectionEnd, 'end')
+    } finally {
+      inserting.current = false
+    }
+    sync()
+  }
+
+  const commit = () => {
+    const el = ta.current
+    if (!el || !session.boardId) return
+    const v = el.value.replace(/\s+$/, '')
+    if (!v.trim()) return
+    const kind = kindNow()
+    el.value = ''
+    kindManual.current = null
+    setFlash(null)
+    sync()
+    const r = place(session, v, kind, validTarget(session.state, targetRef.current))
+    onTarget(r.target)
+    setLastPlace(r.movedFrom && r.id ? { id: r.id, from: r.movedFrom } : null)
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return
+    const el = e.currentTarget
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      insert('    ')
+      return
+    }
+    if (e.key !== 'Enter') return
+    const code = kindNow() === 'attempt'
+    if (code && !(e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      const s = el.selectionStart
+      const before = el.value.slice(0, s)
+      const line = before.split('\n').pop() ?? ''
+      if (!line.trim() && before.endsWith('\n')) return commit()
+      const ind = (line.match(/^\s*/) ?? [''])[0] + (/:\s*$/.test(line) ? '    ' : '')
+      insert('\n' + ind)
+      return
+    }
+    if (e.shiftKey && !code) return // a new line
+    e.preventDefault()
+    commit()
+  }
+
+  const onInput = () => {
+    if (!inserting.current) kindManual.current = null
+    setLastPlace(null)
+    setFlash(null)
+    sync()
+  }
+
+  const cycle = () => {
+    kindManual.current = KINDS[(KINDS.indexOf(kindNow()) + 1) % KINDS.length]
+    sync()
+  }
+
+  // ⌘Z / ⇧⌘Z: the board's steps, unless the Pen has focus and text (its own undo)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || !(e.metaKey || e.ctrlKey)) return
+      const key = e.key.toLowerCase()
+      const redoY = !MAC && e.ctrlKey && key === 'y'
+      if (key !== 'z' && !redoY) return
+      const el = ta.current
+      const a = document.activeElement
+      if (a === el && el?.value) return
+      // any other text field keeps its own undo
+      if (a !== el && a instanceof HTMLElement && (a.isContentEditable || a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)) return
+      e.preventDefault()
+      setLastPlace(null)
+      if (e.shiftKey || redoY) {
+        if (!session.canRedo) return setFlash('Nothing to redo.')
+        session.redo()
+        setFlash('Redone.')
+      } else {
+        if (!session.canUndo) return setFlash('Nothing to undo.')
+        session.undo()
+        setFlash('Undone. ' + (MAC ? '⇧⌘Z' : 'Ctrl+Shift+Z') + ' brings it back.')
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [session])
+
+  // the replay player types through the Pen
+  useEffect(() => {
+    control = {
+      type: async (text, kind, signal) => {
+        const el = ta.current
+        if (!el) throw new Error('The Pen is not mounted')
+        kindManual.current = (KINDS as readonly string[]).includes(kind) || kind === 'answer' ? (kind as PenKind) : null
+        el.value = ''
+        setLastPlace(null)
+        sync()
+        await typeText(text, (v) => { el.value = v; sync() }, { signal })
+      },
+      clear: () => {
+        const el = ta.current
+        if (!el) return
+        el.value = ''
+        kindManual.current = null
+        sync()
+      }
+    }
+    return () => { control = null }
+  }, [sync])
+
+  const putBack = () => {
+    if (!lastPlace) return
+    session.beginStep()
+    session.apply({ t: Date.now(), op: 'move', id: lastPlace.id, to: lastPlace.from })
+    setLastPlace(null)
+  }
+
+  const moved = lastPlace && !value ? st.nodes.get(lastPlace.id) : undefined
+  const movedTo = moved?.parent ? st.nodes.get(moved.parent) : undefined
+  let hint: React.ReactNode
+  if (flash) hint = flash
+  else if (moved && movedTo)
+    hint = (
+      <>
+        {'Placed on “' + trim(movedTo.type === 'P' ? 'the problem' : plain(movedTo.text), 34) + '” because it shares words with that question. '}
+        <button type="button" onClick={putBack}>put it back</button>
+      </>
+    )
+  else if (!hasP) hint = 'Write what you want to understand or solve, then press Enter.'
+  else if (k === 'attempt' && value) hint = 'Code: Enter for a new line, ' + (MAC ? '⌘' : 'Ctrl') + '+Enter to place it.'
+  else
+    hint = 'Enter places it. End with ? to open a question, start with “draw” for a diagram, “claim:” to close a question. ' +
+      (MAC ? '⌘Z' : 'Ctrl+Z') + ' undoes a step.'
+
+  return (
+    <div className="penwrap" data-ready={ready ? '1' : '0'}>
+      <div className="pen">
+        <textarea
+          id="pen"
+          ref={ta}
+          rows={1}
+          autoFocus
+          spellCheck
+          className={k === 'attempt' ? 'code' : ''}
+          placeholder="Write a question, an example, an attempt…"
+          aria-label="The Pen"
+          onKeyDown={onKeyDown}
+          onInput={onInput}
+        />
+        <div className="meta">
+          <button id="kind" type="button" title="Change the kind" onMouseDown={(e) => e.preventDefault()} onClick={cycle}>
+            {value ? k : hasP ? 'idea' : 'problem'}
+          </button>
+          <span id="on">{onLabel(st, validTarget(st, target))}</span>
+        </div>
+      </div>
+      <div className="hint" id="hint">{hint}</div>
+    </div>
+  )
+}

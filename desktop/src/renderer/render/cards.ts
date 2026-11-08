@@ -123,6 +123,8 @@ export class BoardView {
   private cards = new Map<string, Card>()
   private ro: ResizeObserver
   private byEl = new WeakMap<Element, Card>()
+  /** the Pen's target question (drawn with a ring) */
+  private selected: string | null = null
 
   constructor(private root: HTMLElement) {
     this.ro = new ResizeObserver((entries) => {
@@ -174,13 +176,28 @@ export class BoardView {
           c.html = m.html
         }
       }
-      const cls = 'n ' + c.mcls + (c.spring ? '' : ' wait')
-      if (cls !== c.cls) {
-        c.el.className = cls
-        c.cls = cls
-      }
+      this.restyle(c)
     }
     for (const [id, c] of this.cards) if (!seen.has(id)) this.retire(c)
+  }
+
+  /** mark the Pen's target (null: none) */
+  select(id: string | null): void {
+    if (id === this.selected) return
+    const was = this.selected
+    this.selected = id
+    for (const x of [was, id]) {
+      const c = x ? this.cards.get(x) : undefined
+      if (c) this.restyle(c)
+    }
+  }
+
+  private restyle(c: Card): void {
+    const cls = 'n ' + c.mcls + (c.id === this.selected ? ' sel' : '') + (c.spring ? '' : ' wait')
+    if (cls !== c.cls) {
+      c.el.className = cls
+      c.cls = cls
+    }
   }
 
   /** layout targets (card centres, world px) */
@@ -191,8 +208,7 @@ export class BoardView {
       if (!c.spring) {
         c.spring = new Spring2(p.x, p.y)
         c.dirty = true
-        c.cls = c.cls.replace(' wait', '')
-        c.el.className = c.cls
+        this.restyle(c)
         this.positions.set(id, { x: p.x, y: p.y, w: c.w, h: c.h })
       } else c.spring.setTarget(p.x, p.y)
     }
