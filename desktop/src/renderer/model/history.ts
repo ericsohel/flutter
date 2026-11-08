@@ -1,10 +1,6 @@
-import type { Op } from '../../shared/types'
+import type { HistoryChange, Op, StoredOp } from '../../shared/types'
 
-/** `dead`: the step was undone and then branched away from (a new step began); it can never be redone. Dead ops are also `undone`. */
-export interface StoredOp { seq: number; step: number; undone: boolean; dead: boolean; op: Op }
-
-/** `added`: a newly appended op. `flipped`: seqs whose `undone` or `dead` changed. */
-export interface HistoryChange { added?: StoredOp; flipped?: number[] }
+export type { StoredOp, HistoryChange }
 
 /**
  * Groups ops into user steps. Undo/redo only flip the `undone` flag; ops are never deleted.

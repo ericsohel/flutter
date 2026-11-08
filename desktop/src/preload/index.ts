@@ -1,5 +1,18 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { FlutterApi } from '../shared/api'
 
-const api = {}
+const inv = <T>(ch: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(ch, ...a) as Promise<T>
+
+const api: FlutterApi = {
+  store: {
+    listBoards: () => inv('store:listBoards'),
+    createBoard: (title) => inv('store:createBoard', title),
+    appendOps: (id, ops) => inv('store:appendOps', id, ops),
+    setFlags: (id, seqs, flags) => inv('store:setFlags', id, seqs, flags),
+    loadBoard: (id) => inv('store:loadBoard', id),
+    renameBoard: (id, title) => inv('store:renameBoard', id, title),
+    deleteBoard: (id) => inv('store:deleteBoard', id)
+  }
+}
 
 contextBridge.exposeInMainWorld('flutter', api)

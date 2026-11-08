@@ -1,0 +1,126 @@
+import Database from 'better-sqlite3'
+import { randomUUID } from 'node:crypto'
+import type { BoardMeta } from '../shared/api'
+import { derive } from '../renderer/model/derive'
+import type { BoardNode, BoardState, Op, StoredOp } from '../shared/types'
+
+export type { BoardMeta }
+
+/** A derived state is stored every this many ops. */
+export const SNAPSHOT_EVERY = 200
+
+type OpRow = { seq: number; step: number; undone: number; json: string }
+
+/** Flags are stored in the `undone` column: 0 = live, 1 = undone, 2 = dead (dead implies undone). */
+const flagsToInt = (f: { undone: boolean; dead: boolean }): number => (f.dead ? 2 : f.undone ? 1 : 0)
+
+/** `BoardState.nodes` is a Map, so it is serialised as entries. */
+export function serializeState(s: BoardState): string {
+  return JSON.stringify({ ...s, nodes: [...s.nodes.entries()] })
+}
+export function parseState(json: string): BoardState {
+  const o = JSON.parse(json) as Omit<BoardState, 'nodes'> & { nodes: [string, BoardNode][] }
+  return { ...o, nodes: new Map(o.nodes) }
+}
+
+export class Store {
+  private db: Database.Database
+
+  constructor(file: string) {
+    this.db = new Database(file)
+    this.db.pragma('journal_mode = WAL')
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT);
+      CREATE TABLE IF NOT EXISTS ops(board_id TEXT, seq INT, step INT, undone INT, json TEXT, PRIMARY KEY(board_id, seq));
+      CREATE TABLE IF NOT EXISTS snapshots(board_id TEXT, seq INT, json TEXT);
+      CREATE INDEX IF NOT EXISTS snapshots_board ON snapshots(board_id, seq);
+    `)
+  }
+
+  close(): void { this.db.close() }
+
+  journalMode(): string { return String(this.db.pragma('journal_mode', { simple: true })) }
+
+  listBoards(): BoardMeta[] {
+    return this.db.prepare('SELECT id, title, created, updated FROM boards ORDER BY updated DESC, created DESC').all() as BoardMeta[]
+  }
+
+  createBoard(title: string): BoardMeta {
+    const now = Date.now()
+    const meta: BoardMeta = { id: randomUUID(), title, created: now, updated: now }
+    this.db.prepare('INSERT INTO boards(id, title, created, updated) VALUES(?,?,?,?)').run(meta.id, title, now, now)
+    return meta
+  }
+
+  renameBoard(id: string, title: string): void {
+    this.db.prepare('UPDATE boards SET title=?, updated=? WHERE id=?').run(title, Date.now(), id)
+  }
+
+  deleteBoard(id: string): void {
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM ops WHERE board_id=?').run(id)
+      this.db.prepare('DELETE FROM snapshots WHERE board_id=?').run(id)
+      this.db.prepare('DELETE FROM boards WHERE id=?').run(id)
+    })()
+  }
+
+  appendOps(boardId: string, ops: StoredOp[]): void {
+    if (!ops.length) return
+    this.db.transaction(() => {
+      const count = this.db.prepare('SELECT COUNT(*) c FROM ops WHERE board_id=?')
+      const ins = this.db.prepare('INSERT INTO ops(board_id, seq, step, undone, json) VALUES(?,?,?,?,?)')
+      let n = (count.get(boardId) as { c: number }).c
+      const crossed: number[] = []
+      for (const s of ops) {
+        ins.run(boardId, s.seq, s.step, flagsToInt(s), JSON.stringify(s.op))
+        n += 1
+        if (n % SNAPSHOT_EVERY === 0) crossed.push(s.seq)
+      }
+      for (const seq of crossed) this.writeSnapshot(boardId, seq)
+      this.touch(boardId)
+    })()
+  }
+
+  /** Replaces the old `setUndone`: dead implies undone. Snapshots at or after the lowest flipped seq are dropped. */
+  setFlags(boardId: string, seqs: number[], flags: { undone: boolean; dead: boolean }): void {
+    if (!seqs.length) return
+    const v = flagsToInt(flags)
+    this.db.transaction(() => {
+      const up = this.db.prepare('UPDATE ops SET undone=? WHERE board_id=? AND seq=?')
+      for (const q of seqs) up.run(v, boardId, q)
+      this.db.prepare('DELETE FROM snapshots WHERE board_id=? AND seq>=?').run(boardId, Math.min(...seqs))
+      this.touch(boardId)
+    })()
+  }
+
+  loadBoard(boardId: string): StoredOp[] {
+    const rows = this.db.prepare('SELECT seq, step, undone, json FROM ops WHERE board_id=? ORDER BY seq').all(boardId) as OpRow[]
+    return rows.map(rowToStored)
+  }
+
+  /** Latest still-valid snapshot: the derived state of the live ops with seq <= `seq`. */
+  latestSnapshot(boardId: string): { seq: number; state: BoardState } | null {
+    const r = this.db.prepare('SELECT seq, json FROM snapshots WHERE board_id=? ORDER BY seq DESC LIMIT 1').get(boardId) as
+      | { seq: number; json: string } | undefined
+    return r ? { seq: r.seq, state: parseState(r.json) } : null
+  }
+
+  snapshotSeqs(boardId: string): number[] {
+    return (this.db.prepare('SELECT seq FROM snapshots WHERE board_id=? ORDER BY seq').all(boardId) as { seq: number }[]).map((r) => r.seq)
+  }
+
+  private writeSnapshot(boardId: string, seq: number): void {
+    const rows = this.db.prepare('SELECT seq, step, undone, json FROM ops WHERE board_id=? AND seq<=? AND undone=0 ORDER BY seq').all(boardId, seq) as OpRow[]
+    const state = derive(rows.map((r) => JSON.parse(r.json) as Op))
+    this.db.prepare('DELETE FROM snapshots WHERE board_id=? AND seq=?').run(boardId, seq)
+    this.db.prepare('INSERT INTO snapshots(board_id, seq, json) VALUES(?,?,?)').run(boardId, seq, serializeState(state))
+  }
+
+  private touch(boardId: string): void {
+    this.db.prepare('UPDATE boards SET updated=? WHERE id=?').run(Date.now(), boardId)
+  }
+}
+
+function rowToStored(r: OpRow): StoredOp {
+  return { seq: r.seq, step: r.step, undone: r.undone >= 1, dead: r.undone === 2, op: JSON.parse(r.json) as Op }
+}
