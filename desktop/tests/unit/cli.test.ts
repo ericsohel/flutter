@@ -56,6 +56,7 @@ describe('runClaude', () => {
     expect(CLAUDE_ARGS).toEqual([
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--strict-mcp-config',
       '--setting-sources', '', '--no-session-persistence', '--disable-slash-commands',
+      '--tools', '', '--system-prompt', 'You are a component inside a learning app. Follow the instructions in the message exactly and reply with only what it asks for.',
       '--disallowedTools', 'Bash,Edit,Write,Read,WebFetch,WebSearch,Glob,Grep,Task,NotebookEdit'
     ])
   })

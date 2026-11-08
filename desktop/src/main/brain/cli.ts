@@ -11,13 +11,19 @@ export class CliError extends Error {
   constructor(readonly code: AskFailure, message: string) { super(message); this.name = 'CliError' }
 }
 
+/** replaces Claude Code's own system prompt: the agent's prompt carries all the instructions */
+export const SYSTEM_PROMPT =
+  'You are a component inside a learning app. Follow the instructions in the message exactly and reply with only what it asks for.'
+
 /** after `-p --model <model>`: the trial bridge's flags (S30-34) with text output swapped for streaming, and each
  *  call kept apart from the person's own Claude Code setup: no user/project settings or hooks, no skills or slash
- *  commands, no session file (the OAuth login still works; `--bare` would drop it). `--disallowedTools` takes a
- *  list, so it stays last. */
+ *  commands, no session file (the OAuth login still works; `--bare` would drop it). No tools and a one-line system
+ *  prompt in place of Claude Code's own: a call is the agent's prompt and little else (about 0.9k tokens of input
+ *  on "say hi", from 32k). `--disallowedTools` takes a list, so it stays last. */
 export const CLAUDE_ARGS: readonly string[] = [
   '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--strict-mcp-config',
   '--setting-sources', '', '--no-session-persistence', '--disable-slash-commands',
+  '--tools', '', '--system-prompt', SYSTEM_PROMPT,
   '--disallowedTools', 'Bash,Edit,Write,Read,WebFetch,WebSearch,Glob,Grep,Task,NotebookEdit'
 ]
 
