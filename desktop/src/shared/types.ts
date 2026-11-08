@@ -1,0 +1,82 @@
+export type Kind = 'answer' | 'example' | 'observation' | 'conjecture' | 'attempt' | 'check' | 'counter' | 'reframing' | 'diagram'
+export type Shape = 'fan' | 'chain' | 'stack' | 'split'
+export type LinkType = 'serves' | 'sub' | 'uses' | 'refutes' | 'corrects' | 'opens'
+
+/** Figure elements, as drawn by the prototype's figSVG. */
+interface FigStyle { hl?: boolean | number; red?: boolean | number; dim?: boolean | number; dash?: boolean | number }
+export type FigEl =
+  | ({ t: 'line'; x1: number; y1: number; x2: number; y2: number } & FigStyle)
+  | ({ t: 'arrow'; x1: number; y1: number; x2: number; y2: number } & FigStyle)
+  | ({ t: 'circle'; cx: number; cy: number; r: number } & FigStyle)
+  | ({ t: 'ellipse'; cx: number; cy: number; rx: number; ry: number } & FigStyle)
+  | ({ t: 'dot'; cx: number; cy: number } & FigStyle)
+  | ({ t: 'rect'; x: number; y: number; w: number; h: number } & FigStyle)
+  | ({ t: 'path'; d: string } & FigStyle)
+  | ({
+      t: 'text'; x: number; y: number; s: string | number
+      anchor?: 'start' | 'middle' | 'end'; size?: number; mono?: boolean | number; italic?: boolean | number
+    } & FigStyle)
+
+export interface Fig { w: number; h: number; els: FigEl[]; caption?: string; kind?: string }
+
+interface T { t: number }
+export type Op =
+  | ({ op: 'problem'; text: string } & T)
+  | ({ op: 'restate'; text: string } & T)
+  | ({ op: 'question'; id: string; parent: string; text: string } & T)
+  | ({ op: 'idea'; id: string; on: string; kind: Kind; text: string; fig?: Fig | null } & T)
+  | ({ op: 'rel'; a: string; b: string; t2: LinkType } & T)
+  | ({ op: 'sig'; id: string; ch: string } & T)
+  | ({ op: 'strike'; id: string } & T)
+  | ({ op: 'close'; id: string; claim: string } & T)
+  | ({ op: 'suggest'; id: string; claim: string } & T)
+  | ({ op: 'think'; at: string; text: string; tone?: string | null; red?: boolean; fig?: Fig | null } & T)
+  | ({ op: 'redpen'; id: string; line: string; text: string } & T)
+  | ({ op: 'run'; id: string } & T)
+  | ({ op: 'out'; id: string; out: string; err?: boolean } & T)
+  | ({ op: 'text'; id: string; text: string } & T)
+  | ({ op: 'move'; id: string; to: string } & T)
+  | ({ op: 'kind'; id: string; kind: Kind } & T)
+  | ({ op: 'shape'; q: string; shape: Shape; order?: string[] | null; against?: string[] | null; mine?: boolean } & T)
+  | ({ op: 'fig'; id: string; fig: Fig } & T)
+  | ({ op: 'livefig'; key: string; fig: Fig } & T)
+  | ({ op: 'from'; q: string; from: string } & T)
+  | ({ op: 'phase'; p: string } & T)
+
+export interface BoardNode {
+  id: string
+  type: 'P' | 'q' | 'i'
+  parent?: string
+  from?: string
+  kind?: Kind
+  text: string
+  src?: string
+  out?: string
+  err?: boolean
+  open?: boolean
+  claim?: string
+  struck?: boolean
+  refuted?: boolean
+  redpen?: boolean
+  shape?: Shape
+  order?: string[]
+  against?: string[]
+  shapeMine?: boolean
+  fig?: Fig
+  orig?: string
+  sig?: string
+  folded?: string[]
+  vis: boolean
+}
+
+export interface Link { a: string; b: string; t: LinkType }
+export interface Note { at: string; text: string; tone?: string; red?: boolean; fig?: Fig; t: number }
+
+export interface BoardState {
+  nodes: Map<string, BoardNode>
+  order: string[]
+  links: Link[]
+  notes: Note[]
+  phase: string
+  liveFigs: Record<string, Fig>
+}
