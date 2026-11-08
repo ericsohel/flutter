@@ -39,7 +39,11 @@ const scribe = by.scribe.map((r) => {
   const m = r.prompt.match(/The line, exactly as sent: "([\s\S]*?)"\nThey sent it/)
   let next = null
   try { next = JSON.parse(r.text.match(/[\[{][\s\S]*[\]}]/)[0]).text } catch { /* keep null */ }
-  return { i: r.i, raw: m ? m[1] : null, next, expected: m ? ref(m[1], next) : null }
+  // the board the Scribe saw (the card itself is left out of it), where the line was sent and the page's guess, and
+  // the whole reply: the Scribe's tests rebuild the board and check every reply's ops
+  const board = (r.prompt.match(/Problem and board \(ids with #\):\n([\s\S]*?)\n\nThe line, exactly as sent/) || [])[1] ?? null
+  const from = (r.prompt.match(/They sent it while on #(\S+?)\. The page guessed kind: (\w+)\./) || [])
+  return { i: r.i, raw: m ? m[1] : null, next, expected: m ? ref(m[1], next) : null, board, from: from[1] ?? null, localKind: from[2] ?? null, text: r.text }
 })
 writeFileSync(join(out, 'scribe.json'), JSON.stringify(scribe))
 // the other roles: the first 20 rows of each
