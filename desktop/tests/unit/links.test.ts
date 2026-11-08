@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { drawLinks, LinkRouter, planRoutes, type LinkCtx, type Placed } from '../../src/renderer/render/links'
+import { drawLeader, drawLinks, LinkRouter, planRoutes, type LeaderCtx, type LinkCtx, type Placed } from '../../src/renderer/render/links'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
 
@@ -241,5 +241,58 @@ describe('drawLinks', () => {
     // a new state (a new op) also routes again
     router.plan(derive(ops([{ op: 'problem', text: 'p' }])), 2, () => target)
     expect(router.computes).toBe(3)
+  })
+})
+
+/** Task 9: the leader from Flutter's current note to its card (screen px; the card at its drawn place) */
+describe('leader line', () => {
+  const COL = { ink: 'INK', ink2: 'INK2', ink3: 'INK3', red: 'RED', rule: 'RULE' }
+  function lrec() {
+    const r = rec()
+    const dots: { x: number; y: number; r: number; fill: string }[] = []
+    let arc: number[] = []
+    const ctx: LeaderCtx = Object.assign(r.ctx, {
+      fillStyle: '' as string | CanvasGradient | CanvasPattern,
+      arc: (x: number, y: number, rr: number) => { arc = [x, y, rr] },
+      fill: () => { dots.push({ x: arc[0], y: arc[1], r: arc[2], fill: String(ctx.fillStyle) }) }
+    })
+    return { ctx, paths: r.paths, dots }
+  }
+  // a card centred at world (100, 50), 200 × 60; camera x 10, y 20, scale 1
+  const card: Placed = { x: 100, y: 50, w: 200, h: 60 }
+  const cam = { x: 10, y: 20, s: 1 }
+
+  it('dotted 0.8 px in --ink3, from the note\'s left edge to the card\'s right edge, a 2 px dot at the card', () => {
+    const { ctx, paths, dots } = lrec()
+    drawLeader(ctx, { id: 'u1', red: false, x: 1130, y: 120, wide: true }, card, cam, COL)
+    expect(paths).toHaveLength(1)
+    expect(paths[0].style).toBe('INK3')
+    expect(paths[0].width).toBeCloseTo(0.8)
+    expect(paths[0].dash).toEqual([1, 4])
+    expect(paths[0].segs[0].c).toEqual([1130, 120])
+    // the card's right edge + 8, at its centre line: (100 + 100) + 10 + 8, 50 + 20
+    expect(paths[0].pts.at(-1)).toEqual([218, 70])
+    expect(dots).toEqual([{ x: 218, y: 70, r: 2, fill: 'INK3' }])
+  })
+
+  it('red for a red-pen note', () => {
+    const { ctx, paths, dots } = lrec()
+    drawLeader(ctx, { id: 'u1', red: true, x: 1130, y: 120, wide: true }, card, cam, COL)
+    expect(paths[0].style).toBe('RED')
+    expect(dots[0].fill).toBe('RED')
+  })
+
+  it('hidden when the card is not to the left of the note, or not drawn', () => {
+    const { ctx, paths, dots } = lrec()
+    drawLeader(ctx, { id: 'u1', red: false, x: 230, y: 120, wide: true }, card, cam, COL)
+    drawLeader(ctx, { id: 'u1', red: false, x: 1130, y: 120, wide: true }, undefined, cam, COL)
+    expect(paths).toEqual([])
+    expect(dots).toEqual([])
+  })
+
+  it('a narrow window: from the note\'s top to below the card', () => {
+    const { ctx, paths } = lrec()
+    drawLeader(ctx, { id: 'u1', red: false, x: 300, y: 700, wide: false }, card, cam, COL)
+    expect(paths[0].pts.at(-1)).toEqual([110, 108])
   })
 })

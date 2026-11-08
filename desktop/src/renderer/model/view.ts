@@ -10,15 +10,22 @@ import { focusGroup, subjectCard, surroundings } from './subject'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
-import { Camera, type Box, type FocusCause, type KeepOut } from '../motion/camera'
+import { Camera, solid, type Box, type FocusCause, type KeepOut } from '../motion/camera'
 import { startLoop } from '../motion/loop'
 import { frameMeter } from '../motion/meter'
 import { BoardView } from '../render/cards'
-import { drawLinks, LinkRouter, type LinkColors } from '../render/links'
+import { drawLeader, drawLinks, LinkRouter, type LinkColors } from '../render/links'
 
-/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window while it is shown (not
- *  yet: Plan 2 draws it; until then the camera uses the whole width, so a board is not cut beside an empty margin) */
-export const keepOut = (w: number, margin = false): KeepOut => ({ top: 64, bottom: 140, right: margin && w > 760 ? 310 : 0 })
+/** Flutter's margin on a wide window: 310 px (250 px content, padding 8/20/8/40) */
+export const MARGIN_W = 310
+/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window while it is shown. The
+ *  margin floats over the board's right edge (Eric, 2026-11-08): only the subject is kept clear of it, and a board
+ *  that fits left of it is centred there (camera.ts `float`) */
+export const keepOut = (w: number, margin = false): KeepOut => ({ top: 64, bottom: 140, right: 0, float: margin && w > 760 ? MARGIN_W : 0 })
+
+/** Flutter's current note and the card it is about: the leader line runs from the note's left edge (`x`, `y`, screen
+ *  px; on a narrow window its top centre, `wide` false) to the card's right edge (below it when narrow) */
+export interface Leader { id: string; red: boolean; x: number; y: number; wide: boolean }
 /** a layout result still not back after this long is given up on (a new request is queued behind it) */
 const LAYOUT_STALL_MS = 1000
 const MIN_SCALE = 0.9
@@ -41,8 +48,8 @@ function readColors(): LinkColors {
 }
 
 export class BoardStage {
-  /** Flutter's margin is drawn at the right of a wide window (its width is then kept clear by the camera) */
-  static marginShown = false
+  /** Flutter's margin is drawn at the right of a wide window (the subject is kept clear of it, see keepOut) */
+  static marginShown = true
   readonly el: HTMLElement
   private world: HTMLElement
   private canvas: HTMLCanvasElement
@@ -122,7 +129,7 @@ export class BoardStage {
 
   /** world (0, 0), where the problem sits, at the centre of the visible area, at scale 1 */
   private static homeCamera(): Camera {
-    const ko = keepOut(innerWidth, BoardStage.marginShown)
+    const ko = solid(keepOut(innerWidth, BoardStage.marginShown))
     return new Camera(innerWidth, innerHeight, {
       x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
     })
@@ -151,7 +158,7 @@ export class BoardStage {
   /** a test hook: the camera's state, the card it frames and the visible area */
   cameraState(): CameraState {
     const c = this.camera
-    const ko = keepOut(innerWidth, BoardStage.marginShown)
+    const ko = solid(keepOut(innerWidth, BoardStage.marginShown))
     return {
       x: c.x, y: c.y, s: c.s, target: c.targetView, hold: c.userHold, overview: c.overviewOn, subject: this.subjectId,
       area: { x: 0, y: ko.top, w: innerWidth - ko.right, h: innerHeight - ko.top - ko.bottom }
@@ -175,6 +182,30 @@ export class BoardStage {
   select(id: string | null): void {
     this.view.select(id)
   }
+
+  /** the person clicked Flutter's note about card `id`: one glide centres it left of the margin, and holds there */
+  lookAt(id: string): void {
+    const b = this.view.cardBox(id)
+    if (!b) return
+    this.camera.lookAt(b, keepOut(innerWidth, BoardStage.marginShown), this.session.state.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE)
+  }
+
+  /** the leader line from Flutter's current note to its card (null: none); drawn with the links, at the cards'
+   *  drawn places */
+  leader(l: Leader | null): void {
+    const o = this.lead
+    if (o === l || (o && l && o.id === l.id && o.red === l.red && o.x === l.x && o.y === l.y && o.wide === l.wide)) return
+    this.lead = l
+    this.linksDirty = true
+  }
+  private lead: Leader | null = null
+
+  /** run `fn(dt)` on every frame, after the board (Flutter's sprite); returns an unsubscribe */
+  onFrame(fn: (dt: number) => void): () => void {
+    this.frameFns.add(fn)
+    return () => { this.frameFns.delete(fn) }
+  }
+  private frameFns = new Set<(dt: number) => void>()
 
   /** the cards waiting on the Scribe show `tidying…` */
   tidying(ids: ReadonlySet<string>): void {
@@ -203,6 +234,7 @@ export class BoardStage {
       this.cam.s = s
     }
     if (camMoved || this.view.drew || this.linksDirty) this.drawLinks()
+    for (const fn of this.frameFns) fn(dt)
     const rest = !camMoving && !cardsMoving && !camMoved && !this.view.drew && !this.needLayout && !this.inFlight
     if (rest !== this.rest) {
       this.rest = rest
@@ -224,6 +256,10 @@ export class BoardStage {
     c.lineCap = 'round'
     const st = this.session.state
     drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()))
+    if (this.lead) {
+      c.setTransform(d, 0, 0, d, 0, 0)
+      drawLeader(c, this.lead, this.view.positions.get(this.lead.id), this.cam, this.colors)
+    }
   }
 
   private requestLayout(now: number): void {

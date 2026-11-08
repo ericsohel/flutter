@@ -16,12 +16,18 @@ export interface Box {
   w: number
   h: number
 }
-/** screen px hidden by chrome: the top bar, the Pen, Flutter's margin */
+/** screen px hidden by chrome: the top bar, the Pen, and at the right what is always kept clear (`right`). `float`:
+ *  Flutter's margin floating over the board's right edge (Task 9) — only the subject is kept clear of it, and a board
+ *  that fits left of it is centred there; the rest of a bigger board may run under it (the close-up look). */
 export interface KeepOut {
   top: number
   bottom: number
   right: number
+  float?: number
 }
+/** the keep-out with a floating margin made solid: what the subject must stay clear of */
+export const solid = (ko: KeepOut): KeepOut =>
+  ko.float ? { top: ko.top, bottom: ko.bottom, right: ko.right + ko.float } : ko
 /**
  * Why the camera is asked to frame: it decides who may move it.
  * - 'person': the person's own action (writing a line, undo or redo, opening a board). It may break a hold on the
@@ -174,7 +180,7 @@ export class Camera {
     if (cause === 'person' || cause === 'auto') this.corrections = 0
     if (this.userHold) {
       // the person's hand wins: only their own change, with its subject off-screen, takes the camera back
-      if (cause === 'person' && !this.visible(opts.subject ?? box, this.targetView, opts.keepOut, 0)) this.userHold = false
+      if (cause === 'person' && !this.visible(opts.subject ?? box, this.targetView, solid(opts.keepOut), 0)) this.userHold = false
       else return
     }
     this.frame(box, opts)
@@ -185,7 +191,19 @@ export class Camera {
     this.last = null
     this.userHold = false
     if (this.inOverview) { this.inOverview = false; this.saved = null }
-    this.aim(0, 0, 1, keepOut, MAX_ZOOM_RATE)
+    this.aim(0, 0, 1, solid(keepOut), MAX_ZOOM_RATE)
+  }
+
+  /**
+   * The person asked to see a card (a click on Flutter's note about it): one glide that centres it in the visible
+   * area (left of the margin) at the current scale, raised to `minScale` if below it. Like a pan by hand, the camera
+   * then holds there until recentre or the person's own change off-screen.
+   */
+  lookAt(b: Box, keepOut: KeepOut, minScale: number): void {
+    if (this.inOverview) { this.inOverview = false; this.saved = null }
+    this.userHold = true
+    const s = Math.min(USER_ZOOM_MAX, Math.max(minScale, Math.exp(this.lt[0])))
+    this.aim(b.x + b.w / 2, b.y + b.h / 2, s, solid(keepOut), MAX_ZOOM_RATE)
   }
 
   /** a drag or two-finger scroll, in screen px: moves at once and stops any glide */
@@ -233,7 +251,7 @@ export class Camera {
       if (!board) return
       this.inOverview = true
       this.saved = { c: [...this.ct], l: this.lt[0] }
-      const ko = this.last!.opts.keepOut
+      const ko = solid(this.last!.opts.keepOut)
       const s = Math.min(1, this.fitScale(board, ko))
       this.aim(board.x + board.w / 2, board.y + board.h / 2, s, ko, USER_ZOOM_RATE)
     } else {
@@ -293,7 +311,11 @@ export class Camera {
   // ---- framing ----
 
   private frame(box: Box, opts: FocusOpts, zoomRate = MAX_ZOOM_RATE): void {
-    const ko = opts.keepOut
+    // a floating margin (Task 9): framing and centring use the space left of it, as with a solid margin, so a board
+    // that fits there is centred there and a bigger one leads with the subject's group and the problem; but only the
+    // subject must stay clear of it: what is framed may run on under it without asking for a move (the close-up look)
+    const ko = solid(opts.keepOut)
+    const coreKo: KeepOut = opts.keepOut.float ? { top: ko.top, bottom: ko.bottom, right: opts.keepOut.right } : ko
     const area = this.area(ko)
     if (area.w < 2 * MARGIN || area.h < 2 * MARGIN) return // the chrome covers the window: nothing to frame into
     let cause = opts.cause ?? 'auto'
@@ -301,7 +323,7 @@ export class Camera {
     const dest = this.targetView
     const subject = opts.subject ?? box
     const readable = dest.s >= opts.minScale - 1e-9
-    const f = this.framing(box, opts)
+    const f = this.framing(box, { ...opts, keepOut: ko })
     // a reshape (no new subject) that leaves a board shown whole off-centre: re-centre it, in one glide
     const reshape = cause === 'layout' || cause === 'settle'
     const recentre = reshape && readable && f.set === opts.board && this.offCentre(f.set, dest, ko) > RECENTRE_PX
@@ -309,7 +331,8 @@ export class Camera {
     if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0) && !recentre) return
     // comfort: where we are (or are heading) already shows what is framed, readably: stay still
     const comfort = f.margin >= MARGIN ? COMFORT : f.margin / 2
-    if (readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
+    const core = f.set === opts.board ? ko : coreKo // a board shown whole stays whole left of the margin
+    if (readable && this.visible(f.core, dest, core, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
     if (cause === 'settle') this.corrections++
     // centre the framed set; one larger than the view shows its top-left part (where the subject leads)
     const hw = Math.max(0, (area.w / 2 - f.margin) / f.s)

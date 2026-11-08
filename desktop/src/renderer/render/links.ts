@@ -386,3 +386,46 @@ export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string,
   }
   ctx.globalAlpha = 1
 }
+
+/** what the leader line also needs: the dot at the card */
+export interface LeaderCtx extends LinkCtx {
+  fillStyle: string | CanvasGradient | CanvasPattern
+  arc(x: number, y: number, r: number, a0: number, a1: number): void
+  fill(): void
+}
+
+/**
+ * The faint leader from Flutter's current note to the card it is about (L561-566), in screen px: a dotted 0.8 px
+ * curve (red for a red-pen note, else --ink3) from the note's left edge (`l.x`, `l.y`) to 8 px right of the card's
+ * drawn box, with a 2 px dot at the card; on a narrow window (`wide` false) from the note's top to below the card.
+ * Not drawn when the card is not drawn, or (wide) not to the left of the note.
+ */
+export function drawLeader(ctx: LeaderCtx, l: { id?: string; red: boolean; x: number; y: number; wide: boolean }, card: Placed | undefined,
+  cam: { x: number; y: number; s: number }, col: LinkColors = LIGHT): void {
+  if (!card) return
+  const s = cam.s
+  const cx = card.x * s + cam.x
+  const cy = card.y * s + cam.y
+  const ex = l.wide ? cx + (card.w / 2) * s + 8 : cx
+  const ey = l.wide ? cy : cy + (card.h / 2) * s + 8
+  if (l.wide && ex > l.x - 20) return
+  const c = l.red ? col.red : col.ink3
+  style(ctx, col, { c: l.red ? 'red' : 'ink3', w: 0.8, a: 0.8, dash: [1, 4] })
+  ctx.beginPath()
+  ctx.moveTo(l.x, l.y)
+  if (l.wide) {
+    const mx = (l.x + ex) / 2
+    ctx.bezierCurveTo(mx, l.y, mx, ey, ex, ey)
+  } else {
+    const my = (l.y + ey) / 2
+    ctx.bezierCurveTo(l.x, my, ex, my, ex, ey)
+  }
+  ctx.stroke()
+  // the dot is solid (the prototype's path alone is at .8)
+  ctx.setLineDash(NO_DASH)
+  ctx.globalAlpha = 1
+  ctx.fillStyle = c
+  ctx.beginPath()
+  ctx.arc(ex, ey, 2, 0, Math.PI * 2)
+  ctx.fill()
+}
