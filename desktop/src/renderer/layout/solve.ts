@@ -62,6 +62,8 @@ interface N {
   shape?: Shape
   order: string[] | null
   againstSet: Set<string> | null
+  /** its ideas are laid in rows (chain, stack, split, or a fan of 4+) */
+  rows?: boolean
   /** visible ideas of this node, in input order */
   ideas: N[]
   /** visible children of any type */
@@ -123,25 +125,29 @@ const yields = (S: S, q: N, c: N) => !q.fixed && !own(c, q) && !upOf(S, c).inclu
 function hangAt(S: S, n: N, p: N): XY {
   const g = (p.parent ? S.all.get(p.parent) : undefined) ?? S.P
   if (!g) return { x: p.x, y: p.y + ext(p, 0, 1) + ext(n, 0, 1) + 48 }
+  // p sits in a row of its question's ideas: the question grown from it carries on along the branch, sideways in
+  // the direction the rows grow (g's sticky side); if the next card of the row is there, it hangs past the far edge
+  // of p's column, away from the divide (split's holding side: up; every other row: down, the way rows wrap).
+  // It never turns back toward g or the row g sits in. (The prototype took the line's direction from g's anchor
+  // angle, from before rows were laid wide-before-tall; for the problem's own ideas that hung a question into the
+  // next card of the problem's row, and the jam that followed is the run-8 runaway: see task-5-report.md.)
+  if (p.slot && g.rows && g.side) {
+    const side = g.side
+    const sibs = g.ideas.filter((k) => k !== p && k.slot)
+    const ps = p.slot
+    const taken = sibs.some((k) => Math.abs(k.slot!.y - ps.y) < 1 && (k.slot!.x - ps.x) * side > 0)
+    if (!taken) return { x: p.x + side * (ext(p, 1, 0) + ext(n, 1, 0) + 48), y: p.y }
+    const v = ps.y < g.y - 1 ? -1 : 1
+    let far = ext(p, 0, 1)
+    for (const k of sibs) {
+      const ks = k.slot!
+      if (Math.abs(ks.x - ps.x) >= (k.w + p.w) / 2 || (ks.y - ps.y) * v <= 0) continue
+      far = Math.max(far, (ks.y - ps.y) * v + ext(k, 0, 1))
+    }
+    return { x: p.x, y: p.y + v * (far + 48 + ext(n, 0, 1)) }
+  }
   let ux = p.x - g.x
   let uy = p.y - g.y
-  // p sits in a line of its question's ideas (chain or split): a question grown from it branches off sideways
-  if (p.slot && (g.shape === 'chain' || g.shape === 'split')) {
-    const a0 = anchorOf(S, g)
-    const a = a0 && a0 !== g ? Math.atan2(g.y - a0.y, g.x - a0.x) : PI / 2
-    const sa = Math.round(a / (PI / 2)) * (PI / 2)
-    const ax = Math.round(Math.cos(sa))
-    const ay = Math.round(Math.sin(sa))
-    let vx = -ay
-    let vy = ax
-    const side = (p.slot.x - g.x) * vx + (p.slot.y - g.y) * vy
-    if (g.shape === 'chain' ? side < 1 : side < 0) {
-      vx = -vx
-      vy = -vy
-    }
-    ux = vx
-    uy = vy
-  }
   const ud = Math.hypot(ux, uy) || 1
   ux /= ud
   uy /= ud
@@ -184,6 +190,7 @@ function slots(S: S): void {
     if (q.type === 'i') continue
     const ks = q.ideas
     for (const k of ks) k.slot = null
+    q.rows = false
     if (!ks.length) continue
     if (!q.shape) continue
     // wide before tall: ideas grow sideways, away from the parent (the problem's own ideas take the emptier side), in rows. The side is sticky.
@@ -224,12 +231,17 @@ function slots(S: S): void {
       }
       return far
     }
-    if (q.shape === 'chain' || q.shape === 'stack') pack(ord, per, 0, 0)
-    else if (q.shape === 'split') {
+    // Rows, wide before tall. Two departures from the prototype, both for the spec's wide-before-tall rows
+    // (controller ruling, task-5-report.md): a split packs `per` cards per row on each side (the prototype: always 3),
+    // and a fan of 4+ ideas is laid in rows like a stack (the prototype's arc of up to 1.3 rad is taller than wide
+    // for 4+ cards); the arc stays for 2-3 ideas.
+    q.rows = q.shape !== 'fan' || ord.length >= 4
+    if (q.shape === 'split') {
       const isA = (k: N) => (q.againstSet ? q.againstSet.has(k.id) : againstOf(k, S.links))
-      pack(ord.filter((k) => !isA(k)), 3, -G / 2, -1)
-      pack(ord.filter(isA), 3, G / 2, 1)
-    } else {
+      pack(ord.filter((k) => !isA(k)), per, -G / 2, -1)
+      pack(ord.filter(isA), per, G / 2, 1)
+    } else if (q.rows) pack(ord, per, 0, 0)
+    else {
       const n = ord.length
       const span = Math.min(1.3, 0.45 * (n - 1))
       ord.forEach((k, i) => {
@@ -534,7 +546,10 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
   const S: S = { all: new Map(), vis: [], links: input.links ?? [], perMax: 2, inputs: new Map() }
   for (const l of input.nodes) if (!S.inputs.has(l.id)) S.inputs.set(l.id, l)
   const { w, margin } = input.viewport
-  S.perMax = Math.max(2, Math.min(4, Math.floor((w - margin - 160) / (270 * 0.9))))
+  // rows as wide as the screen shows at a readable size. The prototype divided by 270·0.9 = 243, which gives 3 per row
+  // at 1440 px (floor(970/243) = 3.99 → 3) and left long-card splits taller than wide; 240 gives 4 there, and a row of
+  // 4 cards (1126 px, 1013 px at the 0.9 minimum scale) still fits the 1130 px beside the notes (controller ruling, task-5-report.md).
+  S.perMax = Math.max(2, Math.min(4, Math.floor((w - margin - 160) / 240)))
   for (const l of visIn) {
     if (S.all.has(l.id)) continue
     const side = l.side === 1 || l.side === -1 ? l.side : prev.get(l.id)?.side

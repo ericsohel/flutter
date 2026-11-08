@@ -68,19 +68,6 @@ function branchOf(s: BoardState, qid: string): Set<string> {
   return out
 }
 
-/**
- * Known, reported exceptions (task-5-report.md, "Concerns"). Each is asserted to still be what it was, so a fix (or a
- * new violation) shows up here instead of hiding.
- * - Tall blocks, faithful prototype geometry: a split packs 3 per row and perMax is 3 at 1440 px (floor(970/243)),
- *   so 9-12 long cards make 4 rows; a fan lays its ideas on an arc of up to 1.3 rad around the horizontal, which is
- *   taller than wide for 4+ cards.
- * - Not local, run-8 just before u8 closes (94 ops), an idea on u12 or u13: the board there is jammed in the prototype's
- *   own geometry (u3 hangs into the problem's row; u13's fan of tall cards is pressed into a column), so the re-solved
- *   branch cannot fit beside its held neighbours and they make room (no overlap, but they move).
- */
-const NOT_LOCAL: Record<string, string[]> = { 'run-8': ['u12@94', 'u13@94'] }
-const TALL: Record<string, string[]> = { 'run-4': ['P'], 'run-5': ['P'], 'run-8': ['u3'], flt: ['u27'] }
-
 describe('layout: fixtures', () => {
   for (const name of names) {
     describe(name, () => {
@@ -116,8 +103,7 @@ describe('layout: fixtures', () => {
             x0 = Math.min(x0, p.x - k.w / 2); x1 = Math.max(x1, p.x + k.w / 2)
             y0 = Math.min(y0, p.y - k.h / 2); y1 = Math.max(y1, p.y + k.h / 2)
           }
-          if (TALL[name]?.includes(q.id)) expect(x1 - x0, `${q.id}: known tall block`).toBeLessThan(y1 - y0)
-          else expect(x1 - x0, `${q.id}: ${ks.length} ideas`).toBeGreaterThanOrEqual(y1 - y0)
+          expect(x1 - x0, `${q.id}: ${ks.length} ideas`).toBeGreaterThanOrEqual(y1 - y0)
         }
       })
 
@@ -127,6 +113,22 @@ describe('layout: fixtures', () => {
         const r3 = solve(inp2, r1)
         same(r2, r3)
         same(r1, r2)
+      })
+
+      it('replay: solving after every op, no node jumps more than 1,500 px, and nothing runs away', () => {
+        let prev: Pos = new Map()
+        const bad: string[] = []
+        for (let k = 1; k <= ops.length; k++) {
+          const sk = derive(ops.slice(0, k))
+          const r = solve(toInput(sk, 1440, 900, prev), prev)
+          for (const [id, p] of r) {
+            if (!(Math.abs(p.x) < 8000 && Math.abs(p.y) < 8000)) bad.push(`op ${k}: ${id} out of bounds`)
+            const q = prev.get(id)
+            if (q && Math.hypot(p.x - q.x, p.y - q.y) > 1500) bad.push(`op ${k}: ${id} jumped ${Math.hypot(p.x - q.x, p.y - q.y).toFixed(0)}px`)
+          }
+          prev = r
+        }
+        expect(bad).toEqual([])
       })
 
       it('deterministic from scratch', () => {
@@ -154,9 +156,7 @@ describe('layout: fixtures', () => {
             if (d > 6) moved.push(`${id} ${d.toFixed(1)}px`)
           }
           const at = `idea on ${c.q} after ${c.ops.length} ops`
-          const known = NOT_LOCAL[name]?.includes(`${c.q}@${c.ops.length}`)
-          if (known && !moved.length) bad.push(`${at}: known exception no longer moves anything: remove it`)
-          if (!known && moved.length) bad.push(`${at}: moved ${moved.join(', ')}`)
+          if (moved.length) bad.push(`${at}: moved ${moved.join(', ')}`)
           const ov = overlaps(toInput(sB), rB)
           if (ov.length) bad.push(`${at}: overlaps ${ov.join(', ')}`)
         }
