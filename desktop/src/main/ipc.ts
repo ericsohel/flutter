@@ -20,10 +20,11 @@ export function registerStoreIpc(): Store | null {
     return k
   }
   ipcMain.handle('store:listBoards', () => s.listBoards())
-  ipcMain.handle('store:createBoard', (_e, title) => s.createBoard(checkTitle(title)))
+  ipcMain.handle('store:createBoard', (_e, title, id) => s.createBoard(checkTitle(title), id === undefined ? undefined : checkId(id)))
   ipcMain.handle('store:appendOps', (_e, id, ops) => s.appendOps(exists(id), checkOps(ops)))
   ipcMain.handle('store:setFlags', (_e, id, seqs, flags) => s.setFlags(exists(id), checkSeqs(seqs), checkFlags(flags)))
   ipcMain.handle('store:loadBoard', (_e, id) => s.loadBoard(exists(id)))
+  ipcMain.handle('store:openBoard', (_e, id) => s.openBoard(exists(id)))
   ipcMain.handle('store:latestSnapshot', (_e, id) => s.latestSnapshot(exists(id)))
   ipcMain.handle('store:renameBoard', (_e, id, title) => s.renameBoard(exists(id), checkTitle(title)))
   // not tied to an existing board: the board may be the reason the write failed

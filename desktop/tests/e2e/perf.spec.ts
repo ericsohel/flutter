@@ -73,6 +73,8 @@ async function launch() {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.waitForLoadState('domcontentloaded')
+  // the board list comes first: start a new problem
+  await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await front(app)
   return { app, page, errors, close }

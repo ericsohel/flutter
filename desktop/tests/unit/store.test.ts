@@ -130,3 +130,28 @@ describe('Store', () => {
     expect(store.loadBoard(b.id)).toHaveLength(1)
   })
 })
+
+describe('Store boards for the board list', () => {
+  it('createBoard takes the id a new board was given in the renderer, and a repeat of it changes nothing', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    const a = store.createBoard('', id)
+    expect(a.id).toBe(id)
+    store.appendOps(id, mk(2))
+    store.renameBoard(id, 'Two sum')
+    // the same create again (a retried write whose answer was lost): no error, no second board, nothing reset
+    expect(store.createBoard('', id).id).toBe(id)
+    expect(store.listBoards().map((b) => [b.id, b.title])).toEqual([[id, 'Two sum']])
+    expect(store.loadBoard(id)).toHaveLength(2)
+  })
+
+  it('openBoard returns the ops, the latest snapshot and the title in one read', () => {
+    const b = store.createBoard('T')
+    store.appendOps(b.id, mk(250))
+    const got = store.openBoard(b.id)
+    expect(got.title).toBe('T')
+    expect(got.ops).toEqual(store.loadBoard(b.id))
+    expect(got.snapshot?.seq).toBe(199)
+    expect(serializeState(got.snapshot!.state)).toBe(serializeState(derive(mk(200).map((s) => s.op))))
+    expect(() => store.openBoard('nope')).toThrow(/unknown board/)
+  })
+})

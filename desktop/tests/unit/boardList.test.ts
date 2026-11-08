@@ -1,0 +1,29 @@
+import { describe, it, expect } from 'vitest'
+import { updatedLabel, shownTitle, lastTarget } from '../../src/renderer/ui/boards'
+import { derive } from '../../src/shared/derive'
+
+describe('the board list', () => {
+  const now = new Date(2026, 10, 8, 15, 30).getTime()
+  const at = (d: number, h: number, m: number, y = 2026, mo = 10) => new Date(y, mo, d, h, m).getTime()
+  it('says when a board last changed: a time today, "Yesterday", a day this year, a full date before', () => {
+    expect(updatedLabel(at(8, 9, 5), now)).toMatch(/^Today, 0?9:05/)
+    expect(updatedLabel(at(7, 23, 59), now)).toMatch(/^Yesterday, 23:59|^Yesterday, 11:59/)
+    expect(updatedLabel(at(2, 12, 0), now)).toMatch(/2 Nov|Nov 2/)
+    expect(updatedLabel(at(2, 12, 0, 2025), now)).toMatch(/2025/)
+  })
+  it('shows the problem as plain text: no $ around math, one line; untitled boards say so', () => {
+    expect(shownTitle('Solve $x^2 = 2$\n  over the rationals')).toBe('Solve x^2 = 2 over the rationals')
+    expect(shownTitle('   ')).toBe('Untitled problem')
+  })
+  it('the Pen resumes where the last card went: its question, or the newest open question', () => {
+    const st = derive([
+      { t: 0, op: 'problem', text: 'p' },
+      { t: 1, op: 'question', id: 'q', parent: 'P', text: 'q?' },
+      { t: 2, op: 'idea', id: 'a', on: 'q', kind: 'example', text: 'x' }
+    ])
+    expect(lastTarget(st)).toBe('q')
+    expect(lastTarget(derive([{ t: 0, op: 'problem', text: 'p' }, { t: 1, op: 'question', id: 'q', parent: 'P', text: 'q?' }]))).toBe('q')
+    expect(lastTarget(derive([{ t: 0, op: 'problem', text: 'p' }, { t: 1, op: 'idea', id: 'a', on: 'P', kind: 'example', text: 'x' }]))).toBe('P')
+    expect(lastTarget(derive([]))).toBe('P')
+  })
+})

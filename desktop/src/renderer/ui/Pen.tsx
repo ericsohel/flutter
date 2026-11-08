@@ -99,6 +99,17 @@ export function Pen({ session, ready, target, onTarget }: Props) {
     rerender()
   }, [])
   useLayoutEffect(() => { sync() }, [sync])
+  // a board opens: the Pen is shown, empty, with the caret in it
+  useEffect(() => {
+    const el = ta.current
+    if (!ready || !el) return
+    el.value = ''
+    kindManual.current = null
+    setFlash(null)
+    setLastPlace(null)
+    sync()
+    el.focus()
+  }, [ready, sync])
 
   /** insert at the caret as typing would (so the textarea's own undo has it) */
   const insert = (s: string) => {
@@ -259,7 +270,7 @@ export function Pen({ session, ready, target, onTarget }: Props) {
       (MAC ? '⌘Z' : 'Ctrl+Z') + ' undoes a step.'
 
   return (
-    <div className="penwrap" data-ready={ready ? '1' : '0'}>
+    <div className="penwrap" data-ready={ready ? '1' : '0'} hidden={!ready}>
       <div className="pen">
         <textarea
           id="pen"

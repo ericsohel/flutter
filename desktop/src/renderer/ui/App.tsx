@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BoardMeta } from '../../shared/api'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, type SaveIssue, type SaveState } from '../model/session'
 import { Pen, clearPen, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
 import { PerfOverlay } from './PerfOverlay'
+import { BoardList } from './BoardList'
+import { lastTarget } from './boards'
 import { frameMeter } from '../motion/meter'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
 
-/** the board: the latest board (or a new one) opened in a session, shown on the stage */
+/** on launch the board list; a board (stored, new or the demo) opened in a session, shown on the stage */
 export function App() {
   const host = useRef<HTMLDivElement>(null)
   const [save, setSave] = useState<SaveState>('saved')
   const [issue, setIssue] = useState<SaveIssue>(null)
   const [session, setSession] = useState<BoardSession | null>(null)
+  // a board is open (else the list is shown)
   const [ready, setReady] = useState(false)
+  const [boards, setBoards] = useState<BoardMeta[] | null>(null)
   // the Pen's target: the problem or an open question
   const [target, setTarget] = useState('P')
   const stageRef = useRef<BoardStage | null>(null)
@@ -31,7 +36,10 @@ export function App() {
     stageRef.current = stage
     setSession(session)
     // a closed, undone or folded target hands the Pen to the nearest question that can still take writing
-    const offTarget = session.onChange((st) => setTarget((t) => validTarget(st, t)))
+    const offTarget = session.onChange((st) => {
+      setTarget((t) => validTarget(st, t))
+      setReady(session.boardId !== null)
+    })
     // click a question (or a card on it) to write on it
     stage.onPick = (id) => {
       const st = session.state
@@ -45,13 +53,6 @@ export function App() {
     const offSave = session.onSaveState((s, i) => { setSave(s); setIssue(i) })
     // main asks before the window closes: answer once everything is stored (main gives up after 3 s and asks)
     window.flutter.onFlushRequest(async () => { await session.flush(); return true })
-    let live = true
-    void (async () => {
-      const boards = await store.listBoards()
-      const id = boards[0]?.id ?? (await store.createBoard('Untitled board')).id
-      if (live) await session.open(id)
-      if (live) setReady(true)
-    })().catch((e) => console.error('Flutter could not open a board:', e))
     let stopPerf: (() => void) | null = null
     if (window.flutter.test) {
       window.__test = {
@@ -84,7 +85,6 @@ export function App() {
     }
     return () => {
       run.current?.abort()
-      live = false
       offSave()
       offTarget()
       stage.dispose()
@@ -94,13 +94,50 @@ export function App() {
     }
   }, [])
   useEffect(() => { stageRef.current?.select(target === 'P' ? null : target) }, [target, session])
+  // the list (re)loads whenever it is shown
+  useEffect(() => {
+    if (ready || !session) return
+    let live = true
+    setBoards(null)
+    window.flutter.store.listBoards().then((b) => { if (live) setBoards(b) }, (e) => console.error('Flutter could not list the boards:', e))
+    return () => { live = false }
+  }, [ready, session])
+  const stopDemo = () => {
+    run.current?.abort()
+    run.current = null
+    setDemo('off')
+  }
+  /** restore a stored board: positions are solved again, the camera frames its newest card, the Pen goes back there */
+  const openBoard = async (id: string) => {
+    if (!session) return
+    stopDemo()
+    try {
+      await session.open(id)
+    } catch (e) {
+      console.error('Flutter could not open the board:', e)
+      return
+    }
+    if (session.boardId === id) setTarget(validTarget(session.state, lastTarget(session.state)))
+  }
+  const newBoard = () => {
+    if (!session) return
+    stopDemo()
+    session.openNew()
+    setTarget('P')
+  }
+  const toList = () => {
+    if (!session) return
+    stopDemo()
+    home.current = null
+    session.close()
+  }
   /** a recorded session (the bundled Two Sum one by default), typed into the Pen on a fresh board that is never stored */
   const replay = (ops: Op[] = DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length), speed = window.__test?.demoSpeed ?? 1): Promise<void> => {
     if (!session) return Promise.resolve()
     run.current?.abort()
     const ac = new AbortController()
     run.current = ac
-    if (!session.ephemeral && session.boardId) home.current = session.boardId
+    if (!session.ephemeral) home.current = session.boardId
     gate.current.paused = false
     session.openEphemeral()
     setTarget('P')
@@ -117,23 +154,25 @@ export function App() {
     gate.current.paused = !gate.current.paused
     setDemo(gate.current.paused ? 'paused' : 'playing')
   }
+  /** leave the demo: back to the board it was started from (when that board is stored), else to the list */
   const back = async () => {
     if (!session) return
-    run.current?.abort()
-    run.current = null
-    setDemo('off')
+    stopDemo()
     const boards = await window.flutter.store.listBoards()
-    const id = home.current && boards.some((b) => b.id === home.current) ? home.current : boards[0]?.id
-    if (id) await session.open(id)
-    setTarget('P')
+    const id = home.current
+    if (id && boards.some((b) => b.id === id)) await openBoard(id)
+    else toList()
   }
   return (
     <main className="app">
-      <TopBar demo={demo} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} />
+      {ready && (
+        <TopBar demo={demo} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList} />
+      )}
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />
       {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} />}
       <PerfOverlay solveMs={solveMs} />
+      {session && !ready && <BoardList boards={boards} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} />}
       {/* a write failed: the work is kept and retried; say so until it is stored */}
       {(save === 'retrying' || issue) && (
         <div className="savemark" role="status">

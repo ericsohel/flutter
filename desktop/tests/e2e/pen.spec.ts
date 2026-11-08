@@ -19,6 +19,8 @@ async function launch() {
     for (const t of ['wheel', 'dblclick']) addEventListener(t, (e) => e.stopImmediatePropagation(), { capture: true })
   })
   // the Pen is ready once a board is open
+  // the board list comes first: start a new problem
+  await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   return { app, page, errors, close }
 }

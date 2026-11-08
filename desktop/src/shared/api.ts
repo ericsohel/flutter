@@ -5,10 +5,13 @@ export interface BoardMeta { id: string; title: string; created: number; updated
 /** The async mirror of the main-process Store, exposed on `window.flutter.store`. */
 export interface FlutterStoreApi {
   listBoards(): Promise<BoardMeta[]>
-  createBoard(title: string): Promise<BoardMeta>
+  /** `id`: a new board's id, chosen by the renderer (a UUID); creating an existing board changes nothing */
+  createBoard(title: string, id?: string): Promise<BoardMeta>
   appendOps(boardId: string, ops: StoredOp[]): Promise<void>
   setFlags(boardId: string, seqs: number[], flags: { undone: boolean; dead: boolean }): Promise<void>
   loadBoard(boardId: string): Promise<StoredOp[]>
+  /** a restore's read: the full op list, the latest valid snapshot and the title, from one moment */
+  openBoard(boardId: string): Promise<{ ops: StoredOp[]; snapshot: { seq: number; state: BoardState } | null; title: string }>
   /** Latest valid snapshot (derived live state up to and including `seq`), or null. */
   latestSnapshot(boardId: string): Promise<{ seq: number; state: BoardState } | null>
   renameBoard(id: string, title: string): Promise<void>

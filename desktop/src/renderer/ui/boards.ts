@@ -1,0 +1,36 @@
+/** The board list's words: a board's shown title and when it last changed; and where the Pen resumes on a board. */
+import type { BoardState } from '../../shared/types'
+
+/** the problem on one line, as plain text (no $ around math) */
+export function shownTitle(title: string): string {
+  const t = title.replace(/\$([^$]*)\$/g, '$1').replace(/\s+/g, ' ').trim()
+  return t || 'Untitled problem'
+}
+
+const DAY = 86400000
+const startOfDay = (t: number): number => {
+  const d = new Date(t)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+/** "Today, 09:05", "Yesterday, 23:59", "2 Nov", "2 Nov 2025" (in the person's locale) */
+export function updatedLabel(t: number, now: number = Date.now()): string {
+  const time = new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const today = startOfDay(now)
+  if (t >= today) return 'Today, ' + time
+  if (t >= today - DAY) return 'Yesterday, ' + time
+  const sameYear = new Date(t).getFullYear() === new Date(now).getFullYear()
+  return new Date(t).toLocaleDateString(undefined, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** where the Pen resumes on a restored board: the question the newest card went on (or the newest question) */
+export function lastTarget(st: BoardState): string {
+  for (let i = st.order.length - 1; i >= 0; i--) {
+    const n = st.nodes.get(st.order[i])
+    if (!n || !n.vis) continue
+    if (n.type === 'q') return n.id
+    if (n.type === 'i') return n.parent ?? 'P'
+  }
+  return 'P'
+}

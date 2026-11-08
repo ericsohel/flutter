@@ -19,7 +19,11 @@ export const isCode = (t: string): boolean => /\n/.test(t) || CODE_START.test(t)
  * Pure, and never throws: an op that references a missing id (or is unknown) is skipped.
  */
 export function derive(ops: Op[]): BoardState {
-  const s: BoardState = { nodes: new Map(), order: [], links: [], notes: [], phase: 'gathering', liveFigs: {} }
+  return deriveFrom({ nodes: new Map(), order: [], links: [], notes: [], phase: 'gathering', liveFigs: {} }, ops)
+}
+
+/** fold more ops into `s` (changed in place): `derive(a.concat(b))` equals `deriveFrom(derive(a), b)` */
+export function deriveFrom(s: BoardState, ops: Op[]): BoardState {
   for (const o of ops) {
     try {
       apply(s, o)

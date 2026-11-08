@@ -17,6 +17,8 @@ async function launch(speed: number) {
   await page.evaluate(() => {
     for (const t of ['wheel', 'dblclick']) addEventListener(t, (e) => e.stopImmediatePropagation(), { capture: true })
   })
+  // the board list comes first: start a new problem
+  await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await page.evaluate((s) => { window.__test!.demoSpeed = s }, speed)
   return { app, page, errors, close }

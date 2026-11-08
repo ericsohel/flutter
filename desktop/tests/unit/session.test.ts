@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { BoardSession } from '../../src/renderer/model/session'
 import type { FlutterStoreApi } from '../../src/shared/api'
-import type { StoredOp } from '../../src/shared/types'
+import type { BoardState, Op, StoredOp } from '../../src/shared/types'
+import { derive } from '../../src/shared/derive'
 
 function fakeStore(initial: StoredOp[] = []) {
   const log: string[] = []
   const store = {
-    loadBoard: async () => initial,
+    openBoard: async () => ({ ops: initial, snapshot: null, title: '' }),
+    renameBoard: async () => {},
     appendOps: async (_id: string, ops: StoredOp[]) => { log.push('append ' + ops.map((o) => o.seq).join(',')) },
     setFlags: async (_id: string, seqs: number[], f: { undone: boolean; dead: boolean }) => {
       log.push(`flags ${seqs.join(',')} u=${f.undone} d=${f.dead}`)
@@ -74,7 +76,8 @@ describe('BoardSession saving', () => {
     const log: string[] = []
     let fails = 2
     const store = {
-      loadBoard: async () => [],
+      openBoard: async () => ({ ops: [], snapshot: null, title: '' }),
+      renameBoard: async () => {},
       appendOps: async (_id: string, ops: StoredOp[]) => {
         if (fails-- > 0) throw new Error('disk full')
         log.push('append ' + ops.map((o) => o.seq).join(','))
@@ -103,7 +106,8 @@ describe('BoardSession permanent failures', () => {
   function store(fail: (ops: StoredOp[]) => Error | null, recover: (id: string, data: unknown) => Promise<string>) {
     const log: string[] = []
     const s = {
-      loadBoard: async () => [],
+      openBoard: async () => ({ ops: [], snapshot: null, title: '' }),
+      renameBoard: async () => {},
       appendOps: async (_id: string, ops: StoredOp[]) => {
         const e = fail(ops)
         if (e) throw e
@@ -164,7 +168,8 @@ describe('BoardSession permanent failure in a batch', () => {
     const log: string[] = []
     let first = true
     const s = {
-      loadBoard: async () => [],
+      openBoard: async () => ({ ops: [], snapshot: null, title: '' }),
+      renameBoard: async () => {},
       appendOps: async (_id: string, ops: StoredOp[]) => {
         if (first) { first = false; await new Promise((r) => setTimeout(r, 5)) } // hold the queue so 2..4 batch
         if (ops.some((o) => o.seq === 3)) throw new Error('invalid argument: malformed stored op')
@@ -179,5 +184,144 @@ describe('BoardSession permanent failure in a batch', () => {
     for (let i = 0; i < 4; i++) b.apply({ t: i, op: 'phase', p: 'x' + i })
     await b.flush()
     expect(log).toEqual(['append 1', 'append 2', 'recover 3', 'append 4'])
+  })
+})
+
+describe('BoardSession boards: new, titled, restored', () => {
+  function recStore(boards: Record<string, { ops: StoredOp[]; title: string; snapshot?: { seq: number; state: BoardState } }> = {}) {
+    const log: string[] = []
+    const store = {
+      openBoard: async (id: string) => {
+        log.push('open ' + id)
+        const b = boards[id]
+        if (!b) throw new Error('unknown board: ' + id)
+        return { ops: b.ops, snapshot: b.snapshot ?? null, title: b.title }
+      },
+      createBoard: async (title: string, id: string) => { log.push(`create ${id} "${title}"`); return { id, title, created: 0, updated: 0 } },
+      renameBoard: async (id: string, title: string) => { log.push(`title ${id} "${title}"`) },
+      appendOps: async (id: string, ops: StoredOp[]) => { log.push(`append ${id} ` + ops.map((o) => o.seq).join(',')) },
+      setFlags: async (id: string, seqs: number[], f: { undone: boolean }) => { log.push(`flags ${id} ${seqs.join(',')} u=${f.undone}`) }
+    } as unknown as FlutterStoreApi
+    return { store, log }
+  }
+  const stored = (ops: Op[], steps: number[], undone: boolean[] = []): StoredOp[] =>
+    ops.map((op, i) => ({ seq: i + 1, step: steps[i], undone: !!undone[i], dead: false, op }))
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+
+  it('a new board is stored only once something is written: created, then its ops, then titled by its problem', async () => {
+    const { store, log } = recStore()
+    const s = new BoardSession(store)
+    const id = s.openNew()
+    expect(s.boardId).toBe(id)
+    expect(s.ephemeral).toBe(false)
+    s.beginStep()
+    await tick()
+    expect(log).toEqual([]) // nothing written yet: an untouched new board leaves nothing behind
+    s.apply({ t: 0, op: 'problem', text: 'Two  sum:\nfind a pair' })
+    await tick()
+    await s.flush()
+    expect(log).toEqual([`create ${id} ""`, `append ${id} 1`, `title ${id} "Two sum: find a pair"`])
+    // a later line does not rename; a restated problem does
+    s.beginStep()
+    s.apply({ t: 1, op: 'question', id: 'q', parent: 'P', text: 'q?' })
+    s.apply({ t: 2, op: 'restate', text: 'Two sum, restated' })
+    await tick()
+    await s.flush()
+    expect(log.slice(3)).toEqual([`append ${id} 2`, `append ${id} 3`, `title ${id} "Two sum, restated"`])
+  })
+
+  it('opening a stored board does not rename it when its title is its problem; a stale title is fixed once', async () => {
+    const ops = stored([{ t: 0, op: 'problem', text: 'p' }], [1])
+    const { store, log } = recStore({ a: { ops, title: 'p' }, b: { ops, title: 'test board' } })
+    const s = new BoardSession(store)
+    await s.open('a')
+    await tick()
+    await s.flush()
+    expect(log).toEqual(['open a'])
+    await s.open('b')
+    await tick()
+    await s.flush()
+    expect(log.slice(1)).toEqual(['open b', 'title b "p"'])
+  })
+
+  it('restores from the latest snapshot (the prefix is not derived again) until an undo reaches into it', async () => {
+    const ops: Op[] = [
+      { t: 0, op: 'problem', text: 'p' },
+      { t: 1, op: 'question', id: 'q', parent: 'P', text: 'q' },
+      { t: 2, op: 'question', id: 'r', parent: 'P', text: 'r' }
+    ]
+    // the snapshot of seqs 1..2, marked so the test can tell it was used
+    const snap = derive(ops.slice(0, 2))
+    snap.nodes.set('M', { id: 'M', type: 'i', parent: 'P', text: 'from the snapshot', vis: true })
+    snap.order.push('M')
+    const { store } = recStore({ a: { ops: stored(ops, [1, 2, 3]), title: 'p', snapshot: { seq: 2, state: snap } } })
+    const s = new BoardSession(store)
+    await s.open('a')
+    expect(s.state.nodes.has('M')).toBe(true)
+    expect(s.state.nodes.has('r')).toBe(true)
+    // later ops never write into the snapshot itself
+    s.beginStep()
+    s.apply({ t: 3, op: 'restate', text: 'p2' })
+    expect(s.state.nodes.get('P')!.text).toBe('p2')
+    s.undo()
+    expect(s.state.nodes.get('P')!.text).toBe('p')
+    s.undo() // step 3 (seq 3): after the snapshot, which still holds
+    expect(s.state.nodes.has('r')).toBe(false)
+    expect(s.state.nodes.has('M')).toBe(true)
+    s.undo() // step 2 (seq 2): inside the snapshot, so it is dropped and the live ops are derived in full
+    expect(s.state.nodes.has('M')).toBe(false)
+    expect([...s.state.nodes.keys()]).toEqual(['P'])
+    s.redo()
+    expect([...s.state.nodes.keys()]).toEqual(['P', 'q'])
+  })
+
+  it('ignores a snapshot whose flags no longer match what History loaded (a half-undone step)', async () => {
+    const ops: Op[] = [
+      { t: 0, op: 'problem', text: 'p' },
+      { t: 1, op: 'question', id: 'q', parent: 'P', text: 'q' },
+      { t: 2, op: 'question', id: 'r', parent: 'P', text: 'r' }
+    ]
+    const snap = derive(ops.slice(0, 2))
+    snap.nodes.set('M', { id: 'M', type: 'i', parent: 'P', text: 'x', vis: true })
+    // step 2 holds seqs 2 and 3; seq 3 is undone on disk, so History counts the whole step as undone
+    const { store } = recStore({ a: { ops: stored(ops, [1, 2, 2], [false, false, true]), title: 'p', snapshot: { seq: 2, state: snap } } })
+    const s = new BoardSession(store)
+    await s.open('a')
+    expect([...s.state.nodes.keys()]).toEqual(['P'])
+  })
+
+  it('reopening a board waits for its own queued writes, so nothing stored is missed', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const disk: StoredOp[] = []
+    const store = {
+      openBoard: async () => ({ ops: [...disk], snapshot: null, title: 'p' }),
+      createBoard: async () => ({}),
+      renameBoard: async () => {},
+      appendOps: async (_id: string, ops: StoredOp[]) => { await held; disk.push(...ops) },
+      setFlags: async () => {}
+    } as unknown as FlutterStoreApi
+    const s = new BoardSession(store)
+    await s.open('a')
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'p' })
+    const reopened = s.open('a')
+    release()
+    await reopened
+    expect(s.state.nodes.has('P')).toBe(true)
+    s.beginStep()
+    s.apply({ t: 1, op: 'question', id: 'q', parent: 'P', text: 'q' })
+    await s.flush()
+    expect(disk.map((o) => o.seq)).toEqual([1, 2])
+  })
+
+  it('close leaves no board open', async () => {
+    const { store } = recStore({ a: { ops: stored([{ t: 0, op: 'problem', text: 'p' }], [1]), title: 'p' } })
+    const s = new BoardSession(store)
+    await s.open('a')
+    s.close()
+    expect(s.boardId).toBeNull()
+    expect(s.state.nodes.size).toBe(0)
+    expect(() => s.apply({ t: 0, op: 'problem', text: 'x' })).toThrow()
   })
 })

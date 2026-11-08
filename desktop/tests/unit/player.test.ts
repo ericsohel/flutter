@@ -7,7 +7,7 @@ import type { Op } from '../../src/shared/types'
 import twoSum from '../../resources/demos/two-sum.json'
 
 const store = {
-  loadBoard: async () => [], appendOps: async () => {}, setFlags: async () => {}
+  openBoard: async () => ({ ops: [], snapshot: null, title: '' }), renameBoard: async () => {}, appendOps: async () => {}, setFlags: async () => {}
 } as unknown as FlutterStoreApi
 
 const ops: Op[] = [
@@ -160,7 +160,7 @@ describe('replay ownership', () => {
 describe('BoardSession.openEphemeral', () => {
   it('opens an unsaved board: nothing goes to the store', async () => {
     const calls: string[] = []
-    const st = { loadBoard: async () => [], appendOps: async () => { calls.push('append') }, setFlags: async () => { calls.push('flags') } } as unknown as FlutterStoreApi
+    const st = { openBoard: async () => ({ ops: [], snapshot: null, title: '' }), renameBoard: async () => {}, appendOps: async () => { calls.push('append') }, setFlags: async () => { calls.push('flags') } } as unknown as FlutterStoreApi
     const s = new BoardSession(st)
     s.openEphemeral()
     expect(s.ephemeral).toBe(true)

@@ -47,11 +47,12 @@ export class Store {
     return this.db.prepare('SELECT id, title, created, updated FROM boards ORDER BY updated DESC, created DESC').all() as BoardMeta[]
   }
 
-  createBoard(title: string): BoardMeta {
+  /** `id`: the id the renderer gave a new board. Creating a board that exists already changes nothing (a retried
+   *  write whose answer was lost) and returns it as it is. */
+  createBoard(title: string, id: string = randomUUID()): BoardMeta {
     const now = Date.now()
-    const meta: BoardMeta = { id: randomUUID(), title, created: now, updated: now }
-    this.db.prepare('INSERT INTO boards(id, title, created, updated) VALUES(?,?,?,?)').run(meta.id, title, now, now)
-    return meta
+    this.db.prepare('INSERT INTO boards(id, title, created, updated) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, title, now, now)
+    return this.db.prepare('SELECT id, title, created, updated FROM boards WHERE id=?').get(id) as BoardMeta
   }
 
   renameBoard(id: string, title: string): void {
@@ -101,6 +102,15 @@ export class Store {
   loadBoard(boardId: string): StoredOp[] {
     const rows = this.db.prepare('SELECT seq, step, undone, json FROM ops WHERE board_id=? ORDER BY seq').all(boardId) as OpRow[]
     return rows.map(rowToStored)
+  }
+
+  /** Everything a restore needs, read at one moment: the full op list, the latest valid snapshot and the title. */
+  openBoard(boardId: string): { ops: StoredOp[]; snapshot: { seq: number; state: BoardState } | null; title: string } {
+    return this.db.transaction(() => {
+      const b = this.db.prepare('SELECT title FROM boards WHERE id=?').get(boardId) as { title: string } | undefined
+      if (!b) throw new Error(`unknown board: ${boardId}`)
+      return { ops: this.loadBoard(boardId), snapshot: this.latestSnapshot(boardId), title: b.title }
+    })()
   }
 
   /** Latest still-valid snapshot: the derived state of the live ops with seq <= `seq`. */

@@ -11,7 +11,7 @@
  */
 import type { FlutterStoreApi } from '../../shared/api'
 import type { BoardNode, BoardState, HistoryChange, Op, StoredOp } from '../../shared/types'
-import { derive } from '../../shared/derive'
+import { derive, deriveFrom } from '../../shared/derive'
 import { History } from './history'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
@@ -24,14 +24,25 @@ import { drawLinks, type LinkColors } from '../render/links'
 
 export type SaveState = 'saved' | 'saving' | 'retrying'
 type Write =
+  | { kind: 'create'; id: string; title: string }
   | { kind: 'append'; id: string; ops: StoredOp[] }
   | { kind: 'flags'; id: string; seqs: number[]; flags: { undone: boolean; dead: boolean } }
+  | { kind: 'title'; id: string; title: string }
 export type SaveIssue = null | 'recovered' | 'lost'
 const MAX_RETRY_MS = 30000
 
 /** errors retrying cannot fix: main's validation, an unknown board, a seq the store already holds */
 export const isPermanent = (err: unknown): boolean =>
   /invalid argument|unknown board|UNIQUE constraint/i.test(err instanceof Error ? err.message : String(err))
+
+/** a board's title: its problem, on one line, as the store takes it (at most 500 characters) */
+export const titleOf = (st: BoardState): string | null => {
+  const t = st.nodes.get('P')?.text
+  return t == null ? null : t.replace(/\s+/g, ' ').trim().slice(0, 500)
+}
+
+/** a fresh deep copy (a snapshot is folded into; it must never change) */
+const cloneState = (st: BoardState): BoardState => structuredClone(st)
 
 export class BoardSession {
   boardId: string | null = null
@@ -49,6 +60,12 @@ export class BoardSession {
     if (this.playToken === token) this.playToken = null
   }
   private history = new History()
+  /** a new board not yet in the store: the first write creates it */
+  private unborn = false
+  /** the title the store holds for the open board */
+  private title: string | null = null
+  /** the restore's snapshot: the derived state of the live ops up to `seq`, valid until a flag at or before it flips */
+  private base: { seq: number; state: BoardState } | null = null
   private unsub: (() => void) | null = null
   private current: BoardState = derive([])
   private stale = false
@@ -70,7 +87,8 @@ export class BoardSession {
   /** the derived live state (derived lazily: a burst of ops derives once) */
   get state(): BoardState {
     if (this.stale) {
-      this.current = derive(this.history.live())
+      const b = this.base
+      this.current = b ? deriveFrom(cloneState(b.state), this.history.all().filter((o) => o.seq > b.seq && !o.undone).map((o) => o.op)) : derive(this.history.live())
       this.stale = false
     }
     return this.current
@@ -78,29 +96,60 @@ export class BoardSession {
   get canUndo(): boolean { return this.history.canUndo }
   get canRedo(): boolean { return this.history.canRedo }
 
+  /** restore a stored board: its ops (from the latest snapshot where one is still valid) and its title */
   async open(boardId: string): Promise<void> {
     const token = ++this.opening
-    const stored = await this.store.loadBoard(boardId)
+    // writes to this board still queued would be missing from what the store returns: wait for them
+    if (this.queue.some((w) => w.id === boardId)) await this.flush()
+    if (token !== this.opening) return
+    const { ops, snapshot, title } = await this.store.openBoard(boardId)
     if (token !== this.opening) return // a later open() won
-    this.unsub?.()
-    this.ephemeral = false
-    this.playToken = null
-    this.boardId = boardId
-    this.history = new History(stored)
-    this.unsub = this.history.onChange((e) => this.persist(e))
+    this.reset(boardId, new History(ops), false)
+    this.title = title
+    // History may count a half-undone step as undone; the snapshot holds only if every flag up to it is as stored
+    if (snapshot) {
+      const now = new Map(this.history.all().map((o) => [o.seq, o.undone]))
+      if (ops.every((o) => o.seq > snapshot.seq || now.get(o.seq) === o.undone)) this.base = snapshot
+    }
     this.changed()
+  }
+
+  /** a new board: it has an id at once, but is stored only when something is written on it */
+  openNew(): string {
+    ++this.opening
+    const id = crypto.randomUUID()
+    this.reset(id, new History(), false)
+    this.unborn = true
+    this.title = ''
+    this.changed()
+    return id
   }
 
   /** a fresh board that is never stored (the bundled demo); the next `open` leaves it */
   openEphemeral(): void {
     ++this.opening // an open() still loading must not replace it
+    this.reset('(demo)#' + ++this.demos, new History(), true) // a new id each time: the stage forgets the last demo's places
+    this.changed()
+  }
+
+  /** no board open (the board list); queued writes still go out */
+  close(): void {
+    ++this.opening
+    this.reset(null, new History(), false)
+    this.changed()
+  }
+
+  private reset(id: string | null, h: History, ephemeral: boolean): void {
     this.unsub?.()
     this.unsub = null
-    this.ephemeral = true
+    this.ephemeral = ephemeral
     this.playToken = null
-    this.boardId = '(demo)#' + ++this.demos // a new id each time: the stage forgets the last demo's places
-    this.history = new History()
-    this.changed()
+    this.boardId = id
+    this.history = h
+    this.unborn = false
+    this.title = null
+    this.base = null
+    if (id && !ephemeral) this.unsub = h.onChange((e) => this.persist(e))
   }
 
   /** a new user step: the ops applied after it undo together */
@@ -141,6 +190,16 @@ export class BoardSession {
     return () => { this.saveFns.delete(fn) }
   }
 
+  /** the board's title follows its problem (written after the ops that changed it) */
+  private retitle(s: BoardState): void {
+    const id = this.boardId
+    if (!id || this.ephemeral || this.unborn || this.title === null) return
+    const t = titleOf(s)
+    if (t === null || t === this.title) return
+    this.title = t
+    this.enqueue({ kind: 'title', id, title: t })
+  }
+
   private need(): void {
     if (!this.boardId) throw new Error('BoardSession: no board open')
   }
@@ -148,6 +207,12 @@ export class BoardSession {
   private persist(e: HistoryChange): void {
     const id = this.boardId
     if (!id || this.ephemeral) return
+    if (e.flipped?.length && this.base && e.flipped.some((q) => q <= this.base!.seq)) this.base = null
+    if (!e.added && !e.flipped?.length) return
+    if (this.unborn) {
+      this.unborn = false
+      this.enqueue({ kind: 'create', id, title: '' })
+    }
     if (e.added) this.enqueue({ kind: 'append', id, ops: [e.added] })
     if (e.flipped?.length) {
       const all = new Map(this.history.all().map((o) => [o.seq, o]))
@@ -183,7 +248,9 @@ export class BoardSession {
       const w = this.queue[0]
       try {
         if (w.kind === 'append') await this.store.appendOps(w.id, w.ops)
-        else await this.store.setFlags(w.id, w.seqs, w.flags)
+        else if (w.kind === 'flags') await this.store.setFlags(w.id, w.seqs, w.flags)
+        else if (w.kind === 'create') await this.store.createBoard(w.title, w.id)
+        else await this.store.renameBoard(w.id, w.title)
         this.queue.shift()
         delay = this.retryMs
         if (this.saveState === 'retrying') this.setSave('saving')
@@ -216,7 +283,8 @@ export class BoardSession {
 
   private async recover(w: Write, err: unknown): Promise<void> {
     const error = err instanceof Error ? err.message : String(err)
-    const writes = [w.kind === 'append' ? { kind: w.kind, ops: w.ops } : { kind: w.kind, seqs: w.seqs, flags: w.flags }]
+    const { id: _id, ...rest } = w
+    const writes = [rest]
     try {
       const path = await this.store.writeRecovery(w.id, { writes, error })
       console.warn('Flutter could not save some changes; kept in', path, '-', error)
@@ -252,6 +320,7 @@ export class BoardSession {
     queueMicrotask(() => {
       this.notifyQueued = false
       const s = this.state
+      this.retitle(s)
       for (const fn of [...this.fns]) {
         try { fn(s) } catch (err) { console.error(err) }
       }
@@ -334,11 +403,7 @@ export class BoardStage {
     this.view = new BoardView(this.world)
     this.view.onSize = () => { this.needLayout = true }
     this.layout = this.newLayout()
-    const ko = keepOut(innerWidth)
-    // world (0, 0), where the problem sits, starts at the centre of the visible area
-    this.camera = new Camera(innerWidth, innerHeight, {
-      x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
-    })
+    this.camera = BoardStage.homeCamera()
     this.sizeCanvas()
     this.off.push(session.onChange((s) => {
       if (session.boardId !== this.boardId) this.switchBoard(session.boardId)
@@ -372,9 +437,19 @@ export class BoardStage {
     return l
   }
 
-  /** another board: nothing carries over (cards, places, the layout's memory, the newest card) */
+  /** world (0, 0), where the problem sits, at the centre of the visible area, at scale 1 */
+  private static homeCamera(): Camera {
+    const ko = keepOut(innerWidth)
+    return new Camera(innerWidth, innerHeight, {
+      x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
+    })
+  }
+
+  /** another board: nothing carries over (cards, places, the layout's memory, the newest card, the camera and a
+   *  pan or zoom held on the last board); its first placement frames its newest card */
   private switchBoard(id: string | null): void {
     this.boardId = id
+    this.camera = BoardStage.homeCamera()
     this.view.clear()
     this.layout.dispose()
     this.layout = this.newLayout()
