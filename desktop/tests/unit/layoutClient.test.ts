@@ -57,7 +57,7 @@ describe('LayoutClient', () => {
     expect(w.handled.length).toBe(2)
     expect(w.handled[0].input.nodes.length).toBe(2 + 3)
     expect(w.handled[1].input.nodes.length).toBe(2 + 7)
-    expect(got).toEqual([1, 5])
+    expect(got).toEqual([5]) // the in-flight one was superseded: not emitted
   })
 
   it('a result superseded while in flight is kept as prev but not emitted', () => {
@@ -157,7 +157,7 @@ describe('LayoutClient', () => {
       c.request(board(1440))
       while (w.flush());
     }
-    expect(got.length).toBe(6)
+    expect(got.length).toBe(3)
     for (let i = 1; i < got.length; i++) expect(got[i]).toBeGreaterThan(got[i - 1])
   })
 
