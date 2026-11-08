@@ -8,6 +8,8 @@ import { trim } from '../pen/label'
 export interface CoachEvent {
   type: 'problem' | 'placed' | 'answered' | 'ran' | 'hint' | 'closed' | 'subclosed' | 'allclosed'
   id?: string
+  /** cards the learner wrote while this event waited in the coach queue (merged `placed` events; never the event's own id) */
+  also?: string[]
 }
 
 /** L791: a card's text on one line, LaTeX turned into plain marks (the prompts show this, not the $…$ source) */
@@ -51,8 +53,17 @@ export function boardText(st: BoardState): string {
     .join('\n')
 }
 
-/** L698-706: what just happened, in the coach's words. A `ran` event reads the card's own output (and its error flag). */
+/**
+ * L698-706: what just happened, in the coach's words. A `ran` event reads the card's own output (and its error flag).
+ * New in the desktop: the cards of `placed` events merged into a queued event are listed after it ("They also just wrote #u1, #u2.").
+ */
 export function eventText(ev: CoachEvent, st: BoardState): string {
+  const base = eventLine(ev, st)
+  const also = (ev.also ?? []).filter((x) => x !== ev.id)
+  return base && also.length ? base + ' They also just wrote ' + also.map((x) => '#' + x).join(', ') + '.' : base
+}
+
+function eventLine(ev: CoachEvent, st: BoardState): string {
   const n = ev.id ? st.nodes.get(ev.id) : undefined
   const target = ev.id ?? 'P'
   switch (ev.type) {
