@@ -23,12 +23,29 @@ export function parseState(json: string): BoardState {
   return { ...o, nodes: new Map(o.nodes) }
 }
 
+/**
+ * The schema version (`PRAGMA user_version`) this app writes. Each step up is one migration, run in order in its own
+ * transaction on open; a file at a higher version (a newer app) is not opened.
+ *   1: boards, ops, snapshots (Plan 1)
+ *   2: settings(key, value): per-role models (Plan 2); Plan 3's theme column comes next, as 3
+ */
+export const SCHEMA_VERSION = 2
+const MIGRATIONS: Record<number, (db: Database.Database) => void> = {
+  2: (db) => db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+}
+
 export class Store {
   private db: Database.Database
 
   /** `derive` is injectable so tests can force snapshot failures. */
   constructor(file: string, private derive: (ops: Op[]) => BoardState = defaultDerive) {
     this.db = new Database(file)
+    // a file from a newer app is left exactly as it is
+    const v = this.db.pragma('user_version', { simple: true }) as number
+    if (v > SCHEMA_VERSION) {
+      this.db.close()
+      throw new Error(`this database was made by a newer version of Flutter (schema ${v}; this app knows ${SCHEMA_VERSION})`)
+    }
     this.db.pragma('journal_mode = WAL')
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT);
@@ -36,7 +53,23 @@ export class Store {
       CREATE TABLE IF NOT EXISTS snapshots(board_id TEXT, seq INT, json TEXT);
       CREATE INDEX IF NOT EXISTS snapshots_board ON snapshots(board_id, seq);
     `)
-    if ((this.db.pragma('user_version', { simple: true }) as number) === 0) this.db.pragma('user_version = 1')
+    // 0: a new file (or a Plan 1 file from before versions), whose version 1 tables were just made
+    for (let to = Math.max(v, 1) + 1; to <= SCHEMA_VERSION; to++) {
+      this.db.transaction(() => {
+        MIGRATIONS[to](this.db)
+        this.db.pragma(`user_version = ${to}`)
+      })()
+    }
+  }
+
+  /** a stored setting (Plan 2: `model.<role>`), or null */
+  getSetting(key: string): string | null {
+    const r = this.db.prepare('SELECT value FROM settings WHERE key=?').get(key) as { value: string } | undefined
+    return r ? r.value : null
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db.prepare('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value)
   }
 
   close(): void { this.db.close() }

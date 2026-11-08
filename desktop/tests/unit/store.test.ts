@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Store, serializeState } from '../../src/main/store'
+import Database from 'better-sqlite3'
+import { SCHEMA_VERSION, Store, serializeState } from '../../src/main/store'
 import { derive } from '../../src/shared/derive'
 import type { Op, StoredOp } from '../../src/shared/types'
 
@@ -153,5 +154,52 @@ describe('Store boards for the board list', () => {
     expect(got.snapshot?.seq).toBe(199)
     expect(serializeState(got.snapshot!.state)).toBe(serializeState(derive(mk(200).map((s) => s.op))))
     expect(() => store.openBoard('nope')).toThrow(/unknown board/)
+  })
+})
+
+describe('Store settings (schema version 2)', () => {
+  const version = (file: string): number => {
+    const db = new Database(file, { readonly: true })
+    try { return db.pragma('user_version', { simple: true }) as number } finally { db.close() }
+  }
+  it('a new file is at the current version and settings round-trip and persist', () => {
+    expect(SCHEMA_VERSION).toBe(2)
+    expect(version(join(dir, 't.db'))).toBe(2)
+    expect(store.getSetting('model.coach')).toBeNull()
+    store.setSetting('model.coach', 'claude-opus-5-5')
+    store.setSetting('model.coach', 'claude-sonnet-5-5')
+    expect(store.getSetting('model.coach')).toBe('claude-sonnet-5-5')
+    store.close()
+    store = new Store(join(dir, 't.db'))
+    expect(store.getSetting('model.coach')).toBe('claude-sonnet-5-5')
+  })
+  it('a version 1 file (Plan 1) opens, keeps its boards and gains the settings table', () => {
+    const f = join(dir, 'v1.db')
+    const db = new Database(f)
+    db.exec(`
+      CREATE TABLE boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT);
+      CREATE TABLE ops(board_id TEXT, seq INT, step INT, undone INT, json TEXT, PRIMARY KEY(board_id, seq));
+      CREATE TABLE snapshots(board_id TEXT, seq INT, json TEXT);
+      CREATE INDEX snapshots_board ON snapshots(board_id, seq);
+      INSERT INTO boards VALUES('b1', 'Old board', 1, 2);
+      INSERT INTO ops VALUES('b1', 0, 0, 0, '{"op":"problem","id":"P","text":"x","t":0}');
+    `)
+    db.pragma('user_version = 1')
+    db.close()
+    const s = new Store(f)
+    expect(s.listBoards()).toEqual([{ id: 'b1', title: 'Old board', created: 1, updated: 2 }])
+    expect(s.loadBoard('b1')).toHaveLength(1)
+    s.setSetting('k', 'v')
+    expect(s.getSetting('k')).toBe('v')
+    s.close()
+    expect(version(f)).toBe(2)
+  })
+  it('a file from a newer Flutter is not opened (nothing is changed in it)', () => {
+    const f = join(dir, 'new.db')
+    const db = new Database(f)
+    db.pragma('user_version = 99')
+    db.close()
+    expect(() => new Store(f)).toThrow(/newer version of Flutter/)
+    expect(version(f)).toBe(99)
   })
 })
