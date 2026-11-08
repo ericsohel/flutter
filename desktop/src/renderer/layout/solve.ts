@@ -3,6 +3,9 @@
  * anchorOf, own, hangAt, freeAngle, slots, step, solve). It returns target positions only;
  * drawing, springs and the DOM live elsewhere. No randomness, no clock: the same input and
  * `prev` always give the same output.
+ * On top of the prototype (the approved graph-shape proposal, app/shape-review): `flow` lays a question's ideas by
+ * what builds on what, and `polish` moves each free question, with its cluster, to the best-scoring spot around its
+ * anchor (`boardCost`).
  */
 import type { Kind, Link, Shape } from '../../shared/types'
 import { against as againstOf, localShape } from './shapes'
@@ -59,6 +62,8 @@ interface N {
   side?: 1 | -1
   /** the side given (or kept from prev) before this solve */
   side0?: 1 | -1
+  /** the caller asked for a side other than the last solve's: it holds, even where another spot would score better */
+  sideAsked?: boolean
   shape?: Shape
   order: string[] | null
   againstSet: Set<string> | null
@@ -183,6 +188,104 @@ function freeAngle(S: S, p: N, away: number | null): number {
   return best
 }
 
+
+/** ideas of one question laid out by what builds on what: each thread of ideas that use one another reads outward
+ * (an idea one column past what it uses, in the same row when it can), threads and loose ideas are packed in shelves,
+ * wide before tall. Returns false when no idea uses a sibling (then the plain rows stay). */
+const DEP = new Set(['uses', 'refutes', 'corrects'])
+function flow(S: S, q: N, ord: N[], ux: number, E0: number, G: number, sg = 0): boolean {
+  if (!ord.length) return false
+  const ids = new Map(ord.map((k, i) => [k.id, i]))
+  const deps = ord.map(() => [] as number[])
+  for (const l of S.links) {
+    if (!DEP.has(l.t)) continue
+    const a = ids.get(l.a), b = ids.get(l.b)
+    if (a === undefined || b === undefined || a === b) continue
+    if (!deps[a].includes(b)) deps[a].push(b)
+  }
+  if (!deps.some((d) => d.length)) return false
+  // layers, with cycles broken by written order (a later idea never sits before what it uses)
+  const layer = ord.map(() => 0)
+  for (let it = 0; it < ord.length; it++) {
+    let ch = false
+    for (let i = 0; i < ord.length; i++)
+      for (const j of deps[i]) if (j < i || layer[j] < ord.length) { const v = layer[j] + 1; if (v > layer[i] && v < ord.length) { layer[i] = v; ch = true } }
+    if (!ch) break
+  }
+  // threads: connected parts
+  const comp = ord.map((_, i) => i)
+  const find = (i: number): number => (comp[i] === i ? i : (comp[i] = find(comp[i])))
+  deps.forEach((d, i) => d.forEach((j) => { comp[find(i)] = find(j) }))
+  const groups = new Map<number, number[]>()
+  ord.forEach((_, i) => { const r = find(i); (groups.get(r) ?? groups.set(r, []).get(r)!).push(i) })
+  type Block = { items: number[]; col: number[]; row: number[]; cols: number; rows: number }
+  const blocks: Block[] = []
+  for (const items of groups.values()) {
+    const base = Math.min(...items.map((i) => layer[i]))
+    const col = new Map<number, number>(), row = new Map<number, number>()
+    const taken = new Set<string>()
+    let rows = 0
+    // in written order: an idea takes the row of the first thing it uses, or the nearest free row below it
+    const byLayer = items.slice().sort((a, b) => layer[a] - layer[b] || a - b)
+    for (const i of byLayer) {
+      const c = layer[i] - base
+      const want = deps[i].filter((j) => row.has(j)).map((j) => row.get(j)!)
+      let r = want.length ? Math.min(...want) : rows
+      while (taken.has(c + ':' + r)) r++
+      taken.add(c + ':' + r); col.set(i, c); row.set(i, r); rows = Math.max(rows, r + 1)
+    }
+    const cols = Math.max(...items.map((i) => col.get(i)!)) + 1
+    blocks.push({ items, col: items.map((i) => col.get(i)!), row: items.map((i) => row.get(i)!), cols, rows })
+  }
+  // threads first (the biggest first), loose ideas after, in written order
+  blocks.sort((a, b) => (b.items.length > 1 ? 1 : 0) - (a.items.length > 1 ? 1 : 0) || (a.items.length > 1 ? b.items.length - a.items.length : 0) || a.items[0] - b.items[0])
+  const limit = Math.max(S.perMax, ...blocks.map((b) => b.cols))
+  // shelves: blocks side by side along u until the shelf is `limit` columns wide
+  const shelves: Block[][] = []
+  let cur: Block[] = [], used = 0
+  for (const b of blocks) {
+    if (cur.length && used + b.cols > limit) { shelves.push(cur); cur = []; used = 0 }
+    cur.push(b); used += b.cols
+  }
+  if (cur.length) shelves.push(cur)
+  const CW = (i: number) => ext(ord[i], 1, 0), RH = (i: number) => ext(ord[i], 0, 1)
+  // shelf heights and positions, centred on the question like the plain rows
+  const shelfH = shelves.map((sh) => Math.max(...sh.map((b) => {
+    const hs = Array.from({ length: b.rows }, (_, r) => Math.max(0, ...b.items.filter((_, t) => b.row[t] === r).map((i) => 2 * RH(i))))
+    return hs.reduce((s, h) => s + h, 0) + G * (b.rows - 1)
+  })))
+  let y = 0
+  shelves.forEach((sh, si) => {
+    let d = E0
+    for (const b of sh) {
+      const cw = Array.from({ length: b.cols }, (_, c) => Math.max(0, ...b.items.filter((_, t) => b.col[t] === c).map((i) => 2 * CW(i))))
+      const rh = Array.from({ length: b.rows }, (_, r) => Math.max(0, ...b.items.filter((_, t) => b.row[t] === r).map((i) => 2 * RH(i))))
+      const cx: number[] = [], ry: number[] = []
+      let acc = d
+      cw.forEach((w, c) => { cx[c] = acc + w / 2; acc += w + G })
+      let ay = y
+      rh.forEach((h, r) => { ry[r] = ay + h / 2; ay += h + G })
+      b.items.forEach((i, t) => { ord[i].slot = { x: q.x + ux * cx[b.col[t]], y: q.y + ry[b.row[t]] } })
+      d = acc
+    }
+    y += shelfH[si] + G
+  })
+  // plain rows: the first row sits level with the question; a split's holding side grows up from the divide, its failed side down
+  const ys = ord.map((k) => k.slot!.y)
+  let dy: number
+  if (sg < 0) dy = q.y - G / 2 - Math.max(...ord.map((k) => k.slot!.y + ext(k, 0, 1)))
+  else if (sg > 0) dy = q.y + G / 2 - Math.min(...ord.map((k) => k.slot!.y - ext(k, 0, 1)))
+  else dy = q.y - Math.min(...ys)
+  if (sg < 0) {
+    // grow upward: mirror the shelves so the first shelf sits nearest the divide
+    const lo = Math.min(...ys), hi = Math.max(...ord.map((k) => k.slot!.y + ext(k, 0, 1)))
+    for (const k of ord) k.slot = { x: k.slot!.x, y: lo + hi - k.slot!.y - 0 }
+    dy = q.y - G / 2 - Math.max(...ord.map((k) => k.slot!.y + ext(k, 0, 1)))
+  }
+  for (const k of ord) k.slot = { x: k.slot!.x, y: k.slot!.y + dy }
+  return true
+}
+
 function slots(S: S): void {
   for (const q of S.vis) {
     if (q.type === 'i') continue
@@ -236,8 +339,11 @@ function slots(S: S): void {
     q.rows = q.shape !== 'fan' || ord.length >= 4
     if (q.shape === 'split') {
       const isA = (k: N) => (q.againstSet ? q.againstSet.has(k.id) : againstOf(k, S.links))
-      pack(ord.filter((k) => !isA(k)), per, -G / 2, -1)
-      pack(ord.filter(isA), per, G / 2, 1)
+      const hold = ord.filter((k) => !isA(k)), fail = ord.filter(isA)
+      if (!flow(S, q, hold, ux, E0, G, -1)) pack(hold, per, -G / 2, -1)
+      if (!flow(S, q, fail, ux, E0, G, 1)) pack(fail, per, G / 2, 1)
+    } else if (q.rows && flow(S, q, ord, ux, E0, G)) {
+      /* laid by what builds on what */
     } else if (q.rows) pack(ord, per, 0, 0)
     else {
       const n = ord.length
@@ -507,10 +613,12 @@ function blockers(S: S): Set<string> {
   const over = (a: N, b: N, m: number) =>
     (a.w + b.w) / 2 + m - Math.abs(a.x - b.x) > 0 && (a.h + b.h) / 2 + m - Math.abs(a.y - b.y) > 0
   for (const a of vis) {
-    if (a.fixed || !vis.some((b) => b.fixed && over(a, b, 0))) continue
+    // left overlapping anything: a held card, or a solved one it was pressed onto by a held card on its place
+    if (a.fixed || !vis.some((b) => b !== a && over(a, b, 0))) continue
+    const at = a.slot ? { w: a.w, h: a.h, x: a.slot.x, y: a.slot.y } as N : undefined
     let any = false
     for (const b of vis) {
-      if (!b.fixed || b.pinned || b.type === 'P' || !over(a, b, 22)) continue
+      if (!b.fixed || b.pinned || b.type === 'P' || !(over(a, b, 22) || (at && over(at, b, 22)))) continue
       const t = topOf(S, b.id)
       if (t !== undefined) { out.add(t); any = true }
     }
@@ -625,6 +733,125 @@ function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null, held?
       if (e < 0.02 * S.vis.length) break
     }
   }
+  polish(S, prev)
+}
+
+/* ---------- placement by score ----------
+ * Each free question carries its ideas, the questions hung from them and its own sub-questions as one rigid cluster.
+ * A cluster tries spots around its anchor and keeps the one that scores best: short lines, few crossings, no line
+ * through a card, no overlap, a compact board, and (for a cluster already on the board) little travel. */
+/** the score's weights (the approved proposal): board size, aspect off 1.6, travel of a card already placed */
+const K_AREA = 0.5
+const K_ASPECT = 1
+const K_TRAVEL = 4
+function drawnLines(S: S): [N, N, number][] {
+  const out: [N, N, number][] = []
+  const seen = new Set<string>()
+  const key = (a: N, b: N) => (a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id)
+  for (const n of S.vis) {
+    const p = n.type === 'q' ? anchorOf(S, n) : visParent(S, n)
+    if (!p) continue
+    if (n.type === 'i' && S.links.some((l) => DEP.has(l.t) && l.a === n.id && S.all.get(l.b)?.parent === n.parent && S.all.get(l.b)?.type === 'i')) continue
+    seen.add(key(n, p)); out.push([n, p, 1])
+  }
+  for (const l of S.links) {
+    if (l.t === 'serves' || l.t === 'sub') continue
+    const a = S.all.get(l.a), b = S.all.get(l.b)
+    if (!a || !b || seen.has(key(a, b))) continue
+    seen.add(key(a, b)); out.push([a, b, 1.3])
+  }
+  return out
+}
+function crosses(a: XY, b: XY, c: XY, d: XY): boolean {
+  const o = (p: XY, q: XY, r: XY) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x))
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0
+}
+function through(a: N, b: N, n: N): boolean {
+  for (let t = 0.12; t < 0.9; t += 0.06) {
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
+    if (Math.abs(x - n.x) < n.w / 2 + 4 && Math.abs(y - n.y) < n.h / 2 + 4) return true
+  }
+  return false
+}
+function boardCost(S: S, moved: N[], prev: Map<string, Prev>): number {
+  const vis = S.vis
+  for (let i = 0; i < vis.length; i++)
+    for (let j = i + 1; j < vis.length; j++) {
+      const a = vis[i], b = vis[j]
+      if ((a.w + b.w) / 2 + 14 - Math.abs(a.x - b.x) > 0 && (a.h + b.h) / 2 + 14 - Math.abs(a.y - b.y) > 0) return Infinity
+    }
+  const lines = drawnLines(S)
+  let c = 0
+  for (const [a, b, w] of lines) {
+    const gap = Math.max(0, Math.abs(a.x - b.x) - (a.w + b.w) / 2) + Math.max(0, Math.abs(a.y - b.y) - (a.h + b.h) / 2)
+    c += w * Math.max(0, gap - 40)
+    for (const n of vis) if (n !== a && n !== b && through(a, b, n)) c += 260
+  }
+  for (let i = 0; i < lines.length; i++)
+    for (let j = i + 1; j < lines.length; j++) {
+      const [a, b] = lines[i], [d, e] = lines[j]
+      if (a === d || a === e || b === d || b === e) continue
+      if (crosses(a, b, d, e)) c += 180
+    }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const n of vis) { x0 = Math.min(x0, n.x - n.w / 2); x1 = Math.max(x1, n.x + n.w / 2); y0 = Math.min(y0, n.y - n.h / 2); y1 = Math.max(y1, n.y + n.h / 2) }
+  const W = x1 - x0, H = y1 - y0
+  c += Math.sqrt(W * H) * K_AREA + Math.abs(Math.log(W / H / 1.6)) * 400 * K_ASPECT
+  for (const n of moved) { const pv = prev.get(n.id); if (pv) c += Math.hypot(n.x - pv.x, n.y - pv.y) * K_TRAVEL }
+  return c
+}
+/** everything whose place follows q: its ideas, hung questions, sub-questions, and theirs */
+function clusterOf(S: S, q: N): N[] {
+  const out = [q]
+  for (let i = 0; i < out.length; i++) {
+    const x = out[i]
+    for (const n of S.vis) if (!out.includes(n) && !n.fixed && (n.parent === x.id || (n.type === 'q' && n.from === x.id))) out.push(n)
+  }
+  return out
+}
+function reflow(S: S): void {
+  for (let k = 0; k < 3; k++) {
+    slots(S)
+    for (const n of S.vis) {
+      if (n.fixed) continue
+      const p = anchorOf(S, n)
+      const t = n.type === 'q' && p && p.type === 'i' ? hangAt(S, n, p) : n.slot
+      if (t) { n.x = t.x; n.y = t.y }
+    }
+  }
+}
+function polish(S: S, prev: Map<string, Prev>): void {
+  const free = S.vis.filter((n) => n.type === 'q' && !n.fixed && !hung(S, n))
+  if (!free.length) return
+  const depth = (n: N) => upOf(S, n).length
+  free.sort((a, b) => depth(a) - depth(b))
+  for (let pass = 0; pass < 2; pass++)
+    for (const q of free) {
+      const p = anchorOf(S, q)
+      if (!p) continue
+      const cl = clusterOf(S, q)
+      // the whole board is saved, not just the cluster: a reflow moves every card that is not held, so the board kept
+      // is exactly the one scored (and with no better spot, the board as it stood, never a reflowed one)
+      const save = () => S.vis.map((n) => [n.x, n.y, n.side] as const)
+      const load = (v: (readonly [number, number, 1 | -1 | undefined])[]) => S.vis.forEach((n, i) => { n.x = v[i][0]; n.y = v[i][1]; n.side = v[i][2] })
+      const best0 = save()
+      let best = boardCost(S, cl, prev), bestV = best0
+      const r0 = Math.max(200, Math.hypot(q.x - p.x, q.y - p.y))
+      for (let ai = 0; ai < 16; ai++)
+        for (const f of [0.7, 0.85, 1, 1.2]) {
+          const a = (ai / 16) * 2 * PI
+          const nx = p.x + Math.cos(a) * r0 * f, ny = p.y + Math.sin(a) * r0 * f * 0.8
+          load(best0)
+          const dx = nx - q.x, dy = ny - q.y
+          for (const n of cl) if (n.type === 'q' && !hung(S, n)) { n.x += dx; n.y += dy }
+          // the question takes the side its new spot faces, unless the caller just asked for the other one
+          if (!q.sideAsked && Math.abs(q.x - p.x) > 20 && q.ideas.length) q.side = Math.sign(q.x - p.x) as 1 | -1
+          reflow(S)
+          const c = boardCost(S, cl, prev)
+          if (c < best - 1) { best = c; bestV = save() }
+        }
+      load(bestV)
+    }
 }
 
 /** a previous place: a `Target` from the last solve, or just a position (then what changed is inferred) */
@@ -662,6 +889,7 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
       x: 0, y: 0, vx: 0, vy: 0, placed: false, slot: null,
       side: side === 1 || side === -1 ? side : undefined,
       side0: side === 1 || side === -1 ? side : undefined,
+      sideAsked: (l.side === 1 || l.side === -1) && l.side !== prev.get(l.id)?.side,
       shape: l.shape, order: l.order && l.order.length ? l.order : null,
       againstSet: l.shape === 'split' && l.against && l.against.length ? new Set(l.against) : null,
       ideas: [], kids: []

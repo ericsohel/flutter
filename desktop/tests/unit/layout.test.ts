@@ -128,6 +128,23 @@ function branchOf(s: BoardState, qid: string): Set<string> {
   return out
 }
 
+/**
+ * Branches that make room, by fixture and case. The approved shape (polish: each free question takes the best-scoring
+ * spot around its anchor) packs the board tighter than the plain forces did, so in these cases a neighbouring branch
+ * no longer has the slack to stay put and glides once instead (nothing overlaps; see shape-port-report.md):
+ * - flt, an idea on P on the final board: P's ideas turn from a row of two into an arc of three, which the questions
+ *   polished in beside them (u3, u9, u15) stand on;
+ * - flt, the problem card grows: u22 is let go by the clash and settles on its spot grid, 11 px from where it was.
+ */
+const MAKE_ROOM: Record<string, Record<string, string[]>> = {
+  flt: { 'idea on P after 238 ops': ['u3', 'u9', 'u15'], 'P grows': ['u22'] }
+}
+const makeRoom = (name: string, at: string, s: BoardState): Set<string> => {
+  const out = new Set<string>()
+  for (const q of MAKE_ROOM[name]?.[at] ?? []) for (const id of branchOf(s, q)) out.add(id)
+  return out
+}
+
 describe('layout: fixtures', () => {
   for (const name of names) {
     describe(name, () => {
@@ -191,6 +208,7 @@ describe('layout: fixtures', () => {
         const rG = solve(inpG, r1)
         const P = inpG.nodes.find((n) => n.id === 'P')!
         const allowed = branchOf(grown, 'P')
+        for (const id of makeRoom(name, 'P grows', grown)) allowed.add(id)
         for (const n of visible(inpG)) {
           const p = r1.get(n.id)!
           const covered = (P.w + n.w) / 2 + 22 > Math.abs(p.x) && (P.h + n.h) / 2 + 22 > Math.abs(p.y)
@@ -253,12 +271,12 @@ describe('layout: fixtures', () => {
             const withP = toInput(sB, 1440, 900, rA)
             for (const n of withP.nodes) if (n.id === 'P') Object.assign(n, { x: 0, y: 0 })
             const rP = solve(withP, rA)
-            const m = movedOutside(rA, rP, branchOf(sB, 'P'))
+            const m = movedOutside(rA, rP, new Set([...branchOf(sB, 'P'), ...makeRoom(name, `idea on P after ${c.ops.length} ops`, sB)]))
             if (m.length) bad.push(`idea on P with P's position given: moved ${m.join(', ')}`)
           }
           const branch = branchOf(sB, c.q)
           const at = `idea on ${c.q} after ${c.ops.length} ops`
-          const moved = movedOutside(rA, rB, branch)
+          const moved = movedOutside(rA, rB, new Set([...branch, ...makeRoom(name, at, sB)]))
           if (moved.length) bad.push(`${at}: moved ${moved.join(', ')}`)
           for (const o of overlaps(toInput(sB), rB)) bad.push(`${at}: overlap ${o}`)
           // undo: the idea leaves the input
@@ -411,5 +429,72 @@ describe('solve counter', () => {
     const before = g.__flutterSolves ?? 0
     solve({ nodes: [{ id: 'P', type: 'P', vis: true, w: 300, h: 120 }], viewport: { w: 1440, h: 900, margin: 310 } }, new Map())
     expect(g.__flutterSolves).toBe(before + 1)
+  })
+})
+
+describe('layout: the approved shape (flow and polish)', () => {
+  const vp = { w: 1440, h: 900, margin: 310 }
+  const proposal: Record<string, Record<string, [number, number]>> =
+    JSON.parse(readFileSync(join(__dirname, '../fixtures', 'shape-proposal.json'), 'utf8'))
+  /** replay `ops` as the app does (a solve after every op, the last result and sides passed back), up to `stop`
+   *  questions and ideas; the review sheet's six boards were made this way */
+  function replay(ops: Op[], stop: number): { inp: LayoutInput; r: Pos } {
+    let prev: Pos = new Map()
+    let count = 0
+    let inp!: LayoutInput
+    for (let i = 0; i < ops.length; i++) {
+      if (ops[i].op === 'question' || ops[i].op === 'idea') count++
+      if (count > stop) break
+      const st = derive(ops.slice(0, i + 1))
+      const ideas = new Map<string, BoardState['nodes'] extends Map<string, infer V> ? V[] : never>()
+      for (const id of st.order) {
+        const n = st.nodes.get(id)!
+        if (n.type === 'i' && n.vis && n.parent) (ideas.get(n.parent) ?? ideas.set(n.parent, []).get(n.parent)!).push(n)
+      }
+      inp = toInput(st, 1440, 900, prev)
+      for (const l of inp.nodes) {
+        const ks = ideas.get(l.id)
+        if (!l.shape && l.type !== 'i' && ks?.length) l.shape = localShape(l, ks, st.links)
+      }
+      prev = solve(inp, prev)
+    }
+    return { inp, r: prev }
+  }
+  const flt = load('flt')
+  const cases: [string, Op[], number][] = [
+    ['flt-12', flt, 11], ['flt-24', flt, 23], ['flt-all', flt, 999],
+    ['run-3', load('run-3'), 999], ['run-5', load('run-5'), 999], ['run-8', load('run-8'), 999]
+  ]
+  for (const [name, ops, stop] of cases) {
+    it(`${name}: solves to the reviewed board, with no overlaps, the same every time`, () => {
+      const a = replay(ops, stop)
+      const want = proposal[name]
+      expect([...a.r.keys()].filter((id) => a.inp.nodes.find((n) => n.id === id)?.vis).sort()).toEqual(Object.keys(want).sort())
+      for (const [id, [x, y]] of Object.entries(want)) {
+        const p = a.r.get(id)!
+        expect(Math.hypot(p.x - x, p.y - y), id).toBeLessThan(1.5)
+      }
+      expect(overlaps(a.inp, a.r)).toEqual([])
+      same(a.r, replay(ops, stop).r)
+    })
+  }
+
+  it('flow: ideas that use one another read outward in one row, the thread first and a loose idea after it', () => {
+    const node = (id: string, type: 'P' | 'q' | 'i', parent?: string): LNode =>
+      ({ id, type, parent, vis: true, kind: type === 'i' ? 'observation' : undefined, open: type === 'q' || undefined, ...sizeOf({ type, text: 'card ' + id }) })
+    // written a, d, b, c: plain rows would put the loose d second; flow puts the thread a → b → c first
+    const nodes = [node('P', 'P'), node('q', 'q', 'P'), node('a', 'i', 'q'), node('d', 'i', 'q'), node('b', 'i', 'q'), node('c', 'i', 'q')]
+    const links: Link[] = [{ a: 'b', b: 'a', t: 'uses' }, { a: 'c', b: 'b', t: 'uses' }]
+    const inp: LayoutInput = { nodes: nodes.map((n) => (n.id === 'q' ? { ...n, shape: 'chain' as const } : n)), viewport: vp, links }
+    const r = solve(inp, new Map())
+    const q = r.get('q')!, side = q.side!
+    const out = (id: string) => (r.get(id)!.x - q.x) * side
+    expect(r.get('a')!.y).toBe(r.get('b')!.y)
+    expect(r.get('b')!.y).toBe(r.get('c')!.y)
+    expect(out('a')).toBeLessThan(out('b'))
+    expect(out('b')).toBeLessThan(out('c'))
+    expect(out('d')).toBeGreaterThan(out('c'))
+    expect(overlaps(inp, r)).toEqual([])
+    same(r, solve(inp, new Map()))
   })
 })
