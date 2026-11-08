@@ -12,10 +12,17 @@ const api: FlutterApi = {
     loadBoard: (id) => inv('store:loadBoard', id),
     latestSnapshot: (id) => inv('store:latestSnapshot', id),
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
-    deleteBoard: (id) => inv('store:deleteBoard', id)
+    deleteBoard: (id) => inv('store:deleteBoard', id),
+    writeRecovery: (id, data) => inv('store:writeRecovery', id, data)
   },
   // main passes this flag only when FLUTTER_TEST=1
-  test: process.argv.includes('--flutter-test')
+  test: process.argv.includes('--flutter-test'),
+  onFlushRequest: (fn) => {
+    ipcRenderer.removeAllListeners('app:flush')
+    ipcRenderer.on('app:flush', (_e, token: number) => {
+      fn().then((ok) => ipcRenderer.send('app:flushed', token, ok), () => ipcRenderer.send('app:flushed', token, false))
+    })
+  }
 }
 
 contextBridge.exposeInMainWorld('flutter', api)

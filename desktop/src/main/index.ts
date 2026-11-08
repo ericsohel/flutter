@@ -1,9 +1,59 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registerStoreIpc } from './ipc'
 import { appMenuTemplate } from './menu'
+import { QuitGuard } from './quit'
+
+/** how long a close waits for the renderer to store its queued writes before asking */
+const FLUSH_TIMEOUT_MS = 3000
+let quitting = false
+app.on('before-quit', () => { quitting = true })
+
+// main → renderer "flush" requests, answered by token
+let flushToken = 0
+const flushWaiters = new Map<number, (ok: boolean) => void>()
+ipcMain.on('app:flushed', (_e, token: unknown, ok: unknown) => {
+  const r = flushWaiters.get(token as number)
+  flushWaiters.delete(token as number)
+  r?.(ok === true)
+})
+function flushRenderer(win: BrowserWindow): Promise<boolean> {
+  const wc = win.webContents
+  // a renderer that is gone or crashed holds nothing more to save
+  if (wc.isDestroyed() || wc.isCrashed()) return Promise.resolve(true)
+  const token = ++flushToken
+  return new Promise((resolve) => {
+    flushWaiters.set(token, resolve)
+    setTimeout(() => { if (flushWaiters.delete(token)) resolve(false) }, FLUSH_TIMEOUT_MS + 100)
+    wc.send('app:flush', token)
+  })
+}
+
+/** hold a window's close (and so a quit) until its work is stored, or the person chooses to quit anyway */
+function guardClose(win: BrowserWindow): void {
+  const guard = new QuitGuard({
+    flush: () => flushRenderer(win),
+    ask: async () => {
+      const r = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: "Some changes haven't been saved yet.",
+        detail: 'Flutter is still trying to save them. Wait keeps Flutter open while it retries.',
+        buttons: ['Wait', 'Quit anyway'],
+        defaultId: 0,
+        cancelId: 0
+      })
+      if (r.response !== 1) quitting = false
+      return r.response === 1 ? 'quit' : 'wait'
+    },
+    proceed: () => { if (quitting) app.quit(); else win.close() },
+    // the e2e suite quits without a dialog unless a test asks for it
+    skipDialog: TEST && process.env['FLUTTER_TEST_QUIT_DIALOG'] !== '1',
+    timeoutMs: FLUSH_TIMEOUT_MS
+  })
+  win.on('close', (e) => guard.onClose(e))
+}
 
 /** FLUTTER_TEST=1 (the e2e suite): a throwaway profile, so tests never touch the person's boards, and the test hooks */
 const TEST = process.env['FLUTTER_TEST'] === '1'
@@ -34,6 +84,7 @@ function createWindow(): void {
     }
   })
   win.once('ready-to-show', () => win.show())
+  guardClose(win)
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {

@@ -30,3 +30,12 @@ export function checkOps(ops: unknown): StoredOp[] {
   }
   return ops as StoredOp[]
 }
+
+const RECOVERY_MAX = 10 * 1024 * 1024
+/** a recovery payload: `{ writes: unknown[], error?: string }`, at most 10 MB as JSON */
+export function checkRecovery(d: unknown): { writes: unknown[]; error?: string } {
+  const o = d as { writes?: unknown; error?: unknown } | null
+  if (!o || typeof o !== 'object' || !Array.isArray(o.writes) || (o.error !== undefined && typeof o.error !== 'string')) bad('recovery must be {writes: array, error?: string}')
+  if (JSON.stringify(o).length > RECOVERY_MAX) bad('recovery payload too large')
+  return o as { writes: unknown[]; error?: string }
+}

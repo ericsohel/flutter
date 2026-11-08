@@ -25,7 +25,12 @@ export type SaveState = 'saved' | 'saving' | 'retrying'
 type Write =
   | { kind: 'append'; id: string; ops: StoredOp[] }
   | { kind: 'flags'; id: string; seqs: number[]; flags: { undone: boolean; dead: boolean } }
+export type SaveIssue = null | 'recovered' | 'lost'
 const MAX_RETRY_MS = 30000
+
+/** errors retrying cannot fix: main's validation, an unknown board, a seq the store already holds */
+export const isPermanent = (err: unknown): boolean =>
+  /invalid argument|unknown board|UNIQUE constraint/i.test(err instanceof Error ? err.message : String(err))
 
 export class BoardSession {
   boardId: string | null = null
@@ -40,7 +45,8 @@ export class BoardSession {
   private queue: Write[] = []
   private draining = false
   private waiters: Array<() => void> = []
-  private saveFns = new Set<(s: SaveState) => void>()
+  saveIssue: SaveIssue = null
+  private saveFns = new Set<(s: SaveState, issue: SaveIssue) => void>()
   private retryMs: number
 
   constructor(private store: FlutterStoreApi = window.flutter.store, opts: { retryMs?: number } = {}) {
@@ -100,8 +106,9 @@ export class BoardSession {
     return new Promise((r) => this.waiters.push(r))
   }
 
-  /** 'saved', 'saving', or 'retrying' (a write failed: the work is kept in memory and retried with backoff) */
-  onSaveState(fn: (s: SaveState) => void): () => void {
+  /** 'saved', 'saving', or 'retrying' (a write failed: the work is kept in memory and retried with backoff), and the
+   *  sticky issue: 'recovered' (a write the store rejected for good is in a recovery file) or 'lost' (that failed too) */
+  onSaveState(fn: (s: SaveState, issue: SaveIssue) => void): () => void {
     this.saveFns.add(fn)
     return () => { this.saveFns.delete(fn) }
   }
@@ -153,7 +160,21 @@ export class BoardSession {
         delay = this.retryMs
         if (this.saveState === 'retrying') this.setSave('saving')
       } catch (err) {
-        // the op stays applied and queued: retry with backoff until it is stored; never drop it
+        if (isPermanent(err) && w.kind === 'append' && w.ops.length > 1) {
+          // a batch: find the op the store refuses by sending them one at a time
+          this.queue.splice(0, 1, ...w.ops.map((o): Write => ({ kind: 'append', id: w.id, ops: [o] })))
+          continue
+        }
+        if (isPermanent(err)) {
+          // the store will never take this write (it rejects it, or the board is gone): keep it in a recovery file,
+          // say so, and let the writes behind it through
+          await this.recover(w, err)
+          this.queue.shift()
+          delay = this.retryMs
+          if (this.saveState === 'retrying') this.setSave('saving')
+          continue
+        }
+        // a transient failure: the op stays applied and queued; retry with backoff until it is stored
         if (this.saveState !== 'retrying') console.warn('Flutter could not save the board; retrying:', err)
         this.setSave('retrying')
         await new Promise((r) => setTimeout(r, delay))
@@ -165,11 +186,34 @@ export class BoardSession {
     for (const f of this.waiters.splice(0)) f()
   }
 
+  private async recover(w: Write, err: unknown): Promise<void> {
+    const error = err instanceof Error ? err.message : String(err)
+    const writes = [w.kind === 'append' ? { kind: w.kind, ops: w.ops } : { kind: w.kind, seqs: w.seqs, flags: w.flags }]
+    try {
+      const path = await this.store.writeRecovery(w.id, { writes, error })
+      console.warn('Flutter could not save some changes; kept in', path, '-', error)
+      if (this.saveIssue !== 'lost') this.setIssue('recovered')
+    } catch (e) {
+      console.error('Flutter could not save some changes, nor write a recovery file:', error, e, JSON.stringify(writes))
+      this.setIssue('lost')
+    }
+  }
+
+  private setIssue(i: SaveIssue): void {
+    if (i === this.saveIssue) return
+    this.saveIssue = i
+    this.emitSave()
+  }
+
   private setSave(s: SaveState): void {
     if (s === this.saveState) return
     this.saveState = s
+    this.emitSave()
+  }
+
+  private emitSave(): void {
     for (const fn of [...this.saveFns]) {
-      try { fn(s) } catch (err) { console.error(err) }
+      try { fn(this.saveState, this.saveIssue) } catch (err) { console.error(err) }
     }
   }
 

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { launchApp } from './support/launch'
-import { readFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
@@ -15,7 +15,7 @@ async function waitForRest(page: Page): Promise<void> {
 }
 
 async function launch() {
-  const { app, close } = await launchApp()
+  const { app, close, profile } = await launchApp()
   const page = await app.firstWindow()
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -26,7 +26,7 @@ async function launch() {
   await page.evaluate(() => {
     for (const t of ['wheel', 'dblclick', 'keydown']) addEventListener(t, (e) => e.stopImmediatePropagation(), { capture: true })
   })
-  return { app, page, errors, close }
+  return { app, page, errors, close, profile }
 }
 
 /** pairs of shown cards overlapping by more than 20 px (in layout px), from their DOM boxes */
@@ -100,6 +100,31 @@ test('a 2,000-character card stays a card: at most 262 px wide, without overlaps
   expect(longW).toBeGreaterThan(200)
   expect(await page.locator('.n').count()).toBe([...derive(ops).nodes.values()].filter((n) => n.vis).length)
   expect(await overlaps(page)).toEqual([])
+  expect(errors).toEqual([])
+  await close()
+})
+
+test('a write the store refuses goes to a recovery file, is marked, and the writes after it are stored', async () => {
+  const { page, errors, close, profile } = await launch()
+  const ops = [
+    { t: 0, op: 'problem', text: 'p' },
+    { t: 1 } as unknown as Op, // malformed: main's validation refuses it
+    { t: 2, op: 'question', id: 'q', parent: 'P', text: 'q' }
+  ] as Op[]
+  await page.evaluate((o) => (window as any).__test.loadOps(o), ops)
+  await expect(page.locator('.savemark')).toHaveText("Couldn't save some changes · kept in a recovery file")
+  const files = readdirSync(path.join(profile, 'recovery'))
+  expect(files.length).toBe(1)
+  const rec = JSON.parse(readFileSync(path.join(profile, 'recovery', files[0]), 'utf8'))
+  expect(rec.error).toMatch(/invalid argument/)
+  expect(rec.writes[0].ops.map((o: { seq: number }) => o.seq)).toEqual([2])
+  // the good ops were stored
+  const stored = await page.evaluate(async () => {
+    const [b] = await window.flutter.store.listBoards()
+    return (await window.flutter.store.loadBoard(b.id)).map((s) => s.seq)
+  })
+  expect(stored).toEqual([1, 3])
+  // expected warnings only; no errors
   expect(errors).toEqual([])
   await close()
 })

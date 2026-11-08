@@ -98,3 +98,86 @@ describe('BoardSession saving', () => {
     expect(log.join(' | ')).toMatch(/^append 1(,2)?( \| append 2)? \| flags 1,2$/)
   })
 })
+
+describe('BoardSession permanent failures', () => {
+  function store(fail: (ops: StoredOp[]) => Error | null, recover: (id: string, data: unknown) => Promise<string>) {
+    const log: string[] = []
+    const s = {
+      loadBoard: async () => [],
+      appendOps: async (_id: string, ops: StoredOp[]) => {
+        const e = fail(ops)
+        if (e) throw e
+        log.push('append ' + ops.map((o) => o.seq).join(','))
+      },
+      setFlags: async (_id: string, seqs: number[]) => { log.push('flags ' + seqs.join(',')) },
+      writeRecovery: async (id: string, data: unknown) => { log.push('recover ' + id + ' ' + JSON.stringify(data)); return recover(id, data) }
+    } as unknown as FlutterStoreApi
+    return { s, log }
+  }
+  const IPC = (m: string) => new Error(`Error invoking remote method 'store:appendOps': Error: ${m}`)
+
+  it('a rejected write (validation) goes to a recovery file, the mark says so, and the queue moves on', async () => {
+    const { s, log } = store((ops) => (ops[0].seq === 1 ? IPC('invalid argument: malformed stored op') : null), async () => '/x.json')
+    const b = new BoardSession(s, { retryMs: 1 })
+    const seen: string[] = []
+    b.onSaveState((st, issue) => seen.push(st + (issue ? ':' + issue : '')))
+    await b.open('b')
+    b.beginStep()
+    b.apply({ t: 0, op: 'problem', text: 'p' })
+    b.apply({ t: 1, op: 'question', id: 'q', parent: 'P', text: 'q' })
+    await b.flush()
+    expect(log[0]).toMatch(/^recover b .*"seq":1/)
+    expect(log[0]).toContain('invalid argument')
+    expect(log.slice(1)).toEqual(['append 2'])
+    expect(b.saveState).toBe('saved')
+    expect(b.saveIssue).toBe('recovered')
+    expect(seen).toContain('saved:recovered')
+    expect(seen).not.toContain('retrying')
+  })
+
+  it('an unknown board is permanent too; if the recovery file fails as well the mark says so', async () => {
+    const { s, log } = store(() => IPC('unknown board: b'), async () => { throw new Error('disk') })
+    const b = new BoardSession(s, { retryMs: 1 })
+    await b.open('b')
+    b.beginStep()
+    b.apply({ t: 0, op: 'problem', text: 'p' })
+    await b.flush()
+    expect(log.length).toBe(1)
+    expect(b.saveIssue).toBe('lost')
+  })
+
+  it('a transient error keeps retrying (no recovery file)', async () => {
+    let n = 2
+    const { s, log } = store(() => (n-- > 0 ? IPC('SQLITE_BUSY: database is locked') : null), async () => '')
+    const b = new BoardSession(s, { retryMs: 1 })
+    await b.open('b')
+    b.beginStep()
+    b.apply({ t: 0, op: 'problem', text: 'p' })
+    await b.flush()
+    expect(log).toEqual(['append 1'])
+    expect(b.saveIssue).toBeNull()
+  })
+})
+
+describe('BoardSession permanent failure in a batch', () => {
+  it('splits the batch so only the refused op goes to the recovery file', async () => {
+    const log: string[] = []
+    let first = true
+    const s = {
+      loadBoard: async () => [],
+      appendOps: async (_id: string, ops: StoredOp[]) => {
+        if (first) { first = false; await new Promise((r) => setTimeout(r, 5)) } // hold the queue so 2..4 batch
+        if (ops.some((o) => o.seq === 3)) throw new Error('invalid argument: malformed stored op')
+        log.push('append ' + ops.map((o) => o.seq).join(','))
+      },
+      setFlags: async () => {},
+      writeRecovery: async (_id: string, d: { writes: { ops: StoredOp[] }[] }) => { log.push('recover ' + d.writes[0].ops.map((o) => o.seq).join(',')); return '/r' }
+    } as unknown as FlutterStoreApi
+    const b = new BoardSession(s, { retryMs: 1 })
+    await b.open('b')
+    b.beginStep()
+    for (let i = 0; i < 4; i++) b.apply({ t: i, op: 'phase', p: 'x' + i })
+    await b.flush()
+    expect(log).toEqual(['append 1', 'append 2', 'recover 3', 'append 4'])
+  })
+})

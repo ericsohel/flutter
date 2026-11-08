@@ -13,12 +13,16 @@ export interface FlutterStoreApi {
   latestSnapshot(boardId: string): Promise<{ seq: number; state: BoardState } | null>
   renameBoard(id: string, title: string): Promise<void>
   deleteBoard(id: string): Promise<void>
+  /** keep writes the store rejected for good in `<userData>/recovery/<board>-<time>.json`; returns its path */
+  writeRecovery(boardId: string, data: { writes: unknown[]; error?: string }): Promise<string>
 }
 
 export interface FlutterApi {
   store: FlutterStoreApi
   /** true only when the app was started with FLUTTER_TEST=1 (the e2e suite): the renderer then installs `window.__test` */
   test: boolean
+  /** main asks before closing: `fn` resolves true when every write is stored */
+  onFlushRequest(fn: () => Promise<boolean>): void
 }
 
 /** e2e hooks, present only in test mode */
