@@ -81,8 +81,6 @@ export function Pen({ session, ready, target, onTarget }: Props) {
   const targetRef = useRef(target)
   targetRef.current = target
 
-  // the board changes: chip, label and hint follow
-  useEffect(() => session.onChange(() => rerender()), [session])
 
   const st = session.state
   const hasP = st.nodes.has('P')
@@ -99,17 +97,36 @@ export function Pen({ session, ready, target, onTarget }: Props) {
     rerender()
   }, [])
   useLayoutEffect(() => { sync() }, [sync])
+
+  /** the board the Pen's state belongs to: another board (opened, new, the demo or none) starts the Pen afresh */
+  const penBoard = useRef(session.boardId)
+  const reset = useCallback(() => {
+    const el = ta.current
+    kindManual.current = null
+    textRedo.current = false
+    setFlash(null)
+    setLastPlace(null)
+    if (!el) return
+    el.value = ''
+    sync()
+  }, [sync])
+  // the board changes: chip, label and hint follow; on another board the draft, a chosen kind, the hint and the
+  // last place are left behind (this runs in the change's microtask, before a replay types its first line)
+  useEffect(() => session.onChange(() => {
+    if (session.boardId !== penBoard.current) {
+      penBoard.current = session.boardId
+      reset()
+      if (session.boardId) ta.current?.focus()
+    }
+    rerender()
+  }), [session, reset])
   // a board opens: the Pen is shown, empty, with the caret in it
   useEffect(() => {
     const el = ta.current
     if (!ready || !el) return
-    el.value = ''
-    kindManual.current = null
-    setFlash(null)
-    setLastPlace(null)
-    sync()
+    reset()
     el.focus()
-  }, [ready, sync])
+  }, [ready, reset])
 
   /** insert at the caret as typing would (so the textarea's own undo has it) */
   const insert = (s: string) => {

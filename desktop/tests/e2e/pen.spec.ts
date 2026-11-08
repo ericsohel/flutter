@@ -270,3 +270,28 @@ test('a card written after an undo gets a new id, and the camera treats it as ne
   expect(errors).toEqual([])
   await close()
 })
+
+test('switching boards resets the Pen: the draft, a chosen kind and the hint do not carry over', async () => {
+  const { app, page, errors, close } = await launch()
+  await write(page, 'Two sum: find two numbers in an array that add up to a target')
+  await write(page, 'what am i asked?')
+  await expect(page.locator('.n.q')).toHaveCount(1)
+  await menu(app, 'undo')
+  await expect(page.locator('#hint')).toContainText('Undone.')
+  await pen(page).click()
+  await page.keyboard.type('half a thought')
+  await page.click('#kind') // a kind chosen by hand
+  const chosen = await page.locator('#kind').textContent()
+  expect(chosen).not.toBe('observation')
+  // "Your own problem": another board, the Pen stays shown
+  await page.click('#bNew')
+  await expect(page.locator('.n.problem')).toHaveCount(0)
+  await expect(pen(page)).toHaveValue('')
+  await expect(page.locator('#kind')).toHaveText('problem')
+  await expect(page.locator('#hint')).toHaveText('Write what you want to understand or solve, then press Enter.')
+  // typing on the new board reads the line afresh (no hand-chosen kind left over)
+  await page.keyboard.type('x')
+  await expect(page.locator('#kind')).toHaveText('problem')
+  expect(errors).toEqual([])
+  await close()
+})
