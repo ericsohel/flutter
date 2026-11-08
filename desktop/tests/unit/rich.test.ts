@@ -44,6 +44,6 @@ describe('figSVG', () => {
     expect(s).not.toContain('<script>')
   })
   it('wraps with a caption', () => {
-    expect(figHTML({ w: 40, h: 20, els: [], caption: 'a $O(1)$' }, true)).toMatch(/^<div class="dg"><svg class="ink red".*<div class="cap">a .*<math/)
+    expect(figHTML({ w: 40, h: 20, els: [], caption: 'a $O(1)$' }, true)).toMatch(/^<div class="dg"><svg class="ink red".*<div class="cap" dir="auto">a .*<math/)
   })
 })

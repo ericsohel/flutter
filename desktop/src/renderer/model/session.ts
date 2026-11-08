@@ -12,6 +12,7 @@
 import type { FlutterStoreApi } from '../../shared/api'
 import type { BoardNode, BoardState, HistoryChange, Op, StoredOp } from '../../shared/types'
 import { derive, deriveFrom } from '../../shared/derive'
+import { cutUnits } from '../../shared/text'
 import { History } from './history'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
@@ -35,10 +36,11 @@ const MAX_RETRY_MS = 30000
 export const isPermanent = (err: unknown): boolean =>
   /invalid argument|unknown board|UNIQUE constraint/i.test(err instanceof Error ? err.message : String(err))
 
-/** a board's title: its problem, on one line, as the store takes it (at most 500 characters) */
+/** a board's title: its problem, on one line, as the store takes it (at most 500 UTF-16 units, cut at a whole
+ *  grapheme so no emoji or mark is split) */
 export const titleOf = (st: BoardState): string | null => {
   const t = st.nodes.get('P')?.text
-  return t == null ? null : t.replace(/\s+/g, ' ').trim().slice(0, 500)
+  return t == null ? null : cutUnits(t.replace(/\s+/g, ' ').trim(), 500)
 }
 
 /** a fresh deep copy (a snapshot is folded into; it must never change) */

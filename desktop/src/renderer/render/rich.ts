@@ -6,6 +6,7 @@
  */
 import katex from 'katex'
 import type { Fig, FigEl } from '../../shared/types'
+import { graphemes } from '../../shared/text'
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 /** HTML-escape (text and attribute values); a missing value is empty */
@@ -113,12 +114,12 @@ export function figSVG(f0: Fig | null | undefined, extra = ''): string {
     else if (e.t === 'text') {
       const k = (e.mono ? 'mono ' : '') + (e.italic ? 'it ' : '') + (e.dim ? 'dim ' : '') + (e.red ? 'red' : '')
       const anchor = e.anchor === 'start' || e.anchor === 'middle' || e.anchor === 'end' ? e.anchor : 'start'
-      s += '<text x="' + n('x') + '" y="' + n('y') + '" class="' + k + '" text-anchor="' + anchor + '"' + (e.size && !e.dim ? ' style="font-size:' + cl(e.size, 8, 20) + 'px"' : '') + '>' + esc(String(e.s ?? '').slice(0, 48)) + '</text>'
+      s += '<text x="' + n('x') + '" y="' + n('y') + '" class="' + k + '" text-anchor="' + anchor + '"' + (e.size && !e.dim ? ' style="font-size:' + cl(e.size, 8, 20) + 'px"' : '') + '>' + esc(graphemes(String(e.s ?? '')).slice(0, 48).join('')) + '</text>'
     }
   }
   return s + '</svg>'
 }
 
 export function figHTML(f: Fig, red = false): string {
-  return '<div class="dg">' + figSVG(f, red ? 'red' : '') + (f.caption ? '<div class="cap">' + rich(f.caption) + '</div>' : '') + '</div>'
+  return '<div class="dg">' + figSVG(f, red ? 'red' : '') + (f.caption ? '<div class="cap" dir="auto">' + rich(f.caption) + '</div>' : '') + '</div>'
 }

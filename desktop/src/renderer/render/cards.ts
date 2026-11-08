@@ -77,7 +77,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
   if (n.type === 'P') {
     return {
       cls: 'problem',
-      html: '<span class="k"><span>The problem</span><span class="rs"></span></span><div class="tx">' + rich(n.text ?? '') + '</div>'
+      html: '<span class="k"><span>The problem</span><span class="rs"></span></span><div class="tx" dir="auto">' + rich(n.text ?? '') + '</div>'
     }
   }
   if (n.type === 'q') {
@@ -95,7 +95,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
     return {
       cls: 'q' + (open ? '' : ' closed'),
       html:
-        '<span class="ring"></span><span class="tx"><span class="qt">' + rich((open ? n.text : n.claim ?? n.text) ?? '') +
+        '<span class="ring"></span><span class="tx"><span class="qt" dir="auto">' + rich((open ? n.text : n.claim ?? n.text) ?? '') +
         '</span><span class="sub">' + esc(sub) + '</span>' + shp + '</span>' + sigHTML(back ? '>' : n.sig)
     }
   }
@@ -105,10 +105,10 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
   const body = code
     ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (esc(l) || ' ') + '</span>').join('') + '</pre>' +
       (n.out != null ? '<div class="out' + (n.err ? ' err' : '') + '">' + esc(n.out) + '</div>' : '')
-    : kind === 'diagram' ? '' : '<div class="tx">' + rich(text) + '</div>'
+    : kind === 'diagram' ? '' : '<div class="tx" dir="auto">' + rich(text) + '</div>'
   const fig = n.fig
     ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter')
-    : kind === 'diagram' ? '<div class="dg"><div class="cap">' + rich(text) + '</div></div>' : ''
+    : kind === 'diagram' ? '<div class="dg"><div class="cap" dir="auto">' + rich(text) + '</div></div>' : ''
   return {
     cls: 'card ' + kind + (code ? ' code' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : ''),
     html: '<span class="k"><i class="g">' + GLYPH[kind] + '</i>' + esc(kind) + '</span>' + body + fig + sigHTML(n.sig)

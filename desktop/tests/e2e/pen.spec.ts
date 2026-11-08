@@ -295,3 +295,85 @@ test('switching boards resets the Pen: the draft, a chosen kind and the hint do 
   expect(errors).toEqual([])
   await close()
 })
+
+/** pairs of shown cards overlapping by more than 20 layout px, from their DOM boxes */
+const overlaps = (page: Page) =>
+  page.evaluate(() => {
+    const scale = Number(document.querySelector('#stage')?.getAttribute('data-scale') ?? 1)
+    const b = [...document.querySelectorAll<HTMLElement>('.n')].map((e) => ({ id: e.dataset.id!, r: e.getBoundingClientRect() }))
+    const bad: string[] = []
+    for (let i = 0; i < b.length; i++)
+      for (let j = i + 1; j < b.length; j++) {
+        const x = Math.min(b[i].r.right, b[j].r.right) - Math.max(b[i].r.left, b[j].r.left)
+        const y = Math.min(b[i].r.bottom, b[j].r.bottom) - Math.max(b[i].r.top, b[j].r.top)
+        if (Math.min(x, y) / scale > 20) bad.push(`${b[i].id}/${b[j].id}`)
+      }
+    return bad
+  })
+
+test('awkward lines in the real DOM: RTL and emoji text, a 60-line code card and LaTeX that fails, capped and overlap-free', async () => {
+  const { page, errors, close } = await launch()
+  const ARABIC = 'ما هو مجموع العددين اللذين يساويان الهدف المطلوب في المصفوفة'
+  const HEBREW = 'מצא שני מספרים במערך שסכומם שווה למטרה הנתונה'
+  const EMOJI = 'pairs 👨‍👩‍👧‍👦 and flags 🇯🇵🇫🇷 and 👍🏽 all fit in one pass'
+  const TEX = 'the share is $\\frac{1}{$ of the total'
+  const LONG_LINE = '    total = ' + Array.from({ length: 40 }, (_, i) => `nums[${i}]`).join(' + ')
+  const CODE = ['def two_sum(nums, target):', '    seen = {}', LONG_LINE,
+    ...Array.from({ length: 56 }, (_, i) => `    x${i} = nums[${i % 4}] + ${i}`), '    return seen'].join('\n')
+  expect(CODE.split('\n').length).toBe(60)
+  await write(page, 'Two sum, in any script: find two numbers that add up to a target 🎯')
+  for (const l of [ARABIC, HEBREW, EMOJI, TEX]) {
+    const n = await page.locator('.n.card').count()
+    await write(page, l)
+    await expect(page.locator('.n.card')).toHaveCount(n + 1)
+  }
+  // the code block goes in as one paste; ⌘Enter places it
+  await pen(page).click()
+  await page.keyboard.insertText(CODE)
+  await expect(page.locator('#kind')).toHaveText('attempt')
+  await page.keyboard.press('Meta+Enter')
+  await expect(page.locator('.n.card.code')).toHaveCount(1)
+  await waitForRest(page)
+
+  const got = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll<HTMLElement>('.n.card')]
+    const byText = (s: string) => cards.find((c) => c.querySelector('.tx')?.textContent?.includes(s))
+    const info = (c: HTMLElement | undefined) => c && {
+      text: c.querySelector('.tx')!.textContent,
+      dir: getComputedStyle(c.querySelector('.tx')!).direction,
+      w: c.offsetWidth
+    }
+    const code = document.querySelector<HTMLElement>('.n.card.code')!
+    const pre = code.querySelector('pre')!
+    const i = byText('of the total')?.querySelector('.tx i') as HTMLElement | null
+    return {
+      arabic: info(byText('العددين')),
+      hebrew: info(byText('מספרים')),
+      emoji: info(byText('flags')),
+      tex: i && { text: i.textContent, style: getComputedStyle(i).fontStyle },
+      code: { w: code.offsetWidth, lines: pre.querySelectorAll('span').length, scrollW: pre.scrollWidth, clientW: pre.clientWidth },
+      problem: document.querySelector('.n.problem .tx')?.textContent,
+      replacement: document.body.textContent!.includes('�')
+    }
+  })
+  // RTL lines read right to left, every letter kept; emoji and flags whole
+  expect(got.arabic).toMatchObject({ text: ARABIC, dir: 'rtl' })
+  expect(got.hebrew).toMatchObject({ text: HEBREW, dir: 'rtl' })
+  expect(got.emoji).toMatchObject({ text: 'Pairs 👨‍👩‍👧‍👦 and flags 🇯🇵🇫🇷 and 👍🏽 all fit in one pass', dir: 'ltr' })
+  for (const c of [got.arabic, got.hebrew, got.emoji]) expect(c!.w).toBeLessThanOrEqual(262)
+  expect(got.problem).toContain('🎯')
+  expect(got.replacement).toBe(false)
+  // KaTeX's failure falls back to the raw TeX, in italics
+  expect(got.tex).toEqual({ text: '\\frac{1}{', style: 'italic' })
+  // the code card: all 60 lines, capped at its max width, its long line wrapped inside the card (nothing cut off)
+  expect(got.code.lines).toBe(60)
+  expect(got.code.w).toBeLessThanOrEqual(680)
+  expect(got.code.w).toBeGreaterThan(400)
+  expect(got.code.scrollW).toBeLessThanOrEqual(got.code.clientW + 1)
+  expect(await overlaps(page)).toEqual([])
+  // the board's title is the problem, emoji and all
+  const title = await page.evaluate(async () => (await window.flutter.store.listBoards())[0]?.title)
+  expect(title).toBe('Two sum, in any script: find two numbers that add up to a target 🎯')
+  expect(errors).toEqual([])
+  await close()
+})

@@ -17,14 +17,15 @@ import type { BoardSession } from '../model/session'
 import { place } from '../pen/place'
 import { KINDS, sniff, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
+import { onLabel, plain, trim } from '../pen/label'
+
+export { onLabel }
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const MAX_H = 180
 /** off macOS: the menu's accelerator echo of a Ctrl+Z the keydown handler already took */
 const ECHO_MS = 300
 
-const trim = (s: string, k: number): string => (s.length > k ? s.slice(0, k - 1) + '…' : s)
-const plain = (s: string): string => String(s).replace(/\$([^$]*)\$/g, '$1').replace(/\s+/g, ' ').trim()
 
 /** the Pen's target, when it can still take writing: the problem or an open, shown question */
 export function validTarget(st: BoardState, target: string): string {
@@ -37,11 +38,6 @@ export function validTarget(st: BoardState, target: string): string {
   return 'P'
 }
 
-export function onLabel(st: BoardState, target: string): string {
-  const n = st.nodes.get(target)
-  if (!n || n.type === 'P') return 'on the problem'
-  return 'on “' + trim(plain(n.text || n.kind || ''), 28) + '”'
-}
 
 interface PenControl {
   type(text: string, kind: string, signal?: AbortSignal, sleep?: (ms: number, signal?: AbortSignal) => Promise<void>): Promise<void>
@@ -293,6 +289,7 @@ export function Pen({ session, ready, target, onTarget }: Props) {
           id="pen"
           ref={ta}
           rows={1}
+          dir="auto"
           autoFocus
           spellCheck
           className={k === 'attempt' ? 'code' : ''}
