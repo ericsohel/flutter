@@ -81,8 +81,6 @@ interface S {
 }
 
 const PI = Math.PI
-/** px of real overlap between a solved card and a held one that counts as not fitting */
-const JAM = 0
 /** the prototype's `moving`: a card farther than this from its slot is still travelling to it */
 const TRAVEL = 40
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, +v || 0))
@@ -130,7 +128,7 @@ function hangAt(S: S, n: N, p: N): XY {
   // of p's column, away from the divide (split's holding side: up; every other row: down, the way rows wrap).
   // It never turns back toward g or the row g sits in. (The prototype took the line's direction from g's anchor
   // angle, from before rows were laid wide-before-tall; for the problem's own ideas that hung a question into the
-  // next card of the problem's row, and the jam that followed is the run-8 runaway: see task-5-report.md.)
+  // next card of the problem's row, and the pressed jam that followed never came to rest.)
   if (p.slot && g.rows && g.side) {
     const side = g.side
     const sibs = g.ideas.filter((k) => k !== p && k.slot)
@@ -231,8 +229,8 @@ function slots(S: S): void {
       }
       return far
     }
-    // Rows, wide before tall. Two departures from the prototype, both for the spec's wide-before-tall rows
-    // (controller ruling, task-5-report.md): a split packs `per` cards per row on each side (the prototype: always 3),
+    // Rows, wide before tall. Two departures from the prototype, both so 4+ ideas make a block wider than tall:
+    // a split packs `per` cards per row on each side (the prototype: always 3),
     // and a fan of 4+ ideas is laid in rows like a stack (the prototype's arc of up to 1.3 rad is taller than wide
     // for 4+ cards); the arc stays for 2-3 ideas.
     q.rows = q.shape !== 'fan' || ord.length >= 4
@@ -244,10 +242,20 @@ function slots(S: S): void {
     else {
       const n = ord.length
       const span = Math.min(1.3, 0.45 * (n - 1))
+      const ts = ord.map((_, i) => (n > 1 ? a - span / 2 + (span * i) / (n - 1) : a))
+      const base = ord.map((k, i) => ext(q, Math.cos(ts[i]), Math.sin(ts[i])) + 64 + ext(k, Math.cos(ts[i]), Math.sin(ts[i])))
+      // tall neighbours on the arc would sit on each other (and stay pressed apart, never at rest): push the arc out
+      // just far enough that each pair clears by the row gap
+      let extra = 0
+      for (let i = 0; i + 1 < n; i++) {
+        const s0 = Math.sin(ts[i]), s1 = Math.sin(ts[i + 1]), d = s1 - s0
+        if (Math.abs(d) < 1e-9) continue
+        const need = ext(ord[i], 0, 1) + ext(ord[i + 1], 0, 1) + G
+        extra = Math.max(extra, (need - Math.sign(d) * (base[i + 1] * s1 - base[i] * s0)) / Math.abs(d))
+      }
       ord.forEach((k, i) => {
-        const t = n > 1 ? a - span / 2 + (span * i) / (n - 1) : a
-        const cx = Math.cos(t), cy = Math.sin(t)
-        const R = ext(q, cx, cy) + 64 + ext(k, cx, cy)
+        const cx = Math.cos(ts[i]), cy = Math.sin(ts[i])
+        const R = base[i] + extra
         k.slot = { x: q.x + cx * R, y: q.y + cy * R }
       })
     }
@@ -395,6 +403,8 @@ function keyOf(S: S, n: N, l: LNode): string {
 const SEP = '\u001f'
 /** the parent a node had when `key` was made */
 const parentIn = (key: string | undefined) => (key ? key.split(SEP)[1] || undefined : undefined)
+/** the type a node had when `key` was made */
+const typeIn = (key: string | undefined) => (key ? key.split(SEP)[0] : undefined)
 
 /** the child of P whose subtree holds this node (walking hidden parents too); undefined for P itself */
 function topOf(S: S, id: string): string | undefined {
@@ -415,7 +425,7 @@ function topOf(S: S, id: string): string | undefined {
  * rows); and the branches of questions hung from ideas in those. Everything else stays where it was.
  * Returns null when the whole board must be solved (no usable `prev`, or P itself changed).
  */
-function staleBranches(S: S, prev: Map<string, Prev>, keys: Map<string, string>): Set<string> | null {
+function staleBranches(S: S, prev: Map<string, Prev>, keys: Map<string, string>, misplaced: Set<string>): Set<string> | null {
   const region = new Set<string>()
   const dirtyIdeas: string[] = []
   const mark = (id: string): boolean => {
@@ -430,24 +440,38 @@ function staleBranches(S: S, prev: Map<string, Prev>, keys: Map<string, string>)
     const pv = prev.get(n.id)
     const input = S.inputs.get(n.id)!
     const changed =
-      !pv || !Number.isFinite(pv.x) || !Number.isFinite(pv.y) || pv.key !== keys.get(n.id) ||
+      !pv || !Number.isFinite(pv.x) || !Number.isFinite(pv.y) ||
+      (pv.key === undefined ? misplaced.has(n.id) : pv.key !== keys.get(n.id)) ||
       (input.side != null && pv.side != null && input.side !== pv.side)
     if (!changed) continue
-    if (!mark(n.id)) return null // P changed: everything follows it
+    if (n === S.P) {
+      // the problem's own size sets every question's distance: everything follows it. Its rows (shape, order,
+      // perMax) only place its own ideas: their branches follow.
+      const was = pv?.key?.split(SEP), now = keys.get(n.id)!.split(SEP)
+      if (!was || was[3] !== now[3] || was[4] !== now[4] || input.x !== undefined) return null
+      for (const k of n.ideas) mark(k.id)
+      continue
+    }
+    if (!mark(n.id)) return null
     // moved from another question: the rows it left close up
     const was = parentIn(pv?.key)
-    if (was && was !== n.parent) {
-      const q = S.all.get(was)
-      if (q) {
-        if (q.type !== 'P') { const t = topOf(S, q.id); if (t) region.add(t) }
-        for (const k of q.ideas) { const t = topOf(S, k.id); if (t) region.add(t) }
-      }
-    }
+    if (was && was !== n.parent && !left(was, n.type === 'i')) return null
   }
-  for (const id of prev.keys()) {
+  // the rows a node left (moved away, or gone from the board) close up: its old question's branch, and for an idea
+  // its old siblings (each of the problem's ideas is a branch of its own)
+  function left(was: string, idea: boolean): boolean {
+    const q = S.all.get(was)
+    if (!q) return S.inputs.has(was) && mark(was) // its question is hidden now: that question's branch
+    if (q.type !== 'P') { const t = topOf(S, q.id); if (t) region.add(t) }
+    if (idea) for (const k of q.ideas) { const t = topOf(S, k.id); if (t) region.add(t) }
+    return true
+  }
+  for (const [id, pv] of prev) {
     if (S.all.has(id)) continue
-    if (!S.inputs.has(id)) return null // a node we no longer know about: solve it all
-    if (!mark(id)) return null
+    if (S.inputs.has(id)) { if (!mark(id)) return null; continue } // hidden
+    // gone from the input (an undone add): recover where it was from its key, or solve it all
+    const was = parentIn(pv.key)
+    if (!was || !left(was, typeIn(pv.key) === 'i')) return null
   }
   // ideas share their question's rows: a change to one re-packs its siblings
   for (const id of dirtyIdeas) {
@@ -480,7 +504,7 @@ function blockers(S: S): Set<string> {
   const out = new Set<string>()
   const vis = S.vis
   const over = (a: N, b: N, m: number) =>
-    (a.w + b.w) / 2 + m - Math.abs(a.x - b.x) > (m ? 0 : JAM) && (a.h + b.h) / 2 + m - Math.abs(a.y - b.y) > (m ? 0 : JAM)
+    (a.w + b.w) / 2 + m - Math.abs(a.x - b.x) > 0 && (a.h + b.h) / 2 + m - Math.abs(a.y - b.y) > 0
   for (const a of vis) {
     if (a.fixed || !vis.some((b) => b.fixed && over(a, b, 0))) continue
     let any = false
@@ -490,6 +514,31 @@ function blockers(S: S): Set<string> {
       if (t !== undefined) { out.add(t); any = true }
     }
     if (!any) out.add('P')
+  }
+  return out
+}
+
+/**
+ * A `prev` without keys (positions kept on their own, e.g. a restored board) cannot say what changed. Infer it: a node
+ * whose shape slot (or hang point), laid out from the `prev` places, is more than TRAVEL from its `prev` place has
+ * changed; a free question with a `prev` place has not. Returns the ids judged changed.
+ */
+function misplacedKeyless(S: S, prev: Map<string, Prev>): Set<string> {
+  const out = new Set<string>()
+  if (![...prev.values()].some((p) => p.key === undefined)) return out
+  for (const n of S.vis) {
+    n.placed = false
+    n.slot = null
+    n.side = n.side0
+  }
+  for (const n of S.vis) seed(S, n, prev)
+  slots(S)
+  for (const n of S.vis) {
+    const pv = prev.get(n.id)
+    if (!pv || pv.key !== undefined || n.fixed) continue
+    const p = anchorOf(S, n)
+    const t = n.type === 'q' && p && p.type === 'i' ? hangAt(S, n, p) : n.slot
+    if (t && Math.hypot(t.x - n.x, t.y - n.y) >= TRAVEL) out.add(n.id)
   }
   return out
 }
@@ -512,9 +561,9 @@ function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null): void
       const p = anchorOf(S, n)
       const t = n.type === 'q' && p && p.type === 'i' ? hangAt(S, n, p) : n.slot
       if (!t) continue
-      // re-solving one branch: a card already within the prototype's "travelling" distance of its place stays
-      // where it was drawn (the jump only exists so cards that must change places don't block each other)
-      if (region && prev.has(n.id) && Math.hypot(t.x - n.x, t.y - n.y) < TRAVEL) continue
+      // a card already within the prototype's "travelling" distance of its place stays where it was drawn (the jump
+      // only exists so cards that must change places don't block each other)
+      if (prev.has(n.id) && Math.hypot(t.x - n.x, t.y - n.y) < TRAVEL) continue
       n.x = t.x
       n.y = t.y
     }
@@ -530,7 +579,8 @@ function settle(S: S, prev: Map<string, Prev>, region: Set<string> | null): void
   }
 }
 
-type Prev = { x: number; y: number; side?: 1 | -1; key?: string }
+/** a previous place: a `Target` from the last solve, or just a position (then what changed is inferred) */
+export type Prev = { x: number; y: number; side?: 1 | -1; key?: string }
 export type Target = { x: number; y: number; side?: 1 | -1; /** opaque: pass results back as `prev` */ key: string }
 
 /**
@@ -548,7 +598,7 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
   const { w, margin } = input.viewport
   // rows as wide as the screen shows at a readable size. The prototype divided by 270·0.9 = 243, which gives 3 per row
   // at 1440 px (floor(970/243) = 3.99 → 3) and left long-card splits taller than wide; 240 gives 4 there, and a row of
-  // 4 cards (1126 px, 1013 px at the 0.9 minimum scale) still fits the 1130 px beside the notes (controller ruling, task-5-report.md).
+  // 4 cards (1126 px, 1013 px at the 0.9 minimum scale) still fits the 1130 px beside the notes.
   S.perMax = Math.max(2, Math.min(4, Math.floor((w - margin - 160) / 240)))
   for (const l of visIn) {
     if (S.all.has(l.id)) continue
@@ -578,7 +628,7 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
   for (const q of S.vis) if (q.type !== 'i' && q.ideas.length && !q.shape) q.shape = localShape(q, q.ideas, S.links)
   const keys = new Map(S.vis.map((n) => [n.id, keyOf(S, n, S.inputs.get(n.id)!)]))
 
-  let region = staleBranches(S, prev, keys)
+  let region = staleBranches(S, prev, keys, misplacedKeyless(S, prev))
   for (let round = 0; ; round++) {
     settle(S, prev, region)
     if (!region) break
@@ -599,7 +649,9 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
       y = pv.y
     }
     const t: Target = { x, y, key: keys.get(n.id)! }
-    if (n.side) t.side = n.side
+    // the side sticks while the question shows ideas; with none shown there is nothing to keep in place, and a
+    // stale side would send returning ideas (an undone close) onto whatever moved in beside the question since
+    if (n.side && n.ideas.length) t.side = n.side
     out.set(n.id, t)
   }
   return out

@@ -18,10 +18,9 @@ export function against(k: ShapeIdea, links: readonly Link[]): boolean {
 
 /**
  * The shape a question's ideas take when nobody chose one (port of the prototype's `localShape`).
- * `ideas` are the question's visible ideas, in the order written.
+ * `ideas` are the question's visible ideas, in the order written. `_q` is unused (the prototype read its ideas from it).
  */
-export function localShape(_q: { id: string }, ideas: readonly ShapeIdea[], links: readonly Link[]): Shape {
-  const ks = ideas
+export function localShape(_q: { id: string }, ks: readonly ShapeIdea[], links: readonly Link[]): Shape {
   const n = ks.length
   const ids = new Set(ks.map((k) => k.id))
   if (n < 2) return 'fan'

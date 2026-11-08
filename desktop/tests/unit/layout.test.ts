@@ -51,8 +51,68 @@ const same = (a: Pos, b: Pos) => {
   }
 }
 
-/** the subtree under the child of P that holds `qid` */
+/** questions with 4+ visible ideas whose ideas' bounding box is taller than wide */
+function tallBlocks(inp: LayoutInput, r: Pos): string[] {
+  const bad: string[] = []
+  for (const q of visible(inp)) {
+    if (q.type === 'i') continue
+    const ks = visible(inp).filter((k) => k.type === 'i' && k.parent === q.id)
+    if (ks.length < 4) continue
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const k of ks) {
+      const p = r.get(k.id)!
+      x0 = Math.min(x0, p.x - k.w / 2); x1 = Math.max(x1, p.x + k.w / 2)
+      y0 = Math.min(y0, p.y - k.h / 2); y1 = Math.max(y1, p.y + k.h / 2)
+    }
+    if (x1 - x0 < y1 - y0) bad.push(`${q.id}: ${ks.length} ideas, ${(x1 - x0).toFixed(0)} wide x ${(y1 - y0).toFixed(0)} tall`)
+  }
+  return bad
+}
+
+/**
+ * A question hung from a card in rows carries on along the branch: sideways beyond the card in its question's side,
+ * or past the card's column, further from its question's row than the card. Never back on the question's own row.
+ */
+function badHangs(inp: LayoutInput, r: Pos): string[] {
+  const by = new Map(inp.nodes.map((n) => [n.id, n]))
+  const bad: string[] = []
+  for (const q of visible(inp)) {
+    if (q.type !== 'q' || !q.from) continue
+    const c = by.get(q.from), g = c?.parent ? by.get(c.parent) : undefined
+    if (!c || !c.vis || !g || !g.vis || c.pinned) continue
+    const ideas = visible(inp).filter((k) => k.type === 'i' && k.parent === g.id)
+    const shape = g.shape ?? localShape(g, ideas, inp.links ?? [])
+    if (shape === 'fan' && ideas.length < 4) continue // an arc: the prototype's outward hang
+    const pq = r.get(q.id)!, pc = r.get(c.id)!, pg = r.get(g.id)!, side = pg.side ?? 1
+    const sideways = (pq.x - pc.x) * side >= c.w / 2 && Math.abs(pq.y - pc.y) < (c.h + q.h) / 2
+    const beyond = Math.abs(pq.y - pg.y) > Math.abs(pc.y - pg.y) + c.h / 2
+    if (!sideways && !beyond) bad.push(`${q.id} hung from ${c.id}: at ${pq.x.toFixed(0)},${pq.y.toFixed(0)}, card ${pc.x.toFixed(0)},${pc.y.toFixed(0)}`)
+  }
+  return bad
+}
+
+/** nodes of `a` (outside `skip`) that moved more than 6 px in `b` */
+function movedOutside(a: Pos, b: Pos, skip: Set<string>): string[] {
+  const out: string[] = []
+  for (const [id, p] of a) {
+    if (skip.has(id) || !b.has(id)) continue
+    const d = Math.hypot(b.get(id)!.x - p.x, b.get(id)!.y - p.y)
+    if (d > 6) out.push(`${id} ${d.toFixed(1)}px`)
+  }
+  return out
+}
+
+/** prev as a caller that kept only positions would pass it (a restored board) */
+const keyless = (r: Pos): Pos => new Map([...r].map(([id, p]) => [id, p.side ? { x: p.x, y: p.y, side: p.side } : { x: p.x, y: p.y }]))
+
+/** the subtree under the child of P that holds `qid`; for P itself, its ideas and the questions hung from them */
 function branchOf(s: BoardState, qid: string): Set<string> {
+  if (qid === 'P') {
+    const out = new Set(['P'])
+    for (const n of s.nodes.values()) if (n.parent === 'P' && n.type === 'i') out.add(n.id)
+    for (const n of s.nodes.values()) if (n.type === 'q' && n.from && out.has(n.from)) for (const id of branchOf(s, n.id)) out.add(id)
+    return out
+  }
   let top = qid
   for (let g = 0; g < 50; g++) {
     const p = s.nodes.get(top)?.parent
@@ -93,18 +153,11 @@ describe('layout: fixtures', () => {
       })
 
       it('wide before tall', () => {
-        for (const q of visible(inp)) {
-          if (q.type === 'i') continue
-          const ks = visible(inp).filter((k) => k.type === 'i' && k.parent === q.id)
-          if (ks.length < 4) continue
-          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-          for (const k of ks) {
-            const p = r1.get(k.id)!
-            x0 = Math.min(x0, p.x - k.w / 2); x1 = Math.max(x1, p.x + k.w / 2)
-            y0 = Math.min(y0, p.y - k.h / 2); y1 = Math.max(y1, p.y + k.h / 2)
-          }
-          expect(x1 - x0, `${q.id}: ${ks.length} ideas`).toBeGreaterThanOrEqual(y1 - y0)
-        }
+        expect(tallBlocks(inp, r1)).toEqual([])
+      })
+
+      it('a hung question carries on along its branch, never back onto its question\'s row', () => {
+        expect(badHangs(inp, r1)).toEqual([])
       })
 
       it('stable: re-solving with prev is identical, and leaves the board still', () => {
@@ -115,17 +168,38 @@ describe('layout: fixtures', () => {
         same(r1, r2)
       })
 
-      it('replay: solving after every op, no node jumps more than 1,500 px, and nothing runs away', () => {
-        let prev: Pos = new Map()
+      it('stable without keys: a board restored from positions alone moves at most 6 px', () => {
+        const r2 = solve(toInput(s, 1440, 900, r1), keyless(r1))
+        expect(movedOutside(r1, r2, new Set())).toEqual([])
+      })
+
+      it('replay: after every op, and undoing every op, no overlap, no jump over 1,500 px, no runaway', () => {
+        const states = Array.from({ length: ops.length }, (_, k) => derive(ops.slice(0, k + 1)))
         const bad: string[] = []
-        for (let k = 1; k <= ops.length; k++) {
-          const sk = derive(ops.slice(0, k))
-          const r = solve(toInput(sk, 1440, 900, prev), prev)
+        const check = (at: string, inpK: LayoutInput, r: Pos, prev: Pos) => {
           for (const [id, p] of r) {
-            if (!(Math.abs(p.x) < 8000 && Math.abs(p.y) < 8000)) bad.push(`op ${k}: ${id} out of bounds`)
+            if (!(Math.abs(p.x) < 8000 && Math.abs(p.y) < 8000)) bad.push(`${at}: ${id} out of bounds`)
             const q = prev.get(id)
-            if (q && Math.hypot(p.x - q.x, p.y - q.y) > 1500) bad.push(`op ${k}: ${id} jumped ${Math.hypot(p.x - q.x, p.y - q.y).toFixed(0)}px`)
+            if (q && Math.hypot(p.x - q.x, p.y - q.y) > 1500) bad.push(`${at}: ${id} jumped ${Math.hypot(p.x - q.x, p.y - q.y).toFixed(0)}px`)
           }
+          for (const o of overlaps(inpK, r)) bad.push(`${at}: overlap ${o}`)
+          for (const h of badHangs(inpK, r)) bad.push(`${at}: hang ${h}`)
+        }
+        let prev: Pos = new Map()
+        const fwd: Pos[] = []
+        states.forEach((sk, k) => {
+          const inpK = toInput(sk, 1440, 900, prev)
+          const r = solve(inpK, prev)
+          check(`op ${k + 1}`, inpK, r, prev)
+          fwd.push(r)
+          prev = r
+        })
+        for (const t of tallBlocks(inp, prev)) bad.push(`final replay: ${t}`)
+        // undo, one op at a time, from the end
+        for (let k = states.length - 2; k >= 0; k--) {
+          const inpK = toInput(states[k], 1440, 900, prev)
+          const r = solve(inpK, prev)
+          check(`undo to op ${k + 1}`, inpK, r, prev)
           prev = r
         }
         expect(bad).toEqual([])
@@ -135,12 +209,12 @@ describe('layout: fixtures', () => {
         same(r1, solve(toInput(s), new Map()))
       })
 
-      it('local: adding one idea moves only its top-level branch', () => {
-        // the board as it stood just before each question closed (its ideas still out), and the final board
+      it('local: adding one idea, and undoing it, moves only its top-level branch', () => {
+        // the board as it stood just before each question closed (its ideas still out), and the final board; P too
         const cases: { ops: Op[]; q: string }[] = []
         ops.forEach((o, k) => { if (o.op === 'close') cases.push({ ops: ops.slice(0, k), q: o.id }) })
         for (const n of s.nodes.values()) if (n.type === 'q' && n.vis && n.open) cases.push({ ops, q: n.id })
-        expect(cases.length).toBeGreaterThan(0)
+        cases.push({ ops, q: 'P' })
         const bad: string[] = []
         for (const c of cases) {
           const sA = derive(c.ops)
@@ -148,17 +222,15 @@ describe('layout: fixtures', () => {
           const sB = derive([...c.ops, { t: 1e9, op: 'idea', id: 'zz-new', on: c.q, kind: 'observation', text: 'one more small thing I noticed' }])
           const rB = solve(toInput(sB, 1440, 900, rA), rA)
           const branch = branchOf(sB, c.q)
-          const moved: string[] = []
-          for (const [id, p] of rA) {
-            if (branch.has(id)) continue
-            const b = rB.get(id)!
-            const d = Math.hypot(b.x - p.x, b.y - p.y)
-            if (d > 6) moved.push(`${id} ${d.toFixed(1)}px`)
-          }
           const at = `idea on ${c.q} after ${c.ops.length} ops`
+          const moved = movedOutside(rA, rB, branch)
           if (moved.length) bad.push(`${at}: moved ${moved.join(', ')}`)
-          const ov = overlaps(toInput(sB), rB)
-          if (ov.length) bad.push(`${at}: overlaps ${ov.join(', ')}`)
+          for (const o of overlaps(toInput(sB), rB)) bad.push(`${at}: overlap ${o}`)
+          // undo: the idea leaves the input
+          const rC = solve(toInput(sA, 1440, 900, rB), rB)
+          const back = movedOutside(rB, rC, branch)
+          if (back.length) bad.push(`${at}, undone: moved ${back.join(', ')}`)
+          for (const o of overlaps(toInput(sA), rC)) bad.push(`${at}, undone: overlap ${o}`)
         }
         expect(bad).toEqual([])
       })
