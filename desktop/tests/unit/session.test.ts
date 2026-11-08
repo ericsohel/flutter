@@ -346,4 +346,41 @@ describe('BoardSession boards: new, titled, restored', () => {
     expect(s.state.nodes.size).toBe(0)
     expect(() => s.apply({ t: 0, op: 'problem', text: 'x' })).toThrow()
   })
+
+  it('session emits applied ops with their step, and not during replay', async () => {
+    const { store } = fakeStore()
+    const s = new BoardSession(store)
+    await s.open('b')
+    const heard: Array<[Op[], number]> = []
+    const off = s.onApplied((ops, step) => heard.push([ops, step]))
+    expect(s.currentStep()).toBe(0)
+    s.beginStep()
+    const p: Op = { t: 0, op: 'problem', text: 'p' }
+    s.apply(p)
+    expect(heard).toEqual([[[p], 1]])
+    expect(s.currentStep()).toBe(1)
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'q' })
+    expect(s.currentStep()).toBe(2)
+    s.undo()
+    expect(s.currentStep()).toBe(1)
+    const play = s.beginPlay()
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'replayed' })
+    s.endPlay(play)
+    expect(heard.length).toBe(2) // nothing heard during the replay
+    off()
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'after' })
+    expect(heard.length).toBe(2)
+    // restoring a stored board applies nothing
+    const stored: StoredOp = { seq: 1, step: 1, undone: false, dead: false, op: p }
+    const r = new BoardSession(fakeStore([stored]).store)
+    let n = 0
+    r.onApplied(() => n++)
+    await r.open('b')
+    expect(n).toBe(0)
+    expect(r.currentStep()).toBe(1)
+    await s.flush()
+  })
 })

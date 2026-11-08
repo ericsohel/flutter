@@ -1,0 +1,433 @@
+/**
+ * BoardStage: ties a session to the screen — cards (BoardView), links (canvas), layout (worker) and motion (springs,
+ * camera, frame loop) — plus the minimal stage input (pan, pinch zoom, recentre). The pure framing helpers
+ * (what the camera frames around a subject) live here too.
+ */
+import type { CameraState } from '../../shared/api'
+import type { BoardNode, BoardState } from '../../shared/types'
+import type { BoardSession } from './session'
+import { LayoutClient } from '../layout/client'
+import { localShape, sizeOf } from '../layout/shapes'
+import type { LNode, LayoutInput, Target } from '../layout/solve'
+import { Camera, type Box, type FocusCause, type KeepOut } from '../motion/camera'
+import { startLoop } from '../motion/loop'
+import { frameMeter } from '../motion/meter'
+import { BoardView } from '../render/cards'
+import { drawLinks, LinkRouter, type LinkColors } from '../render/links'
+
+/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window while it is shown (not
+ *  yet: Plan 2 draws it; until then the camera uses the whole width, so a board is not cut beside an empty margin) */
+export const keepOut = (w: number, margin = false): KeepOut => ({ top: 64, bottom: 140, right: margin && w > 760 ? 310 : 0 })
+/** a layout result still not back after this long is given up on (a new request is queued behind it) */
+const LAYOUT_STALL_MS = 1000
+const MIN_SCALE = 0.9
+const MIN_SCALE_BACK = 0.75
+
+function union(boxes: Box[]): Box | null {
+  if (!boxes.length) return null
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y)
+    x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h)
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/**
+ * What the camera frames around card `at` (ids from `vis`, the shown and placed ones):
+ * - a card (or question) on a question: that question, its cards and sub-questions, and the question's parent;
+ * - a card on the problem: the problem, its own cards (its shape) and `at` — never the top-level questions, which
+ *   also hang from P and would make the focus most of the board.
+ */
+export function focusGroup(st: BoardState, at: string, vis: readonly string[]): string[] {
+  const an = st.nodes.get(at)
+  if (!an) return []
+  const qid = an.type === 'i' ? an.parent ?? 'P' : an.id
+  if (qid === 'P') return vis.filter((id) => id === 'P' || id === at || (st.nodes.get(id)?.parent === 'P' && st.nodes.get(id)?.type === 'i'))
+  const parent = st.nodes.get(qid)?.parent
+  return vis.filter((id) => id === qid || id === parent || st.nodes.get(id)?.parent === qid)
+}
+
+/**
+ * The shown card that stands for subject `id`: the card itself when shown, else its nearest shown ancestor (an idea
+ * folded into a closed question: that question), else the latest shown card.
+ */
+export function subjectCard(st: BoardState, id: string | null, vis: readonly string[]): string {
+  const shown = new Set(vis)
+  for (let at = id ?? undefined, hops = 0; at && hops < 64; hops++) {
+    if (shown.has(at)) return at
+    at = st.nodes.get(at)?.parent ?? (at !== 'P' && st.nodes.has(at) ? 'P' : undefined)
+  }
+  return vis[vis.length - 1]
+}
+
+/** what is worth seeing around the subject, in order: the problem, the subject's question, the cards it links to */
+export function surroundings(st: BoardState, at: string, vis: readonly string[]): string[] {
+  const shown = new Set(vis)
+  const n = st.nodes.get(at)
+  const out = ['P', n?.type === 'i' ? n.parent ?? 'P' : n?.parent ?? 'P']
+  for (const l of st.links) {
+    if (l.a === at) out.push(l.b)
+    else if (l.b === at) out.push(l.a)
+  }
+  return [...new Set(out)].filter((id) => id !== at && shown.has(id))
+}
+
+function readColors(): LinkColors {
+  const cs = getComputedStyle(document.documentElement)
+  const v = (k: string, d: string) => cs.getPropertyValue(k).trim() || d
+  return { ink: v('--ink', '#1b1916'), ink2: v('--ink2', '#5c5750'), ink3: v('--ink3', '#9a948a'), red: v('--red', '#b3362c'), rule: v('--rule', '#d9d2c4') }
+}
+
+export class BoardStage {
+  /** Flutter's margin is drawn at the right of a wide window (its width is then kept clear by the camera) */
+  static marginShown = false
+  readonly el: HTMLElement
+  private world: HTMLElement
+  private canvas: HTMLCanvasElement
+  private ctx: CanvasRenderingContext2D | null
+  private view: BoardView
+  private layout: LayoutClient
+  private camera: Camera
+  private stop: () => void
+  private off: Array<() => void> = []
+  private colors: LinkColors
+  private needLayout = false
+  private inFlight = 0 // when the current request was sent (0: none)
+  private linksDirty = true
+  /** the links' routes, chosen from the targets once per layout result (`routeVersion`), not per frame */
+  private router = new LinkRouter()
+  private routeVersion = 0
+  private cam = { x: NaN, y: NaN, s: NaN }
+  private rest = false
+  /** the session subject counter the camera last framed */
+  private subjectV = -1
+  /** the card the camera frames (the subject, or the nearest shown card standing for it) */
+  private subjectId: string | null = null
+  /** a change was framed and the board has not come to rest since: later results may correct it once */
+  private settling = false
+  /** the window changed size since the last result */
+  private resized = false
+  private dpr = 1
+  private boardId: string | null = null
+
+  constructor(host: HTMLElement, private session: BoardSession) {
+    this.el = document.createElement('div')
+    this.el.id = 'stage'
+    this.canvas = document.createElement('canvas')
+    this.canvas.id = 'links'
+    this.world = document.createElement('div')
+    this.world.id = 'world'
+    this.el.append(this.canvas, this.world)
+    host.appendChild(this.el)
+    this.ctx = this.canvas.getContext('2d')
+    this.colors = readColors()
+    this.view = new BoardView(this.world)
+    this.view.onSize = () => { this.needLayout = true }
+    this.layout = this.newLayout()
+    this.camera = BoardStage.homeCamera()
+    this.sizeCanvas()
+    this.off.push(session.onChange((s) => {
+      if (session.boardId !== this.boardId) this.switchBoard(session.boardId)
+      this.view.render(s)
+      this.linksDirty = true
+      this.needLayout = true
+    }))
+    this.boardId = session.boardId
+    this.view.render(session.state)
+    this.needLayout = true
+    this.bindInput()
+    this.stop = startLoop((dt, now) => {
+      frameMeter.begin(now)
+      this.tick(dt, now)
+      frameMeter.end()
+    })
+  }
+
+  /** the layout's transport ('worker') and what it has done; for the perf overlay and the e2e */
+  layoutStats(): { transport: string; requests: number; sent: number; answered: number; lastMs: number } {
+    return { transport: this.layout.transport, ...this.layout.stats }
+  }
+
+  private newLayout(): LayoutClient {
+    const l = new LayoutClient()
+    l.onResult((t) => this.placeAll(t))
+    l.onError((err) => {
+      this.inFlight = 0
+      console.error('layout failed:', err)
+    })
+    return l
+  }
+
+  /** world (0, 0), where the problem sits, at the centre of the visible area, at scale 1 */
+  private static homeCamera(): Camera {
+    const ko = keepOut(innerWidth, BoardStage.marginShown)
+    return new Camera(innerWidth, innerHeight, {
+      x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
+    })
+  }
+
+  /** another board: nothing carries over (cards, places, the layout's memory, the newest card, the camera and a
+   *  pan or zoom held on the last board); its first placement frames its newest card */
+  private switchBoard(id: string | null): void {
+    this.boardId = id
+    this.camera = BoardStage.homeCamera()
+    this.view.clear()
+    this.layout.dispose()
+    this.layout = this.newLayout()
+    this.inFlight = 0
+    this.lastSide.clear()
+    this.subjectV = -1
+    this.subjectId = null
+    this.settling = false
+  }
+
+  /** a test hook: how often each card's layout target moved after its first place */
+  retargetCounts(): ReadonlyMap<string, number> {
+    return this.view.retargets
+  }
+
+  /** a test hook: the camera's state, the card it frames and the visible area */
+  cameraState(): CameraState {
+    const c = this.camera
+    const ko = keepOut(innerWidth, BoardStage.marginShown)
+    return {
+      x: c.x, y: c.y, s: c.s, target: c.targetView, hold: c.userHold, overview: c.overviewOn, subject: this.subjectId,
+      area: { x: 0, y: ko.top, w: innerWidth - ko.right, h: innerHeight - ko.top - ko.bottom }
+    }
+  }
+
+  /** overview on: glide out to the whole board; off: back to the view from before */
+  overview(on: boolean): void {
+    this.camera.overview(on)
+  }
+
+  /** a test hook: each placed card's layout target */
+  targetPositions(): Record<string, [number, number]> {
+    return this.view.targets()
+  }
+
+  /** a card was clicked (not a button on it) */
+  onPick: ((id: string) => void) | null = null
+
+  /** ring the Pen's target */
+  select(id: string | null): void {
+    this.view.select(id)
+  }
+
+  dispose(): void {
+    this.stop()
+    for (const f of this.off) f()
+    this.layout.dispose()
+    this.view.dispose()
+    this.el.remove()
+  }
+
+  /** one frame: maybe ask for layout, step camera and springs, write transforms, redraw links. Never reads layout. */
+  private tick(dt: number, now: number): void {
+    if (this.needLayout && (!this.inFlight || now - this.inFlight > LAYOUT_STALL_MS)) this.requestLayout(now)
+    const camMoving = this.camera.step(dt)
+    const cardsMoving = this.view.tick(dt)
+    const { x, y, s } = this.camera
+    const camMoved = x !== this.cam.x || y !== this.cam.y || s !== this.cam.s
+    if (camMoved) {
+      this.world.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + s + ')'
+      this.cam.x = x
+      this.cam.y = y
+      this.cam.s = s
+    }
+    if (camMoved || this.view.drew || this.linksDirty) this.drawLinks()
+    const rest = !camMoving && !cardsMoving && !camMoved && !this.view.drew && !this.needLayout && !this.inFlight
+    if (rest !== this.rest) {
+      this.rest = rest
+      this.el.dataset.rest = rest ? '1' : '0'
+      if (rest) this.el.dataset.scale = String(s)
+    }
+    if (rest) this.settling = false
+  }
+
+  private drawLinks(): void {
+    this.linksDirty = false
+    const c = this.ctx
+    if (!c) return
+    const d = this.dpr
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    const { x, y, s } = this.cam
+    c.setTransform(d * s, 0, 0, d * s, d * x, d * y)
+    c.lineCap = 'round'
+    const st = this.session.state
+    drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()))
+  }
+
+  private requestLayout(now: number): void {
+    const st = this.session.state
+    const nodes: LNode[] = []
+    const ideas = new Map<string, BoardNode[]>()
+    for (const id of st.order) {
+      const n = st.nodes.get(id)!
+      if (n.type === 'i' && n.vis && n.parent) {
+        const a = ideas.get(n.parent)
+        if (a) a.push(n)
+        else ideas.set(n.parent, [n])
+      }
+    }
+    for (const id of st.order) {
+      const n = st.nodes.get(id)!
+      let size = this.view.size(id)
+      // a shown card is laid out only once measured (the ResizeObserver asks again); a hidden one keeps an estimate
+      if (!size) {
+        if (n.vis) return
+        size = sizeOf(n)
+      }
+      const ks = ideas.get(id)
+      const l: LNode = {
+        id, type: n.type, parent: n.parent, from: n.from, kind: n.kind, struck: n.struck, refuted: n.refuted,
+        open: n.open, vis: n.vis, order: n.order, against: n.against, w: size.w, h: size.h,
+        shape: n.shape ?? (n.type !== 'i' && ks?.length ? localShape(n, ks, st.links) : undefined)
+      }
+      const side = this.lastSide.get(id)
+      if (side) l.side = side
+      nodes.push(l)
+    }
+    this.needLayout = false
+    if (!nodes.length) {
+      this.frameSubject(new Map())
+      return
+    }
+    const input: LayoutInput = {
+      nodes,
+      viewport: { w: innerWidth, h: innerHeight, margin: innerWidth > 760 ? 310 : 0 },
+      links: st.links
+    }
+    this.inFlight = now || 1
+    this.layout.request(input)
+  }
+
+  private lastSide = new Map<string, 1 | -1>()
+
+  private placeAll(t: Map<string, Target>): void {
+    this.inFlight = 0
+    this.lastSide.clear()
+    for (const [id, p] of t) if (p.side) this.lastSide.set(id, p.side)
+    const st = this.session.state
+    this.view.setTargets(t)
+    this.routeVersion++
+    this.linksDirty = true
+    this.frameSubject(t)
+  }
+
+  /**
+   * The camera frames the session's subject (what the latest change was about), with its cause:
+   * - a new subject (the session's counter moved): the person's change ('person': it may break a hold when the
+   *   subject is off-screen) or an agent's ('auto');
+   * - a later result while the board settles after it ('settle': one correction glide at most);
+   * - after a window resize ('resize');
+   * - otherwise a reshape with no new subject ('layout': a move only if the subject left the view).
+   */
+  private frameSubject(t: ReadonlyMap<string, Target>): void {
+    const st = this.session.state
+    const sub = this.session.subject
+    const vis = st.order.filter((id) => st.nodes.get(id)?.vis && t.has(id))
+    let fresh = sub.v !== this.subjectV
+    // a result solved before the change reached the layout lacks the subject's card: wait for the one that has it
+    if (fresh && sub.id && st.nodes.get(sub.id)?.vis && !t.has(sub.id)) fresh = false
+    const boxOf = (id: string) => this.view.cardBox(id)
+    const boxes = (ids: readonly string[]) => ids.map(boxOf).filter((b): b is Box => !!b)
+    const cards = boxes(vis)
+    const board = union(cards)
+    if (fresh) {
+      this.subjectV = sub.v
+      this.settling = true
+    }
+    const ko = keepOut(innerWidth, BoardStage.marginShown)
+    if (!board) {
+      // an empty board: back to where its problem will appear, under the Pen
+      this.subjectId = null
+      if (fresh) this.camera.home(ko)
+      return
+    }
+    const at = subjectCard(st, sub.id, vis)
+    this.subjectId = at
+    const cause: FocusCause = fresh
+      ? (sub.cause === 'agent' ? 'auto' : 'person')
+      : this.resized ? 'resize' : this.settling ? 'settle' : 'layout'
+    this.resized = false
+    const group = focusGroup(st, at, vis)
+    const focus = union(boxes(group)) ?? board
+    this.camera.focus(focus, {
+      minScale: st.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE,
+      keepOut: ko,
+      board,
+      subject: boxOf(at) ?? focus,
+      group: boxes(group),
+      around: boxes(surroundings(st, at, vis)),
+      cards,
+      cause
+    })
+  }
+
+  private sizeCanvas(): void {
+    this.dpr = devicePixelRatio || 1
+    this.canvas.width = Math.round(innerWidth * this.dpr)
+    this.canvas.height = Math.round(innerHeight * this.dpr)
+    this.canvas.style.width = innerWidth + 'px'
+    this.canvas.style.height = innerHeight + 'px'
+    this.linksDirty = true
+  }
+
+  private bindInput(): void {
+    const on = <K extends keyof WindowEventMap>(t: EventTarget, type: K | string, fn: (e: never) => void, o?: AddEventListenerOptions) => {
+      t.addEventListener(type, fn as EventListener, o)
+      this.off.push(() => t.removeEventListener(type, fn as EventListener, o))
+    }
+    on(this.el, 'wheel', (e: WheelEvent) => {
+      e.preventDefault()
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1
+      // a trackpad pinch arrives as a ctrl+wheel
+      if (e.ctrlKey) this.camera.userZoom(Math.exp(-e.deltaY * k * 0.01), e.clientX, e.clientY)
+      else this.camera.userPan(-e.deltaX * k, -e.deltaY * k)
+    }, { passive: false })
+    on(this.el, 'dblclick', (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.('.n')) this.camera.recentre()
+    })
+    on(this.world, 'click', (e: MouseEvent) => {
+      const t = e.target as Element
+      if (t.closest?.('button, a')) return
+      const id = (t.closest?.('.n') as HTMLElement | null)?.dataset.id
+      if (id) this.onPick?.(id)
+    })
+    on(window, 'keydown', (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === '0') {
+        e.preventDefault()
+        this.camera.recentre()
+      }
+    })
+    on(window, 'resize', () => {
+      // re-framed once the layout for the new size is back (rows re-wrap), in one glide
+      this.camera.resize(innerWidth, innerHeight, false)
+      this.resized = true
+      this.sizeCanvas()
+      this.needLayout = true // the viewport sets how wide rows may be
+    })
+    // a display with another pixel ratio (the window moved) need not fire resize: watch the ratio itself
+    let dprQuery: MediaQueryList | null = null
+    const onDpr = () => {
+      this.sizeCanvas()
+      watchDpr()
+    }
+    const watchDpr = () => {
+      dprQuery?.removeEventListener('change', onDpr)
+      dprQuery = matchMedia('(resolution: ' + (devicePixelRatio || 1) + 'dppx)')
+      dprQuery.addEventListener('change', onDpr)
+    }
+    watchDpr()
+    this.off.push(() => dprQuery?.removeEventListener('change', onDpr))
+    const themed = () => { this.colors = readColors(); this.linksDirty = true }
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    on(mq, 'change', themed)
+    const mo = new MutationObserver(themed)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    this.off.push(() => mo.disconnect())
+  }
+}
