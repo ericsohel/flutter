@@ -39,7 +39,7 @@ const inView = (page: Page, id: string) =>
   }, id)
 
 test('a board survives a quit mid-glide: the list shows it, opening it restores it, and the undone op is kept', async () => {
-  // first run: the board list, a new problem, three lines, undo the last, quit within 100 ms of the third Enter
+  // first run: the board list, a new problem, three lines, undo the last, quit within 150 ms of the third Enter (mid-glide)
   const first = await open()
   const { app, page } = first
   await expect(page.locator('#boards')).toBeVisible()
@@ -74,7 +74,9 @@ test('a board survives a quit mid-glide: the list shows it, opening it restores 
       app.quit()
       return Date.now()
     })
-    expect(quitAt - t0).toBeLessThan(100)
+    // well inside the glide (~0.5–0.9 s): the bound covers the two Playwright round trips above (the rest check and
+    // the quit), which alone take ~100 ms on Eric's Mac (it was 100 ms, and failed at 104–106 ms from b147499 on)
+    expect(quitAt - t0).toBeLessThan(150)
     await closed
   }
   expect(first.errors).toEqual([])
