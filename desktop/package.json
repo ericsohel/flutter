@@ -5,10 +5,12 @@
   "description": "Flutter desktop",
   "main": "./out/main/index.js",
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run --passWithNoTests",
+    "pree2e": "npm run build",
     "e2e": "playwright test"
   },
   "dependencies": {
