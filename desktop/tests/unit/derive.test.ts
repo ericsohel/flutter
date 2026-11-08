@@ -35,6 +35,23 @@ describe('derive', () => {
     for (const id of ideas) expect(s.nodes.get(id)!.refuted).toBe(true)
   })
 
+  it('a corrects link gives its target the quiet corrected mark, not refuted (run-1 is the one fixture that has one)', () => {
+    const ops = load('run-1')
+    const s = derive(ops)
+    const targets = ops.filter((o) => o.op === 'rel' && o.t2 === 'corrects').map((o) => (o as { b: string }).b)
+    expect(targets.length).toBe(1)
+    for (const id of targets) expect(s.nodes.get(id)!.corrected).toBe(true)
+    const t = derive([
+      { t: 0, op: 'problem', text: 'p' },
+      { t: 1, op: 'idea', id: 'i1', on: 'P', kind: 'conjecture', text: 'a' },
+      { t: 2, op: 'idea', id: 'i2', on: 'P', kind: 'conjecture', text: 'b' },
+      { t: 3, op: 'rel', a: 'i2', b: 'i1', t2: 'corrects' }
+    ])
+    expect(t.nodes.get('i1')).toMatchObject({ corrected: true })
+    expect(t.nodes.get('i1')!.refuted).toBeUndefined()
+    expect(t.nodes.get('i1')!.struck).toBeUndefined()
+  })
+
   it('close folds descendant ideas out of sight', () => {
     const s = derive([
       { t: 0, op: 'problem', text: 'p' },

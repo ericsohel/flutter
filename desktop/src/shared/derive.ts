@@ -85,6 +85,7 @@ function apply(s: BoardState, o: Op): void {
       if (!a || !b || s.links.some((l) => l.a === o.a && l.b === o.b && l.t === o.t2)) return
       addLink(s, { a: o.a, b: o.b, t: o.t2 })
       if (o.t2 === 'refutes' && b.type === 'i') b.refuted = true
+      if (o.t2 === 'corrects' && b.type === 'i') b.corrected = true
       return
     }
     case 'sig': {

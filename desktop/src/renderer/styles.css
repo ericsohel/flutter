@@ -166,6 +166,7 @@ body {
 .card.answer { border-left: 2px solid var(--ink); padding-left: 10px; }
 .card.counter .g { color: var(--red); }
 .card.counter .k { color: var(--red); opacity: 0.8; }
+.card.corrected .k::after { content: ' · corrected'; color: var(--ink3); }
 .card.refuted .tx { opacity: 0.6; text-decoration: line-through 1px var(--red); }
 .card.refuted .g { color: var(--red); }
 .card.refuted .k::after { content: ' · refuted'; color: var(--red); }

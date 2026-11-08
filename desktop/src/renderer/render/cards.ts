@@ -63,7 +63,7 @@ function ideasOf(st: BoardState): Map<string, BoardNode[]> {
 function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[]): string {
   const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
   return JSON.stringify([
-    n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.fig,
+    n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.corrected, n.fig,
     n.shapeMine, shape, n.type === 'q' && st.phase === 'back'
   ])
 }
@@ -110,7 +110,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
     ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter')
     : kind === 'diagram' ? '<div class="dg"><div class="cap" dir="auto">' + rich(text) + '</div></div>' : ''
   return {
-    cls: 'card ' + kind + (code ? ' code' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : ''),
+    cls: 'card ' + kind + (code ? ' code' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : '') + (n.corrected ? ' corrected' : ''),
     html: '<span class="k"><i class="g">' + GLYPH[kind] + '</i>' + esc(kind) + '</span>' + body + fig + sigHTML(n.sig)
   }
 }

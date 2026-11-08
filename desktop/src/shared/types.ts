@@ -57,6 +57,8 @@ export interface BoardNode {
   claim?: string
   struck?: boolean
   refuted?: boolean
+  /** a later line said it was wrong and gave the fixed version (`rel corrects`): a quiet mark, not red */
+  corrected?: boolean
   redpen?: boolean
   shape?: Shape
   order?: string[]

@@ -139,32 +139,60 @@ describe('scribeOps: the rules', () => {
   })
 
   it('refute + correct of the same target yields one corrects', () => {
-    // the line says the old rule is wrong and gives the corrected one: ink, not red (trial 7)
     const st = derive(ops(
       { op: 'problem', text: 'Search a rotated sorted array.' },
       { op: 'idea', id: 'u1', on: 'P', kind: 'conjecture', text: 'go left when target < a[mid]' },
-      { op: 'idea', id: 'u2', on: 'P', kind: 'conjecture', text: 'no: go left when a[lo] <= target < a[mid]' }
+      { op: 'idea', id: 'u2', on: 'P', kind: 'counter', text: 'wrong: go left when a[lo] <= target < a[mid]' }
     ))
-    const got = scribeOps({ text: 'No: go left when $a[lo] \\le target < a[mid]$', kind: 'conjecture', on: 'P', links: [{ to: 'u1', rel: 'refutes' }] }, st, 'u2', 'no: go left when a[lo] <= target < a[mid]', 1)
-    expect(got.filter((o) => o.op === 'rel')).toEqual([{ t: 1, op: 'rel', a: 'u2', b: 'u1', t2: 'corrects' }])
-    // the reply names both: one corrects
-    const both = scribeOps({ kind: 'conjecture', links: [{ to: 'u1', rel: 'refutes' }, { to: 'u1', rel: 'corrects' }] }, st, 'u2', 'x', 1)
-    expect(both.filter((o) => o.op === 'rel')).toEqual([{ t: 1, op: 'rel', a: 'u2', b: 'u1', t2: 'corrects' }])
-    // the Pen already wrote the correction (a new attempt over a red-penned one): no second link, no red
-    const pen = derive(ops(
-      { op: 'problem', text: 'Two sum.' },
-      { op: 'idea', id: 'u1', on: 'P', kind: 'attempt', text: 'def f(a): pass' },
-      { op: 'idea', id: 'u2', on: 'P', kind: 'observation', text: 'loop over pairs instead' },
-      { op: 'rel', a: 'u2', b: 'u1', t2: 'corrects' }
-    ))
-    expect(scribeOps({ links: [{ to: 'u1', rel: 'refutes' }] }, pen, 'u2', 'loop over pairs instead', 1)).toEqual([])
-    // a counterexample still refutes
-    const ce = derive(ops(
+    const both = scribeOps({ kind: 'counter', links: [{ to: 'u1', rel: 'refutes' }, { to: '#u1', rel: 'corrects' }] }, st, 'u2', 'x', 1)
+    expect(both).toEqual([{ t: 1, op: 'kind', id: 'u2', kind: 'conjecture' }, { t: 1, op: 'rel', a: 'u2', b: 'u1', t2: 'corrects' }])
+    // corrects keeps the rules of refutes: an idea, not struck, not the card itself; a question never corrects
+    const struck = deriveFrom(clone(st), [{ t: 0, op: 'strike', id: 'u1' }])
+    expect(scribeOps({ links: [{ to: 'u1', rel: 'corrects' }] }, struck, 'u2', 'x', 1)).toEqual([])
+    expect(scribeOps({ links: [{ to: 'u2', rel: 'corrects' }] }, st, 'u2', 'x', 1)).toEqual([])
+    // two proposals that refute each other stay a refutation unless the Scribe says corrects
+    const two = derive(ops(
       { op: 'problem', text: 'Two sum.' },
       { op: 'idea', id: 'u1', on: 'P', kind: 'conjecture', text: 'the pair is always adjacent' },
-      { op: 'idea', id: 'u2', on: 'P', kind: 'counter', text: '1 5 2 4 with target 6: 1 and 5 are adjacent but 2 and 4 too' }
+      { op: 'idea', id: 'u2', on: 'P', kind: 'conjecture', text: 'no, 1 5 2 4 with target 6 has 2 and 4 too' }
     ))
-    expect(scribeOps({ links: [{ to: 'u1', rel: 'refutes' }] }, ce, 'u2', 'x', 1)).toEqual([{ t: 1, op: 'rel', a: 'u2', b: 'u1', t2: 'refutes' }])
+    expect(scribeOps({ links: [{ to: 'u1', rel: 'refutes' }] }, two, 'u2', 'x', 1)).toEqual([{ t: 1, op: 'rel', a: 'u2', b: 'u1', t2: 'refutes' }])
+    // code that corrects is an attempt
+    const code = derive(ops({ op: 'problem', text: 'Two sum.' }, { op: 'idea', id: 'u1', on: 'P', kind: 'conjecture', text: 'x' }, { op: 'idea', id: 'u2', on: 'P', kind: 'counter', text: 'for i in a: pass' }))
+    expect(scribeOps({ links: [{ to: 'u1', rel: 'corrects' }] }, code, 'u2', 'x', 1)[0]).toEqual({ t: 1, op: 'kind', id: 'u2', kind: 'attempt' })
+  })
+
+  describe('trial 7: the line that refuted the old rule and gave the fixed one', () => {
+    const row = (i: number) => rows.find((r) => r.i === i)!
+    it('row 332 as recorded (refutes, no corrects) still refutes: red, and the old rule is marked refuted', () => {
+      const r = row(332)
+      const { st, id } = rebuild(r)
+      const got = scribeOps(parseReply(r.text), st, id, r.raw!, 1)
+      expect(got.filter((o) => o.op === 'rel' && o.b === 'u11')).toEqual([{ t: 1, op: 'rel', a: id, b: 'u11', t2: 'refutes' }])
+      expect(got.some((o) => o.op === 'kind')).toBe(false) // a counter, as the Scribe said
+      expect(deriveFrom(clone(st), got).nodes.get('u11')).toMatchObject({ refuted: true })
+    })
+    it('row 332 with corrects: ink corrects, the card is no counter, and the old rule gets the quiet mark', () => {
+      const r = row(332)
+      const { st, id } = rebuild(r)
+      const reply = parseReply(r.text) as { links: Array<{ to: string; rel: string }> }
+      reply.links[0].rel = 'corrects'
+      const got = scribeOps(reply, st, id, r.raw!, 1)
+      expect(got.filter((o) => o.op === 'rel' && o.b === 'u11')).toEqual([{ t: 1, op: 'rel', a: id, b: 'u11', t2: 'corrects' }])
+      expect(got.find((o) => o.op === 'kind')).toEqual({ t: 1, op: 'kind', id, kind: 'conjecture' })
+      const after = deriveFrom(clone(st), got)
+      expect(after.nodes.get('u11')).toMatchObject({ corrected: true })
+      expect(after.nodes.get('u11')!.refuted).toBeUndefined()
+      expect(after.nodes.get('u11')!.struck).toBeUndefined()
+      expect(after.nodes.get(id)!.kind).toBe('conjecture')
+    })
+    it('row 362 keeps its refutation', () => {
+      const r = row(362)
+      const { st, id } = rebuild(r)
+      const got = scribeOps(parseReply(r.text), st, id, r.raw!, 1)
+      expect(got.filter((o) => o.op === 'rel' && o.b === 'u11')).toEqual([{ t: 1, op: 'rel', a: id, b: 'u11', t2: 'refutes' }])
+      expect(deriveFrom(clone(st), got).nodes.get('u11')).toMatchObject({ refuted: true })
+    })
   })
 
   it('kind: the reply decides by meaning; a counter is never a question; code, questions and answers keep theirs', () => {
@@ -265,9 +293,17 @@ describe('scribeRequest', () => {
     const nodes = st.order.map((id) => ({ ...st.nodes.get(id)! }))
     const n = nodes.find((x) => x.id === cardId)
     const f = new Function('nodes', 'n', 'boardText', 'raw', 'localKind', 'from', body + '\nreturn prompt')
-    return f(nodes, n, () => boardText(st), raw, localKind, from) as string
+    const p = f(nodes, n, () => boardText(st), raw, localKind, from) as string
+    // the one change from the prototype's wording (LOG.md L101): "corrects" is offered, and named in the format
+    const a1 = 'never to an idea this line agrees with), "opens"'
+    const a2 = '"rel":"uses|refutes|opens"'
+    expect(p).toContain(a1)
+    expect(p).toContain(a2)
+    return p
+      .replace(a1, 'never to an idea this line agrees with), "corrects" (the line says that idea was wrong AND gives the fixed version in the same line; "refutes" is for a line that only shows it is wrong), "opens"')
+      .replace(a2, '"rel":"uses|refutes|corrects|opens"')
   }
-  it('is the prototype\'s prompt, word for word (L927-934)', () => {
+  it('is the prototype\'s prompt, word for word (L927-934), but for the corrects sentence', () => {
     expect(scribeRequest(st, 'u3', 'walk from both ends, e.g. x_i + x_j', 'observation')).toBe(proto('u3', 'walk from both ends, e.g. x_i + x_j', 'observation', 'u1'))
     expect(scribeRequest(st, 'u1', 'what if it is sorted?', 'question')).toBe(proto('u1', 'what if it is sorted?', 'question', 'P'))
     const p = scribeRequest(st, 'u3', 'x', 'observation')
