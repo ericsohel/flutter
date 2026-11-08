@@ -1,9 +1,17 @@
-import { app, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { isAppUrl } from './nav'
 import { join } from 'node:path'
 import { Store } from './store'
-import { checkFlags, checkId, checkOps, checkRecovery, checkSeqs, checkTitle } from './validate'
+import { checkAskOpts, checkCallId, checkCancel, checkFlags, checkId, checkOps, checkPrompt, checkRecovery, checkSeqs, checkTitle } from './validate'
+import { checkModel, checkRole, type Brain } from './brain/brain'
 import { writeRecovery } from './recovery'
+
+// only the app's own page may use the store and the Brain (never a page the window was somehow navigated to)
+const handle = (ch: string, fn: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) =>
+  ipcMain.handle(ch, (e, ...a) => {
+    if (!isAppUrl(e.senderFrame?.url)) throw new Error('invalid argument: not the app')
+    return fn(e, ...a)
+  })
 
 /** Opens the database; on failure shows an error and quits. It never recreates the file silently. */
 export function registerStoreIpc(): Store | null {
@@ -20,12 +28,6 @@ export function registerStoreIpc(): Store | null {
     if (!s.listBoards().some((b) => b.id === k)) throw new Error(`unknown board: ${k}`)
     return k
   }
-  // only the app's own page may use the store (never a page the window was somehow navigated to)
-  const handle = (ch: string, fn: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) =>
-    ipcMain.handle(ch, (e, ...a) => {
-      if (!isAppUrl(e.senderFrame?.url)) throw new Error('invalid argument: not the app')
-      return fn(e, ...a)
-    })
   handle('store:listBoards', () => s.listBoards())
   handle('store:createBoard', (_e, title, id) => s.createBoard(checkTitle(title), id === undefined ? undefined : checkId(id)))
   handle('store:appendOps', (_e, id, ops) => s.appendOps(exists(id), checkOps(ops)))
@@ -38,4 +40,26 @@ export function registerStoreIpc(): Store | null {
   handle('store:writeRecovery', (_e, id, data) => writeRecovery(app.getPath('userData'), checkId(id), checkRecovery(data)))
   app.on('will-quit', () => s.close())
   return s
+}
+
+/** `window.flutter.brain`: calls stream their deltas back to the page that asked; status changes go to every window */
+export function registerBrainIpc(brain: Brain): void {
+  handle('brain:ask', (e, id, role, prompt, opts) => {
+    const k = checkCallId(id)
+    const o = checkAskOpts(opts)
+    const wc = e.sender
+    return brain.ask(k, checkRole(role), checkPrompt(prompt), o, (d) => { if (!wc.isDestroyed()) wc.send('brain:delta', k, d) })
+  })
+  ipcMain.on('brain:cancel', (e, match: unknown) => {
+    if (!isAppUrl(e.senderFrame?.url)) return
+    try { brain.cancel(checkCancel(match)) } catch (err) { console.error('brain:cancel', err) }
+  })
+  handle('brain:status', () => brain.status())
+  handle('brain:models', () => brain.models())
+  handle('brain:setModel', (_e, role, model) => brain.setModel(checkRole(role), checkModel(model)))
+  brain.onStatus((s) => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('brain:status', s)
+  })
+  // no claude process outlives the app
+  app.on('will-quit', () => brain.shutdown())
 }

@@ -19,8 +19,41 @@ export interface FlutterStoreApi {
   writeRecovery(boardId: string, data: { writes: unknown[]; error?: string }): Promise<string>
 }
 
+/** the agents that ask Claude (Plan 2): the Scribe/Placer, the Shape agent, the coach, the Visualizer, drawings */
+export type Role = 'scribe' | 'shape' | 'coach' | 'visual' | 'draw'
+export const ROLES: readonly Role[] = ['scribe', 'shape', 'coach', 'visual', 'draw']
+
+/** `board` and `step`: the call belongs to that step of that board, so an undo or a board switch can cancel it;
+ *  `stream`: send the reply's text as it arrives (`onDelta`) */
+export interface AskOpts { board: string; step: number; stream?: boolean }
+
+export type AskFailure = 'unavailable' | 'timeout' | 'cancelled' | 'failed'
+export type AskResult =
+  | { ok: true; text: string; ms: number; cached: boolean }
+  | { ok: false; code: AskFailure }
+
+export interface BrainStatus { available: boolean; reason?: string }
+
+/** Claude, through the person's own `claude` CLI login, run in the main process (`window.flutter.brain`) */
+export interface FlutterBrainApi {
+  /** `id`: the caller's name for this call (it names the call's deltas and can cancel it); never rejects */
+  ask(id: string, role: Role, prompt: string, opts: AskOpts): Promise<AskResult>
+  /** streamed text of calls asked with `stream`, in order; returns an unsubscribe */
+  onDelta(fn: (id: string, delta: string) => void): () => void
+  /** cancel the board's calls: all of them, those for steps >= `step`, or the one named `id`; a cancelled call
+   *  resolves `{ok:false, code:'cancelled'}` and its process is killed */
+  cancel(match: { board: string; step?: number; id?: string }): void
+  status(): Promise<BrainStatus>
+  /** the status when it changes; returns an unsubscribe */
+  onStatus(fn: (s: BrainStatus) => void): () => void
+  /** the model each role runs on */
+  models(): Promise<Record<Role, string>>
+  setModel(role: Role, model: string): Promise<void>
+}
+
 export interface FlutterApi {
   store: FlutterStoreApi
+  brain: FlutterBrainApi
   /** true only when the app was started with FLUTTER_TEST=1 (the e2e suite): the renderer then installs `window.__test` */
   test: boolean
   /** Edit › Undo / Redo (⌘Z / ⇧⌘Z) from the app menu; returns an unsubscribe */

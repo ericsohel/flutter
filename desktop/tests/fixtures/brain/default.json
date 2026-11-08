@@ -1,0 +1,9 @@
+{
+  "//": "FLUTTER_TEST runner replies (src/main/brain/fake.ts): role -> replies, used in turn; a reply is a string or {text, delayMs, error}. These are quiet no-ops: later tasks add fixtures that say something.",
+  "delayMs": 40,
+  "scribe": ["{\"skip\":true}"],
+  "shape": ["{\"skip\":true}"],
+  "coach": ["{\"phase\":null,\"moves\":[]}"],
+  "visual": ["{\"skip\":true}"],
+  "draw": ["{\"skip\":true}"]
+}

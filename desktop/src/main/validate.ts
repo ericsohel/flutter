@@ -39,3 +39,33 @@ export function checkRecovery(d: unknown): { writes: unknown[]; error?: string }
   if (JSON.stringify(o).length > RECOVERY_MAX) bad('recovery payload too large')
   return o as { writes: unknown[]; error?: string }
 }
+
+/** a Brain call's id: the caller's name for it (it names the call's deltas) */
+export function checkCallId(id: unknown): string {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 200) bad('call id must be a string of 1 to 200 characters')
+  return id as string
+}
+const PROMPT_MAX = 1024 * 1024
+export function checkPrompt(p: unknown): string {
+  if (typeof p !== 'string' || p.trim().length === 0) bad('prompt must be a non-empty string')
+  if ((p as string).length > PROMPT_MAX) bad('prompt too large')
+  return p as string
+}
+export function checkAskOpts(o: unknown): { board: string; step: number; stream?: boolean } {
+  const x = o as { board?: unknown; step?: unknown; stream?: unknown } | null
+  if (!x || typeof x !== 'object' || typeof x.board !== 'string' || x.board.length === 0 || !Number.isInteger(x.step) ||
+      (x.stream !== undefined && typeof x.stream !== 'boolean')) bad('ask opts must be {board: string, step: integer, stream?: boolean}')
+  return { board: x!.board as string, step: x!.step as number, ...(x!.stream !== undefined ? { stream: x!.stream as boolean } : {}) }
+}
+export function checkCancel(m: unknown): { board: string; step?: number; id?: string } {
+  const x = m as { board?: unknown; step?: unknown; id?: unknown } | null
+  if (!x || typeof x !== 'object' || typeof x.board !== 'string' || x.board.length === 0 ||
+      (x.step !== undefined && !Number.isInteger(x.step)) || (x.id !== undefined && typeof x.id !== 'string')) {
+    bad('cancel must be {board: string, step?: integer, id?: string}')
+  }
+  return {
+    board: x!.board as string,
+    ...(x!.step !== undefined ? { step: x!.step as number } : {}),
+    ...(x!.id !== undefined ? { id: x!.id as string } : {})
+  }
+}

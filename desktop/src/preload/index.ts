@@ -15,6 +15,24 @@ const api: FlutterApi = {
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
     writeRecovery: (id, data) => inv('store:writeRecovery', id, data)
   },
+  brain: {
+    ask: (id, role, prompt, opts) => inv('brain:ask', id, role, prompt, opts),
+    onDelta: (fn) => {
+      // one fixed channel: a call's id and a piece of its text
+      const f = (_e: unknown, id: string, delta: string) => fn(id, delta)
+      ipcRenderer.on('brain:delta', f)
+      return () => { ipcRenderer.removeListener('brain:delta', f) }
+    },
+    cancel: (match) => { ipcRenderer.send('brain:cancel', match) },
+    status: () => inv('brain:status'),
+    onStatus: (fn) => {
+      const f = (_e: unknown, s: { available: boolean; reason?: string }) => fn(s)
+      ipcRenderer.on('brain:status', f)
+      return () => { ipcRenderer.removeListener('brain:status', f) }
+    },
+    models: () => inv('brain:models'),
+    setModel: (role, model) => inv('brain:setModel', role, model)
+  },
   // main passes this flag only when FLUTTER_TEST=1
   test: process.argv.includes('--flutter-test'),
   onEdit: (fn) => {

@@ -2,7 +2,12 @@ import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { registerStoreIpc } from './ipc'
+import { registerBrainIpc, registerStoreIpc } from './ipc'
+import { Brain, checkClaude } from './brain/brain'
+import { runClaude } from './brain/cli'
+import { loadFake } from './brain/fake'
+import { execQuiet, resolveBin } from './brain/path'
+import type { Store } from './store'
 import { appMenuTemplate, type OnEdit, type OnView } from './menu'
 import { QuitGuard } from './quit'
 import { appUrl, isAppUrl } from './nav'
@@ -71,6 +76,28 @@ if (TEST) {
   if (!given) app.on('quit', () => rmSync(profile, { recursive: true, force: true }))
 }
 
+/** the Brain: the person's `claude` CLI, or in test mode canned replies from tests/fixtures/brain/<FLUTTER_TEST_BRAIN
+ *  or default>.json (FLUTTER_TEST_BRAIN_DIR overrides the folder), so no test ever calls Claude */
+function makeBrain(store: Store): Brain {
+  const settings = { get: (k: string) => store.getSetting(k), set: (k: string, v: string) => store.setSetting(k, v) }
+  const logFile = join(app.getPath('userData'), 'logs', 'calls.jsonl')
+  if (TEST) {
+    const dir = process.env['FLUTTER_TEST_BRAIN_DIR'] || join(__dirname, '../../tests/fixtures/brain')
+    const fake = loadFake(dir, process.env['FLUTTER_TEST_BRAIN'] || 'default')
+    return new Brain({ run: fake.run, check: fake.check, settings, logFile })
+  }
+  return new Brain({
+    run: (prompt, model, signal, onDelta) => runClaude(prompt, model, signal, onDelta),
+    check: () => {
+      // a missing claude may be installed while the app runs: look again on each check
+      resolveBin.forget('claude')
+      return checkClaude(() => resolveBin('claude'), execQuiet)
+    },
+    settings,
+    logFile
+  })
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -128,7 +155,8 @@ const sendView: OnView = (_cmd, win) => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView)))
-  registerStoreIpc()
+  const store = registerStoreIpc()
+  if (store) registerBrainIpc(makeBrain(store))
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
