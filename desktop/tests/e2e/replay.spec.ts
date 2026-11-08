@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { launchApp } from './support/launch'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { derive } from '../../src/shared/derive'
 import { replayOps } from '../../src/renderer/replay/player'
 import twoSum from '../../resources/demos/two-sum.json'
@@ -239,4 +241,64 @@ test('Pause stops new ops within 200 ms, Play goes on', async () => {
   await expect(page.locator('#bPlay')).toHaveText('Pause')
   await page.waitForFunction((f) => document.querySelectorAll('.n').length + ':' + ((document.getElementById('pen') as HTMLTextAreaElement).value) !== f, frozen, { timeout: 10000 })
   await close()
+})
+
+test('a window resize re-flows the rows in one glide: each card retargets at most once, never turns back, and settles on its place', async () => {
+  const { app, page, errors, close } = await launch(1)
+  const run8 = JSON.parse(readFileSync(path.join(__dirname, '../fixtures/run-8.json'), 'utf8')).ops as Op[]
+  await page.evaluate((ops) => window.__test!.loadOps(ops), run8)
+  await waitForRest(page)
+  const before = await page.evaluate(() => ({ targets: window.__test!.targets(), retargets: window.__test!.retargets() }))
+  await page.evaluate(() => {
+    const w = window as unknown as { __s: Record<string, Sample[]>; __stop: boolean }
+    w.__s = {}
+    w.__stop = false
+    const frame = (now: number) => {
+      const target = window.__test!.targets()
+      for (const el of document.querySelectorAll<HTMLElement>('.n')) {
+        const m = /translate3d\(([-\d.e]+)px,\s*([-\d.e]+)px/.exec(el.style.transform)
+        const t = target[el.dataset.id!]
+        if (m && t) (w.__s[el.dataset.id!] ??= []).push([now, +m[1], +m[2], t[0], t[1]])
+      }
+      if (!w.__stop) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+  // narrower: the rows must wrap again
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(900, 760) })
+  await page.waitForFunction(() => innerWidth <= 900, null, { timeout: 5000 })
+  await waitForRest(page)
+  await page.waitForTimeout(300)
+  const after = await page.evaluate(() => {
+    const w = window as unknown as { __s: Record<string, Sample[]>; __stop: boolean }
+    w.__stop = true
+    const target = window.__test!.targets()
+    const off: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('.n')) {
+      const m = /translate3d\(([-\d.e]+)px,\s*([-\d.e]+)px/.exec(el.style.transform)!
+      const t = target[el.dataset.id!]
+      if (Math.hypot(+m[1] - t[0], +m[2] - t[1]) > 0.5) off.push(`${el.dataset.id} at ${m[1]},${m[2]} for ${t}`)
+    }
+    return { samples: w.__s, targets: target, retargets: window.__test!.retargets(), off, rest: document.querySelector('#stage')!.getAttribute('data-rest') }
+  })
+  await close()
+  // the re-flow happened: rows re-wrapped, so cards have new places
+  const moved = Object.keys(after.targets).filter((id) => {
+    const a = before.targets[id], b = after.targets[id]
+    return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 6
+  })
+  console.log('resize', JSON.stringify({ cards: Object.keys(after.targets).length, moved: moved.length }))
+  expect(moved.length).toBeGreaterThan(0)
+  // one glide per card: at most one retarget each since the resize
+  const delta: Record<string, number> = {}
+  for (const id of Object.keys(after.retargets)) delta[id] = (after.retargets[id] ?? 0) - (before.retargets[id] ?? 0)
+  expect(Object.entries(delta).filter(([, n]) => n > 1)).toEqual([])
+  const m = analyse(after.samples, delta)
+  expect(m.reversals).toEqual([])
+  expect(m.over).toEqual([])
+  expect(m.extra).toEqual([])
+  // every card settles where the layout put it
+  expect(after.off).toEqual([])
+  expect(after.rest).toBe('1')
+  expect(errors).toEqual([])
 })
