@@ -41,6 +41,8 @@ export interface FlutterTestApi {
   demoOps?: number
   /** how often each card's layout target moved after its first place */
   retargets(): Record<string, number>
+  /** where each placed card is heading (its layout target) */
+  targets(): Record<string, [number, number]>
 }
 
 declare global {

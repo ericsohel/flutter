@@ -12,7 +12,8 @@ export const SNAP_DIST = 0.3
 export const SNAP_SPEED = 3
 /** semi-implicit Euler substeps per frame (shared by the card spring and the camera) */
 export const SUBSTEPS = 2
-/** a retarget against the current motion eases the opposing velocity out over this long (seconds) */
+/** a retarget against the current motion cuts the opposing velocity linearly over this long (seconds) and brings the
+ *  pull in over the same time; on top of the spring's own damping the velocity reaches zero in about 25 ms, not the full 80 */
 export const BRAKE_S = 0.08
 
 /**
@@ -63,14 +64,14 @@ export class Spring2 {
     this.omega = omega
   }
 
-  /** the part of the velocity that points away from a new target is eased out over BRAKE_S, not flipped in a frame */
+  /** the part of the velocity that points away from a new target is cut over BRAKE_S, not flipped in a frame */
   private brake = 0
   private ux = 0
   private uy = 0
 
   /** a new place; the velocity is kept, so a mid-glide retarget bends the path instead of restarting it. When the new
-   *  target lies against the way the card is moving, the velocity along that way is eased to zero over BRAKE_S
-   *  (continuous: the card slows into the turn instead of being thrown back within one frame). */
+   *  target lies against the way the card is moving, the velocity along that way is cut over BRAKE_S
+   *  (continuous: the card slows into the turn within a few frames instead of being thrown back at once). */
   setTarget(x: number, y: number): void {
     this.tx = x
     this.ty = y

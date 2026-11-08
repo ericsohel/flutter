@@ -104,6 +104,33 @@ describe('playOps', () => {
   })
 })
 
+describe('ops placed together', () => {
+  it('a rel / strike / close right after a typed op apply in the same frame, with no wait; agent ops keep their pacing', async () => {
+    const s = new BoardSession(store)
+    await s.open('b')
+    const waits: number[] = []
+    const seen: number[] = []
+    s.onChange(() => seen.push(s.state.nodes.size))
+    const o: Op[] = [
+      { t: 0, op: 'problem', text: 'p' },
+      { t: 3000, op: 'question', id: 'q1', parent: 'P', text: 'q?' },
+      { t: 6000, op: 'idea', id: 'c1', on: 'q1', kind: 'counter', text: 'no' },
+      { t: 6100, op: 'rel', a: 'c1', b: 'P', t2: 'refutes' },
+      { t: 6200, op: 'strike', id: 'c1' },
+      { t: 6300, op: 'close', id: 'q1', claim: 'c' },
+      { t: 6400, op: 'think', at: 'q1', text: 'hm' },
+      { t: 9400, op: 'sig', id: 'q1', ch: '?' }
+    ]
+    await playOps(s, o, { speed: 1, signal: new AbortController().signal, type: async () => {}, clear: () => {}, sleep: async (ms) => { waits.push(ms) } })
+    // waits: problem, question, idea, [rel strike close together], think (500), sig after an agent op (3000): paced
+    expect(waits).toEqual([500, 3000, 3000, 500, 3000])
+    await new Promise((r) => setTimeout(r, 0))
+    // the typed op and its rel / strike / close reached the listeners as one burst
+    expect(seen.length).toBe(5) // problem, question, idea+rel+strike+close, think, sig
+    expect(s.state.nodes.get('c1')?.struck).toBe(true)
+  })
+})
+
 describe('replay ownership', () => {
   it('a run that was cut short cannot clear a newer run\'s playing flag', async () => {
     const s = new BoardSession(store)

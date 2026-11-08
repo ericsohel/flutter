@@ -264,6 +264,13 @@ export class BoardView {
     return moving
   }
 
+  /** a test hook: where each placed card is heading (its layout target, world px) */
+  targets(): Record<string, [number, number]> {
+    const o: Record<string, [number, number]> = {}
+    for (const [id, c] of this.cards) if (c.spring) o[id] = [c.spring.tx, c.spring.ty]
+    return o
+  }
+
   /** where a card is heading (its target box, world px), or null if it has no place yet */
   cardBox(id: string): Box | null {
     const c = this.cards.get(id)

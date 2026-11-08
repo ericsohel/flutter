@@ -57,83 +57,107 @@ test('Undo works on a replayed board once it has finished (a step at a time)', a
   await close()
 })
 
-/** Motion of every card (its centre: the transform anchors the centre, so a resize moves nothing) over a slice of the demo. */
-async function motion(speed: number, ops: number) {
+type Sample = [number, number, number, number, number] // frame time (ms), centre x, y, target x, y
+
+/** Motion of every card (its centre: the transform anchors the centre, so a resize moves nothing) while the demo plays. */
+async function motion(speed: number, ops?: number) {
   const { page, errors, close } = await launch(speed)
-  await page.evaluate((n) => { window.__test!.demoOps = n }, ops)
+  if (ops) await page.evaluate((n) => { window.__test!.demoOps = n }, ops)
   await page.evaluate(() => {
-    const w = window as unknown as { __s: Record<string, Array<[number, number, number]>>; __stop: boolean }
+    const w = window as unknown as { __s: Record<string, Sample[]>; __stop: boolean }
     w.__s = {}
     w.__stop = false
     const frame = (now: number) => {
+      const target = window.__test!.targets()
       for (const el of document.querySelectorAll<HTMLElement>('.n')) {
         const m = /translate3d\(([-\d.e]+)px,\s*([-\d.e]+)px/.exec(el.style.transform)
-        if (m) (w.__s[el.dataset.id!] ??= []).push([now, +m[1], +m[2]])
+        const t = target[el.dataset.id!]
+        if (m && t) (w.__s[el.dataset.id!] ??= []).push([now, +m[1], +m[2], t[0], t[1]])
       }
       if (!w.__stop) requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
   })
   await page.click('#bRe')
-  await page.waitForSelector('#bPlay', { state: 'detached', timeout: 110000 })
+  await page.waitForSelector('#bPlay', { state: 'detached', timeout: 140000 })
   await waitForRest(page)
   const { samples, retargets } = await page.evaluate(() => {
-    const w = window as unknown as { __s: Record<string, Array<[number, number, number]>>; __stop: boolean }
+    const w = window as unknown as { __s: Record<string, Sample[]>; __stop: boolean }
     w.__stop = true
     return { samples: w.__s, retargets: window.__test!.retargets() }
   })
   await close()
-  const OMEGA2 = 81
-  const out = { cards: 0, glides: 0, maxDv: 0, over: [] as string[], reversals: [] as string[], extra: [] as string[], errors }
+  return { ...analyse(samples, retargets), errors }
+}
+
+const OMEGA = 9
+/** below this a glide is a nudge of under ~15 px, or the 0.3 px snap that ends every glide: not counted */
+const GLIDE_MIN = 0.05
+
+function analyse(samples: Record<string, Sample[]>, retargets: Record<string, number>) {
+  const out = { cards: 0, glides: 0, maxDv: 0, over: [] as string[], reversals: [] as string[], extra: [] as string[] }
   for (const [id, s] of Object.entries(samples)) {
     out.cards++
-    // velocity (px/ms) between frames, with the time of the later frame
-    const v: Array<[number, number, number, number]> = []
+    // velocity (px/ms) between frames, the time of the later frame, and how far the card was from its target
+    const v: Array<{ vx: number; vy: number; dt: number; t: number; d: number }> = []
     for (let i = 1; i < s.length; i++) {
       const dt = s[i][0] - s[i - 1][0]
-      if (dt > 0) v.push([(s[i][1] - s[i - 1][1]) / dt, (s[i][2] - s[i - 1][2]) / dt, dt, s[i][0]])
+      if (dt > 0) v.push({
+        vx: (s[i][1] - s[i - 1][1]) / dt, vy: (s[i][2] - s[i - 1][2]) / dt, dt, t: s[i][0],
+        d: Math.max(Math.hypot(s[i][3] - s[i][1], s[i][4] - s[i][2]), Math.hypot(s[i - 1][3] - s[i - 1][1], s[i - 1][4] - s[i - 1][2]))
+      })
     }
+    // 1. no jump a spring cannot make: a frame changes the velocity by at most ω²·d·dt (the pull) + 2ω·|v|·dt (the damping)
+    for (let i = 1; i < v.length; i++) {
+      const dv = Math.hypot(v[i].vx - v[i - 1].vx, v[i].vy - v[i - 1].vy)
+      out.maxDv = Math.max(out.maxDv, dv)
+      const d = Math.max(v[i].d, v[i - 1].d)
+      const bound = (OMEGA * OMEGA * d * v[i].dt) / 1e6 + (2 * OMEGA * Math.hypot(v[i - 1].vx, v[i - 1].vy) * v[i].dt) / 1000 + 0.05
+      if (dv > bound) out.over.push(`${id} dv ${dv.toFixed(2)} > ${bound.toFixed(2)} px/ms (target ${d.toFixed(0)} px away) at ${v[i].t.toFixed(0)}`)
+    }
+    // 2. no turn of more than 120 degrees within 150 ms while really moving at both ends
+    for (let i = 0; i < v.length; i++) {
+      const a = Math.hypot(v[i].vx, v[i].vy)
+      if (a <= 0.03) continue
+      for (let j = i + 1; j < v.length && v[j].t - v[i].t <= 150; j++) {
+        const b = Math.hypot(v[j].vx, v[j].vy)
+        if (b > 0.03 && (v[i].vx * v[j].vx + v[i].vy * v[j].vy) / (a * b) < -0.5) {
+          out.reversals.push(`${id}: (${v[i].vx.toFixed(2)},${v[i].vy.toFixed(2)}) -> (${v[j].vx.toFixed(2)},${v[j].vy.toFixed(2)}) within ${(v[j].t - v[i].t).toFixed(0)} ms at ${v[i].t.toFixed(0)}`)
+          break
+        }
+      }
+    }
+    // 3. glides: a start from rest, or a fresh rise after the speed began to fall. Each needs a layout target behind it.
     let glides = 0
     let moving = false
-    let prevSpeed = 0
-    let peakSoFar = 0
     let falling = false
+    let prev = 0
+    let peak = 0
+    const end = () => { if (moving && peak >= GLIDE_MIN) glides++ }
     for (let i = 0; i < v.length; i++) {
-      const [vx, vy, dt] = v[i]
-      const sp = Math.hypot(vx, vy)
-      if (i > 0) {
-        const [px, py] = v[i - 1]
-        // no jump a spring cannot make: a frame changes the velocity by at most ω²·d·dt for a pull of d ≤ 700 px
-        const dv = Math.hypot(vx - px, vy - py)
-        out.maxDv = Math.max(out.maxDv, dv)
-        if (dv > (OMEGA2 * 700 * dt) / 1e6 + 0.02) out.over.push(`${id} dv ${dv.toFixed(2)} px/ms in ${dt.toFixed(1)} ms at ${v[i][3].toFixed(0)}`)
-        // no direction reversal: successive velocities that point opposite ways while the card is really moving
-        if (px * vx + py * vy < 0 && Math.hypot(px, py) > 0.03 && sp > 0.03) out.reversals.push(`${id} (${px.toFixed(2)},${py.toFixed(2)}) -> (${vx.toFixed(2)},${vy.toFixed(2)}) at ${v[i][3].toFixed(0)}`)
-      }
-      // (the last frame of a glide snaps the final 0.3 px: a one-frame blip before rest is not a push)
-      // a glide begins when a card at rest starts, or its speed rises again after it had begun to fall
-      const snapNext = i + 1 >= v.length || Math.hypot(v[i + 1][0], v[i + 1][1]) <= 0.005
-      if (sp > 0.005 && !moving) { if (!snapNext) glides++; moving = true; peakSoFar = sp; falling = false }
-      else if (sp <= 0.005) { moving = false; peakSoFar = 0; falling = false }
+      const sp = Math.hypot(v[i].vx, v[i].vy)
+      if (sp <= 0.005) { end(); moving = false; peak = 0; falling = false }
+      else if (!moving) { moving = true; peak = sp; falling = false }
       else {
-        if (sp < prevSpeed) falling = true
-        if (falling && !snapNext && sp > prevSpeed + 0.1 * peakSoFar) { glides++; falling = false; peakSoFar = sp }
-        peakSoFar = Math.max(peakSoFar, sp)
+        if (sp < prev) falling = true
+        else if (falling && sp > prev + 0.1 * peak) { end(); peak = 0; falling = false } // a new push
+        peak = Math.max(peak, sp)
       }
-      prevSpeed = sp
+      prev = sp
     }
+    end()
     out.glides += glides
-    // a glide needs a cause: a card moved at most once per layout target it was given (plus the launch from its first place)
     if (glides > (retargets[id] ?? 0)) out.extra.push(`${id}: ${glides} glides, ${retargets[id] ?? 0} retargets`)
   }
   return out
 }
 
-test('during playback (speed 2, the first 26 ops) cards move smoothly: no jumps, no reversals, every glide has a retarget behind it', async () => {
-  const m = await motion(2, 26)
+test('the whole Two Sum demo at speed 2: cards move smoothly: bounded velocity change, no turn-backs, every glide has a retarget behind it', async () => {
+  test.setTimeout(240000)
+  const m = await motion(Number(process.env.MOTION_SPEED) || 2)
   console.log('motion', JSON.stringify({ cards: m.cards, glides: m.glides, maxDv: +m.maxDv.toFixed(3), jumps: m.over.length, reversals: m.reversals.length }))
-  expect(m.cards).toBeGreaterThan(3)
-  expect(m.glides).toBeGreaterThan(3)
+  expect(m.cards).toBeGreaterThan(15)
+  expect(m.glides).toBeGreaterThan(15)
   expect(m.over).toEqual([])
   expect(m.reversals).toEqual([])
   expect(m.extra).toEqual([])

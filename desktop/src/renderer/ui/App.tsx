@@ -60,7 +60,8 @@ export function App() {
           await session.flush()
         },
         typeInto,
-        retargets: () => Object.fromEntries(stage.retargetCounts())
+        retargets: () => Object.fromEntries(stage.retargetCounts()),
+        targets: () => stage.targetPositions()
       }
     }
     return () => {

@@ -379,6 +379,11 @@ export class BoardStage {
     return this.view.retargets
   }
 
+  /** a test hook: each placed card's layout target */
+  targetPositions(): Record<string, [number, number]> {
+    return this.view.targets()
+  }
+
   /** a card was clicked (not a button on it) */
   onPick: ((id: string) => void) | null = null
 
