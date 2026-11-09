@@ -45,7 +45,15 @@ export interface EditorRun {
   line?: number
   checks: CheckResult[]
   cancelled?: boolean
+  /** the output hit the Runner's cap (`…output cut`) and the program was stopped: a failed run (`err` says so), whose
+   *  checks that did report still count (the red pen still reads them) */
+  cut?: boolean
 }
+
+/** the Runner's mark at the end of an output it stopped at the cap (main/runner.ts, main/runjs.ts) */
+export const OUTPUT_CUT = '…output cut'
+/** an output that ends with the Runner's cap mark: the program printed too much and was stopped */
+export const outputCut = (out: string | undefined | null): boolean => /(?:^|\n)…output cut$/.test(String(out ?? '').replace(/\s+$/, ''))
 
 /** at most this many checks per run */
 const MAX_CHECKS = 8
@@ -258,6 +266,12 @@ export function parseRun(r: RunResult, checks: Check[] = []): EditorRun {
     const n = Number(e[1])
     if (n > 0) run.line = n
   } else if (r.err) run.err = r.err
+  else if (outputCut(text)) {
+    // a flooding run is a failed run, never a clean one: the cap's mark becomes its error line (the card reads the same)
+    run.out = text.slice(0, -OUTPUT_CUT.length).replace(/\s+$/, '')
+    run.err = OUTPUT_CUT
+    run.cut = true
+  }
   for (const m of marks) {
     if (m[0] === 'S') {
       const c = checks[Number(m[1])]

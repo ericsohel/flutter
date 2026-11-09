@@ -17,7 +17,7 @@
 import type { FlutterRunApi, RunResult } from '../../shared/api'
 import { langOf } from '../../shared/derive'
 import type { BoardSession, Rewind } from './session'
-import { harness, parseRun, runOut } from '../pen/runcode'
+import { harness, outputCut, parseRun, runOut } from '../pen/runcode'
 import { redpenOps, testsFor } from '../agents/redtest'
 
 export const RUNNING = 'running…'
@@ -30,7 +30,8 @@ const CUT = '…output cut'
 /** a run's result as the card's `out` op holds it: the output, then the error line; `(no output)` when both are empty */
 export function outOf(r: RunResult): { out: string; err: boolean } {
   const text = (r.out ? r.out : '') + (r.err ? (r.out ? '\n' : '') + r.err : '')
-  return { out: text || NO_OUTPUT, err: !!r.err }
+  // an output stopped at the cap is a failed run (it printed too much), never a clean one
+  return { out: text || NO_OUTPUT, err: !!r.err || outputCut(r.out) }
 }
 
 /** what the card shows of an output: at most OUT_LINES lines and OUT_CHARS characters, then `…output cut` (a card
@@ -96,7 +97,8 @@ export class CodeRuns {
       const run = tests.length ? parseRun(r, tests) : null
       const t = this.now()
       s.apply({ t, op: 'out', id, ...(run ? runOut(run) : outOf(r)) }, step)
-      if (run && !run.err) for (const o of redpenOps(s.state, id, run.checks, t)) s.apply(o, step)
+      // the red pen reads the checks that did report, even when the output was cut
+      if (run && (!run.err || run.cut)) for (const o of redpenOps(s.state, id, run.checks, t)) s.apply(o, step)
     })
     return true
   }

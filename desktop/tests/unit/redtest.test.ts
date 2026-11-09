@@ -152,6 +152,17 @@ describe('the red pen after a run', () => {
     }])
   }, 20000)
 
+  it('a run whose output was cut is failed, and its checks that reported still red-pen (final review)', () => {
+    const s = fake(base([card('u2', 'counter', SPEED + " → '..GYG'")]))
+    placeCode(s, SCORE, 'u1', { out: 'x\n…output cut', err: true, cut: true, checks: [fail(SPEED, "'..GYG'", "'..GYY'", 'u2')] }, 10)
+    expect(s.state.nodes.get('u3')!.err).toBe(true)
+    expect(s.ops.filter((o) => o.op === 'redpen')).toHaveLength(1)
+    // any other error: no red pen
+    const s2 = fake(base([card('u2', 'counter', SPEED + " → '..GYG'")]))
+    placeCode(s2, SCORE, 'u1', { out: 'NameError: x', err: true, checks: [fail(SPEED, "'..GYG'", "'..GYY'", 'u2')] }, 10)
+    expect(s2.ops.filter((o) => o.op === 'redpen')).toHaveLength(0)
+  })
+
   it('a failing check from a counter card gives a red pen naming that card', () => {
     const s = fake(base([card('u2', 'counter', SPEED + " → '..GYG'")]))
     placeCode(s, SCORE, 'u1', { out: '(no output)', err: false, checks: [fail(SPEED, "'..GYG'", "'..GYY'", 'u2')] }, 10)

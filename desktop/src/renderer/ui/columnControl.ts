@@ -12,6 +12,15 @@ export interface ColumnControl {
   show(id: string): void
   /** the column's editor, while code is written there */
   editor(): CodeEditor | null
+  /** code is being written in the column now */
+  writing(): boolean
+  /** ⌘E while writing in the column: tuck the code away there (kept, one click opens it again); false when nothing
+   *  is being written */
+  tuck(): boolean
+  /** keep a draft among the column's tucked ones (code the Pen would otherwise drop) */
+  keep(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void
+  /** stop writing and drop the tucked drafts (the replay: a played line is placed, nothing of it stays open) */
+  end(): void
 }
 
 let control: ColumnControl | null = null
@@ -36,4 +45,16 @@ export function columnShow(id: string): void {
 }
 export function columnEditor(): CodeEditor | null {
   return control?.editor() ?? null
+}
+export function columnWriting(): boolean {
+  return control?.writing() ?? false
+}
+export function columnTuck(): boolean {
+  return control?.tuck() ?? false
+}
+export function columnKeep(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void {
+  control?.keep(src, editing, run)
+}
+export function columnEnd(): void {
+  control?.end()
 }

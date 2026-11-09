@@ -20,6 +20,16 @@ export function recordingOf(title: string, ops: readonly StoredOp[]): Recording 
   return { title, ops: live.map((o) => ({ ...o, t: o.t - t0 })) }
 }
 
+/** why a recording cannot be exported (it would be refused when opened again), or null: at most RECORDING_MAX_OPS
+ *  ops and RECORDING_MAX_BYTES as a file */
+export function exportRefusal(rec: Recording): string | null {
+  if (rec.ops.length > RECORDING_MAX_OPS)
+    return `This board is too long to export as a recording (${rec.ops.length} steps; a recording holds at most ${RECORDING_MAX_OPS}).`
+  const bytes = new TextEncoder().encode(JSON.stringify({ title: rec.title, ops: rec.ops })).length
+  if (bytes > RECORDING_MAX_BYTES) return 'This board is too large to export as a recording (over 20 MB).'
+  return null
+}
+
 /** a file name for a recording: its title, without the characters a file name cannot hold, at most 80 characters */
 export function recordingName(title: string): string {
   const t = Array.from(title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 80).join('').trim()

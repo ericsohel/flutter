@@ -100,4 +100,17 @@ describe('the editor trigger (Plan 3 Task 4a)', () => {
     expect(wordsKind('what then?\n', true)).toBe('question')
     expect(wordsKind('x', false)).toBe('problem')
   })
+  it('if / while / import / @ in a sentence stay words unless the line reads as code (final review)', async () => {
+    const { looksLikeCode } = await import('../../src/renderer/pen/sniff')
+    // sentences a maths learner writes
+    for (const s of ['if n is odd:', 'while it keeps growing:', 'if the guess has a repeated letter:', "if it's in the list:",
+      'import the data from the csv', 'import numpy and see', '@bob what do you think', '@ the end', 'elif nothing else works:',
+      'if n is odd:\nit triples and adds one'])
+      expect(looksLikeCode(s), s).toBe(false)
+    // code: a code-shaped condition, an indented body, a whole import line, a decorator
+    for (const s of ['if n % 2 == 1:', 'if x:', 'while True:', 'if not seen:', 'while i < n:', 'if guess[i] == word[i]:',
+      'if x is None:', 'if n is odd:\n    n = 3 * n + 1', 'while it keeps growing:\n\tstep()', 'import math', 'import numpy as np',
+      'import os, sys', 'import os.path', '@cache', '@functools.lru_cache(maxsize=None)', '@app.route("/")'])
+      expect(looksLikeCode(s), s).toBe(true)
+  })
 })

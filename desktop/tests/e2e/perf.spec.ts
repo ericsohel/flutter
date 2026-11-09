@@ -539,6 +539,9 @@ test(`opening the editor, then the program column widening to half the screen an
       // typed at a person's pace (one key per 60 ms): a burst of synthetic keys would pile several into one frame
       await page.keyboard.type('def d(n):', { delay: 60 })
       await expect(page.locator('#column .codebox')).toBeVisible()
+      // a body: Esc on one line of new code would give it back to the Pen as words
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('return n', { delay: 60 })
       await page.waitForTimeout(600)
       await page.keyboard.press('Escape')
       await page.waitForTimeout(600)

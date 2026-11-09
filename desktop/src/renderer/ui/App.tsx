@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BoardMeta } from '../../shared/api'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, titleOf, type SaveIssue, type SaveState } from '../model/session'
-import { recordingOf } from '../../shared/recording'
+import { exportRefusal, recordingOf } from '../../shared/recording'
 import { Pen, clearPen, editCode, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
@@ -34,6 +34,15 @@ export function App() {
   const host = useRef<HTMLDivElement>(null)
   const [save, setSave] = useState<SaveState>('saved')
   const [issue, setIssue] = useState<SaveIssue>(null)
+  /** a quiet word to the person (an export that could not be made), gone after a while */
+  const [notice, setNoticeState] = useState<string | null>(null)
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const setNotice = useCallback((s: string) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    setNoticeState(s)
+    noticeTimer.current = setTimeout(() => setNoticeState(null), 8000)
+  }, [])
+  useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current) }, [])
   const [session, setSession] = useState<BoardSession | null>(null)
   // a board is open (else the list is shown)
   const [ready, setReady] = useState(false)
@@ -92,7 +101,13 @@ export function App() {
       if (!session.boardId) return
       const rec = recordingOf(session.ephemeral ? demoTitleRef.current : titleOf(session.state) ?? '', session.storedOps())
       if (!rec.ops.length) return
-      window.flutter.saveRecording(rec).catch((e) => console.error('Flutter could not export the recording:', e))
+      // over the limits a recording could not be opened again: say so, quietly, and write nothing
+      const no = exportRefusal(rec)
+      if (no) return setNotice(no)
+      window.flutter.saveRecording(rec).catch((e) => {
+        console.error('Flutter could not export the recording:', e)
+        setNotice("Couldn't export the recording.")
+      })
     })
     // File › Open Recording…: played onto a new board of the person's own, at the recorded pace
     const offOpen = window.flutter.onOpenRecording((rec) => {
@@ -321,6 +336,7 @@ export function App() {
       )}
       <PerfOverlay solveMs={solveMs} />
       {session && !ready && <BoardList boards={boards} trash={trash} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} onTrash={trashBoard} onRestore={restoreBoard} />}
+      {notice && <div className="notice" id="notice" role="status">{notice}</div>}
       {/* a write failed: the work is kept and retried; say so until it is stored */}
       {(save === 'retrying' || issue) && (
         <div className="savemark" role="status">

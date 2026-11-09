@@ -10,8 +10,9 @@
  *  - Enter places, Shift+Enter breaks the line, Tab inserts 4 spaces; ⌘/ asks Flutter for a hint;
  *  - code goes to the editor (ui/CodeBox.tsx): the Pen grows into it when a line reads as code (`looksLikeCode`) or
  *    on ⌘E, and code is placed only after a clean run (⌘⇧↵ places it anyway); Esc tucks it away under the Pen (one
- *    line: open it again with a click or ⌘E). A code card's `edit` opens it in the editor: a clean run places a new
- *    version, and the earlier ones fold behind it;
+ *    line: open it again with a click or ⌘E), except one line of new code, which Esc gives back to the Pen as words
+ *    (and words it stays). A code card's `edit` opens it in the editor: a clean run places a new version, and the
+ *    earlier ones fold behind it. A draft another one replaces is kept on a shelf under the Pen, never thrown away;
  *  - Undo / Redo come from the app menu (⌘Z / ⇧⌘Z or a click; main sends `edit:undo` / `edit:redo`) and take one
  *    path: the Pen's own text undo when the Pen has focus and text (any other text field: its own), else a board
  *    step; Redo right after a text undo redoes the text, even when that undo emptied the Pen. Off macOS, Chromium may handle Ctrl+Z in a text field before the menu sees it, so a keydown handler takes
@@ -20,7 +21,8 @@
  *
  * Once the board's code is a program (Plan 3 Task 4b) the Pen never opens its editor: code typed here, ⌘E, a tucked
  * draft and a card's `edit` hand off to the program column (`onHandOff`), which widens to half the screen while it is
- * written; the slim line says where it went. Never an editor in both places.
+ * written; the slim line says where it went; ⌘E while the column is writing tucks the code away there. Never an
+ * editor in both places. The replay's `clearPen` ends the column's writing too (nothing of a played line stays open).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -29,7 +31,7 @@ import type { BoardSession } from '../model/session'
 import type { Agents } from '../agents/agents'
 import { place, placeCode, placeFix, placeVersion } from '../pen/place'
 import { programOf } from '../model/program'
-import { columnEditor, setPenEditorOpen } from './columnControl'
+import { columnEditor, columnEnd, columnKeep, columnTuck, setPenEditorOpen } from './columnControl'
 import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
 import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
@@ -63,6 +65,7 @@ interface PenControl {
   type(text: string, kind: string, signal?: AbortSignal, sleep?: (ms: number, signal?: AbortSignal) => Promise<void>): Promise<void>
   clear(): void
   edit(id: string): void
+  words(text: string): boolean
 }
 let control: PenControl | null = null
 
@@ -80,6 +83,11 @@ export function clearPen(): void {
 /** open code card `id` in the editor (its `edit`): a clean run places a new version */
 export function editCode(id: string): void {
   control?.edit(id)
+}
+/** a line the editor gives back (Esc on one line): it goes into the Pen as words, and stays words while it is there;
+ *  false when the Pen cannot take it (it holds words of its own) */
+export function penWords(text: string): boolean {
+  return control?.words(text) ?? false
 }
 
 interface Props {
@@ -125,6 +133,12 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   const [draft, setDraftState] = useState<Draft>(NO_DRAFT)
   const draftRef = useRef(draft)
   const setDraft = (d: Draft) => { draftRef.current = d; setDraftState(d) }
+  /** other drafts kept unplaced (another draft opened over them), newest first: typed code is never thrown away */
+  const [shelf, setShelfState] = useState<Draft[]>([])
+  const shelfRef = useRef(shelf)
+  const setShelf = (l: Draft[]) => { shelfRef.current = l; setShelfState(l) }
+  /** the Pen's text came back from the editor as words (Esc on one line): it stays words while it is there */
+  const asWords = useRef(false)
   const box = useRef<CodeBoxHandle | null>(null)
   const targetRef = useRef(target)
   targetRef.current = target
@@ -155,10 +169,22 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   /** the editor opens (`src`: its code; `editing`: the card it edits), in one widening of the Pen; on a board whose
    *  code is a program it opens in the column instead (the Pen keeps nothing: never an editor in both places) */
   const openEditor = (src: string, editing: string | null = null, run: Draft['run'] = null, sync_ = false) => {
+    // the draft there now, with the code in its editor (when open)
+    const cur = draftRef.current.open ? { ...draftRef.current, src: box.current?.editor.value ?? draftRef.current.src } : draftRef.current
+    const same = cur.editing === editing && placedSource(cur.src) === placedSource(src)
     if (handOff.current && programOf(session.state)) {
-      if (draftRef.current.open || draftRef.current.src) setDraft({ ...NO_DRAFT, key: draftRef.current.key + 1 })
+      if (cur.open || cur.src) {
+        // the draft goes with the hand-off when it is the one asked for; any other code is kept in the column
+        if (!same && placedSource(cur.src)) columnKeep(cur.src, cur.editing, cur.run)
+        setDraft({ ...NO_DRAFT, key: draftRef.current.key + 1 })
+      }
       handOff.current(src, editing, run)
       return
+    }
+    // code already here, unplaced, is never thrown away: it is kept on the shelf, tucked
+    if (!same && placedSource(cur.src)) {
+      const k = (d: Draft) => d.editing + '\0' + placedSource(d.src)
+      setShelf([{ ...cur, open: false }, ...shelfRef.current.filter((x) => k(x) !== k(cur))])
     }
     const d = { src, editing, run, open: true, key: draftRef.current.key + 1 }
     if (sync_) flushSync(() => setDraft(d))
@@ -200,8 +226,10 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     const el = ta.current
     kindManual.current = null
     textRedo.current = false
+    asWords.current = false
     setFlash(null)
     setLastPlace(null)
+    if (shelfRef.current.length) setShelf([])
     if (draftRef.current !== NO_DRAFT && (draftRef.current.src || draftRef.current.open)) {
       draftRef.current = { ...NO_DRAFT, key: draftRef.current.key + 1 }
       setDraftState(draftRef.current)
@@ -262,6 +290,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     if (!v.trim()) return
     const kind = kindNow()
     el.value = ''
+    asWords.current = false
     kindManual.current = null
     textRedo.current = false
     setFlash(null)
@@ -276,7 +305,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   const placeFromEditor = (src: string, run: EditorRun | null, mode: PlaceMode) => {
     if (!session.boardId) return
     if (session.ephemeral || session.playing) return setFlash(notNow(session))
-    const out = run ? { ...runOut(run), checks: run.checks } : null
+    const out = run ? { ...runOut(run), checks: run.checks, cut: run.cut } : null
     const ed = draftRef.current.editing
     const old = ed ? session.state.nodes.get(ed) : undefined
     setFlash(null)
@@ -316,8 +345,10 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     setLastPlace(null)
     setFlash(null)
     const el = e.currentTarget
-    // the line reads as code: the Pen grows into the editor, carrying it (a tucked draft is replaced)
-    if (session.state.nodes.has('P') && looksLikeCode(el.value)) {
+    if (!el.value.trim()) asWords.current = false
+    // the line reads as code: the Pen grows into the editor, carrying it (a tucked draft is kept); never a line the
+    // editor just gave back as words
+    if (session.state.nodes.has('P') && !asWords.current && looksLikeCode(el.value)) {
       const src = el.value
       el.value = ''
       textRedo.current = false
@@ -338,10 +369,18 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
       } else if (e.code === 'KeyE' && !e.shiftKey) {
         e.preventDefault()
         if (session.ephemeral || !session.state.nodes.has('P')) return
+        // writing in the program column: ⌘E tucks it away there, as in the Pen (kept, never emptied)
+        if (columnTuck()) return
         const d = draftRef.current
+        const text = ta.current?.value ?? ''
         if (d.open) closeEditor({ ...d, src: box.current?.editor.value ?? d.src })
-        else openEditor(d.src || placedSource(ta.current?.value ?? ''), d.editing, d.run)
-        if (!d.open && ta.current?.value && !d.src) { ta.current.value = ''; sync() }
+        else if (!d.src && !text.trim() && shelfRef.current.length) {
+          // nothing tucked in the slot and no words: the newest kept draft opens again
+          const [t, ...rest] = shelfRef.current
+          setShelf(rest)
+          openEditor(t.src, t.editing, t.run)
+        } else openEditor(d.src || placedSource(text), d.editing, d.run)
+        if (!d.open && text && !d.src) { ta.current!.value = ''; asWords.current = false; sync() }
       }
     }
     addEventListener('keydown', onKey)
@@ -423,6 +462,8 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
       clear: () => {
         const el = ta.current
         if (draftRef.current.open || draftRef.current.src) closeEditor(null)
+        // the replayed line is placed: nothing of it stays open in the program column either
+        columnEnd()
         if (!el) return
         el.value = ''
         kindManual.current = null
@@ -432,6 +473,19 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
         const n = session.state.nodes.get(id)
         if (!n || n.src == null || !n.vis || session.playing || session.ephemeral) return
         openEditor(n.src, id)
+      },
+      words: (text) => {
+        const el = ta.current
+        if (!el || el.value.trim()) return false
+        el.value = text
+        asWords.current = true
+        kindManual.current = null
+        textRedo.current = false
+        setFlash(null)
+        sync()
+        el.focus()
+        el.setSelectionRange(text.length, text.length)
+        return true
       }
     }
     return () => { control = null }
@@ -518,7 +572,17 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
             where={where}
             lastRun={draft.run}
             onPlace={placeFromEditor}
-            onLeave={(src, run) => closeEditor({ ...draftRef.current, src, run })}
+            onLeave={(src, run) => {
+              // Esc on one line of new code: it goes back to the Pen as words (a sentence that read as code)
+              const d = draftRef.current
+              const one = placedSource(src)
+              if (!d.editing && one && !one.includes('\n') && !ta.current?.value.trim()) {
+                closeEditor(null)
+                control?.words(one)
+                return
+              }
+              closeEditor({ ...d, src, run })
+            }}
             onRan={(src, r) => {
               draftRef.current = { ...draftRef.current, src, run: { src, r } }
               agents?.editorRan(src, r)
@@ -542,6 +606,20 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
           <span className="open">open the editor ↑</span>
         </button>
       )}
+      {!code && shelf.map((t) => {
+        const r = t.run && t.run.src === placedSource(t.src) ? t.run.r : null
+        return (
+          <button
+            key={t.key} type="button" className="tucked kept"
+            onClick={() => { setShelf(shelfRef.current.filter((x) => x !== t)); openEditor(t.src, t.editing, t.run) }}
+          >
+            <b>{pieceName(placedSource(t.src))}</b>
+            <span>{' · ' + placedSource(t.src).split('\n').length + ' lines · '}</span>
+            <span className={r?.err ? 'r' : ''}>{r ? (r.err ? 'an error' : 'runs clean') : 'not run'}</span>
+            <span className="open">open the editor ↑</span>
+          </button>
+        )
+      })}
     </div>
   )
 }

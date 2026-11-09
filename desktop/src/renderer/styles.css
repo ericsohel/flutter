@@ -250,6 +250,8 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 /* the top bar's "not saved" mark: small, persistent while writes fail */
 .savemark { position: fixed; z-index: 6; top: 18px; right: 18px; font: 400 12px var(--sans); color: var(--red); pointer-events: none; }
 .savemark::before { content: '●'; margin-right: 6px; font-size: 8px; vertical-align: 1px; }
+/* a quiet word to the person (an export that could not be made): the ink's own grey, never red, gone after 8 s */
+.notice { position: fixed; z-index: 6; top: 52px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); font: 400 12px var(--sans); color: var(--ink2); pointer-events: none; text-align: center; }
 /* the Pen: one line when empty, grows to at most 180 px */
 .penwrap { position: fixed; z-index: 6; left: calc(var(--colw, 0px) + (100% - var(--colw, 0px)) / 2); transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: min(600px, calc(100% - var(--colw, 0px) - 32px)); transition: width 0.35s ease, left 0.35s ease; }
 /* the Pen grows into the code editor (Plan 3 Task 4a, app/living/pen/pen-states.png) in one widening */

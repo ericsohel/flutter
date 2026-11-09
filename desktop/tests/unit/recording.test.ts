@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { checkRecording, recordingOf, recordingName } from '../../src/shared/recording'
+import { checkRecording, exportRefusal, recordingOf, recordingName } from '../../src/shared/recording'
 import type { Op, StoredOp } from '../../src/shared/types'
 
 const fixture = (n: string): { title: string; ops: Op[] } =>
@@ -79,5 +79,16 @@ describe('checkRecording', () => {
   it('rejects a recording over 20 000 ops', () => {
     const ops = Array.from({ length: 20001 }, (_, i) => ({ t: i, op: 'phase', p: 'gathering' }))
     expect(() => checkRecording({ title: 't', ops })).toThrow(/recording/)
+  })
+})
+
+describe('exportRefusal (final review: an export over the limits says so)', () => {
+  it('says why a board is too long or too large, and nothing for a usual one', () => {
+    const op = (i: number) => ({ t: i, op: 'phase', p: 'gathering' }) as unknown as Op
+    expect(exportRefusal({ title: 't', ops: [op(0)] })).toBeNull()
+    expect(exportRefusal({ title: 't', ops: Array.from({ length: 20001 }, (_, i) => op(i)) })).toMatch(/too long to export as a recording \(20001 steps; a recording holds at most 20000\)/)
+    const big = 'x'.repeat(1024 * 1024)
+    const ops = Array.from({ length: 21 }, (_, i) => ({ t: i, op: 'problem', text: big }) as unknown as Op)
+    expect(exportRefusal({ title: 't', ops })).toMatch(/too large to export as a recording \(over 20 MB\)/)
   })
 })

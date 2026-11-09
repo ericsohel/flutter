@@ -80,6 +80,8 @@ describe('CodeRuns', () => {
     expect(outOf({ out: '1', err: 'ValueError: bad' })).toEqual({ out: '1\nValueError: bad', err: true })
     expect(outOf({ out: '', err: 'stopped: ran over 10 s' })).toEqual({ out: 'stopped: ran over 10 s', err: true })
     expect(outOf({ out: '' })).toEqual({ out: NO_OUTPUT, err: false })
+    // a run stopped at the output cap counts as failed (final review)
+    expect(outOf({ out: '1\n1\n…output cut' })).toEqual({ out: '1\n1\n…output cut', err: true })
     expect(NO_OUTPUT).toBe('(no output)')
     expect(RUNNING).toBe('running…')
     const { s, r, runs } = await setup()

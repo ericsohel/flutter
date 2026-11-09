@@ -197,6 +197,23 @@ describe('running the editor code', () => {
     expect(r).toEqual({ out: 'partial', err: 'stopped: ran over 10 s', checks: [] })
     expect(errorText(r)).toBe('stopped: ran over 10 s')
   })
+
+  it('a flooding run (output cut at the cap) is a failed run, never a clean one; the checks that reported still count (final review)', () => {
+    const checks: Check[] = [{ call: 'f(1)', want: '2', from: 'u2', kind: 'example' }]
+    // the checks' marks came before the cut (JavaScript's console), so they are read
+    const r = parseRun({ out: '1\n1\n\x1eC\x1f0\x1f2\x1f2\n1\n…output cut' }, checks)
+    expect(r.err).toBe('…output cut')
+    expect(r.cut).toBe(true)
+    expect(r.out).toBe('1\n1\n1')
+    expect(r.checks).toMatchObject([{ call: 'f(1)', ok: true }])
+    expect(runOut(r)).toEqual({ out: '1\n1\n1\n…output cut', err: true })
+    // a real error is the error, never the cut
+    const e = parseRun({ out: 'x\n…output cut', err: 'stopped: ran over 10 s' })
+    expect(e.err).toBe('stopped: ran over 10 s')
+    expect(e.cut).toBeUndefined()
+    // printing the words "output cut" mid-output is not the cap
+    expect(parseRun({ out: 'output cut\nok' }).err).toBeUndefined()
+  })
 })
 
 // ---------- checks come only from the learner's cards ----------

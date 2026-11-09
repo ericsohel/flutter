@@ -19,7 +19,7 @@
  */
 import type { BoardNode, BoardState, Op, Red } from '../../shared/types'
 import { ellipsize } from '../../shared/text'
-import { checksFrom, definedNames, harness, type Check, type CheckResult } from '../pen/runcode'
+import { checksFrom, definedNames, harness, outputCut, type Check, type CheckResult } from '../pen/runcode'
 import { codeName } from '../model/program'
 
 const LIT = String.raw`(?:-?\d+(?:\.\d+)?|"[^"\\\n]*"|'[^'\\\n]*'|True|False|None|true|false|null|\[[^\[\]()\n]*\]|\{[^{}()\n]*\})`
@@ -160,11 +160,12 @@ export function redIndexes(lines: string[], red: string[]): Set<number> {
  * The red pen after a run of card `id` (`st`: the board with that run's `out` applied): one `redpen` op for each
  * check card whose runnable checks failed, unless that card is already red on this piece; one `ok` op for each card
  * that was red and now passes. A skipped check, or one that is not a runnable test of the learner's own, gives
- * nothing. Nothing at all when the run failed.
+ * nothing. Nothing at all when the run failed (a run whose output was cut at the cap still reads the checks that
+ * reported).
  */
 export function redpenOps(st: BoardState, id: string, results: readonly CheckResult[], t: number): Op[] {
   const n = st.nodes.get(id)
-  if (!n || n.type !== 'i' || n.src == null || n.err || !results.length) return []
+  if (!n || n.type !== 'i' || n.src == null || (n.err && !outputCut(n.out)) || !results.length) return []
   const src = n.src
   const checks = checksFrom(src, st)
   const by = new Map<string, CheckResult[]>()

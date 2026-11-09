@@ -81,15 +81,44 @@ export function localPlace(text: string, on: string, state: BoardState): string 
   return best
 }
 
-/** a first line that reads as code the moment it is typed (stricter than `isCode`: "for example" is words) */
+/** a first line that reads as code the moment it is typed (stricter than `isCode`: "for example" is words). `if …:`,
+ *  `while …:`, `import …` and `@…` are read more closely (`codeLine`): they begin sentences too */
 const CODE_LINE =
-  /^(?:(?:async\s+)?def \w|class \w+\s*[:(]|import \w|from [\w.]+ import |@\w|print\(|function[\s*]|(?:const|let|var) \w+\s*=|console\.\w|for \w+(?:\s*,\s*\w+)* in .*:|while .*:\s*$|if .*:\s*$)/
+  /^(?:(?:async\s+)?def \w|class \w+\s*[:(]|from [\w.]+ import |print\(|function[\s*]|(?:const|let|var) \w+\s*=|console\.\w|for \w+(?:\s*,\s*\w+)* in .*:)/
+/** `import x`, `import x.y as z, w`: the whole line, nothing else */
+const IMPORT_LINE = /^import\s+[A-Za-z_][\w.]*(?:\s+as\s+[A-Za-z_]\w*)?(?:\s*,\s*[A-Za-z_][\w.]*(?:\s+as\s+[A-Za-z_]\w*)?)*\s*;?\s*$/
+/** a decorator: `@name`, `@a.b`, `@name(…)`, alone on its line */
+const DECORATOR = /^@[A-Za-z_][\w.]*(?:\(.*\))?\s*$/
+/** `if …:` / `while …:` (the condition) */
+const BLOCK = /^(?:if|elif|while)\s+(.+?)\s*:\s*$/
+/** a condition shaped like code: an operator, a call, an index, a number, a literal, or one name (`if done:`) */
+const CODE_COND = /[()[\]=<>!%+\-*/.]|\d|^(?:not\s+)?[A-Za-z_]\w*$|\b(?:True|False|None)\b|^\w+\s+(?:is|in)\s+(?:not\s+)?(?:None|True|False)$/
 
-/** the Pen grows into the code editor (Plan 3 Task 4a): the line starts as code, or a line of a pasted block does */
+/** line `i` of `raw` (its lines, untrimmed) reads as code: a block opener (`if`, `while`) counts only with a code-shaped
+ *  condition or an indented line after it; `import` only as a whole import line; `@` only as a decorator */
+function codeLine(raw: string[], i: number): boolean {
+  const l = raw[i].trim()
+  if (CODE_LINE.test(l)) return true
+  const b = BLOCK.exec(l)
+  if (b) {
+    if (CODE_COND.test(b[1])) return true
+    // an indented line after it: its body ("if n is odd:\n    n = 3*n + 1")
+    const ind = (s: string) => s.length - s.trimStart().length
+    const next = raw.slice(i + 1).find((s) => s.trim())
+    return next != null && ind(next) > ind(raw[i])
+  }
+  if (/^import\s/.test(l)) return IMPORT_LINE.test(l)
+  if (l.startsWith('@')) return DECORATOR.test(l)
+  return false
+}
+
+/** the Pen grows into the code editor (Plan 3 Task 4a): the line starts as code, or a line of a pasted block does.
+ *  Words stay words: "if n is odd: it halves", "while it runs: …", "import the data" and "@bob" never open it */
 export function looksLikeCode(s: string): boolean {
-  const lines = s.split('\n').map((l) => l.trim()).filter(Boolean)
-  if (!lines.length) return false
-  return CODE_LINE.test(lines[0]) || (lines.length > 1 && lines.some((l) => CODE_LINE.test(l) || /^return\b/.test(l)))
+  const raw = s.split('\n')
+  const at = raw.map((l, i) => (l.trim() ? i : -1)).filter((i) => i >= 0)
+  if (!at.length) return false
+  return codeLine(raw, at[0]) || (at.length > 1 && at.some((i) => codeLine(raw, i) || /^return\b/.test(raw[i].trim())))
 }
 
 /** the kind of a line of words (code goes to the editor): line breaks read as spaces, and a line `sniff` would call

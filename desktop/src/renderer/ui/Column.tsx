@@ -8,7 +8,9 @@
  *  - the last run, drawn as the thing being built (a word and its marks become squares), else its plain output;
  *  - writing: code typed in the Pen hands off here (ui/columnControl.ts), and `edit` on a piece opens it here. The
  *    section becomes the editor in place (ui/CodeBox.tsx, its run panel under it) and the column widens to half the
- *    screen; placing it, or Esc, ends writing and the column returns to 320 px, in one glide each way;
+ *    screen; placing it, Esc or ⌘E ends writing and the column returns to 320 px, in one glide each way. A draft
+ *    not placed is kept, tucked (each a dashed line, newest first): another hand-off never throws one away; Esc on
+ *    one line of new code gives it back to the Pen as words. `edit` refused while the Pen's editor is open says why;
  *  - closed, it is a 48 px rail of piece names: a click opens the column at that piece. A board with no program has
  *    no column and no rail.
  * Whether it is open is per-board UI state, kept in memory (never an op). Its width is the camera's left keep-out
@@ -35,7 +37,10 @@ import type { BoardState, Red } from '../../shared/types'
 import { shownOut } from '../model/runs'
 import { CodeBox, type CodeBoxHandle, type PlaceMode } from './CodeBox'
 import { penEditorOpen, setColumnControl } from './columnControl'
-import { validTarget } from './Pen'
+import { penWords, validTarget } from './Pen'
+
+/** the column's word when its `edit` is refused: the Pen's editor is open */
+export const PEN_FIRST = 'finish or tuck the code in the Pen first'
 
 export const COLUMN_W = 320
 export const RAIL_W = 48
@@ -116,8 +121,17 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     let h = requestAnimationFrame(() => { h = requestAnimationFrame(() => setWide(true)) })
     return () => cancelAnimationFrame(h)
   }, [writing, wide])
-  /** Esc kept this draft (and its last run): a dashed line in the column opens it again */
-  const [tucked, setTucked] = useState<Writing | null>(null)
+  /** drafts kept unplaced (Esc, ⌘E, or another piece opened while one was written), newest first, each with its
+   *  last run: a dashed line in the column opens each again. Typed code is never thrown away */
+  const [tucked, setTuckedState] = useState<Writing[]>([])
+  const tuckedRef = useRef(tucked)
+  const setTucked = (l: Writing[]) => { tuckedRef.current = l; setTuckedState(l) }
+  /** keep draft `w` (unless it is empty), newest first; the same code for the same card is kept once */
+  const keepDraft = (w: Writing) => {
+    if (!placedSource(w.src)) return
+    const same = (t: Writing) => t.editing === w.editing && placedSource(t.src) === placedSource(w.src)
+    setTucked([w, ...tuckedRef.current.filter((t) => !same(t))])
+  }
   /** the piece open (by name), and an older version shown in its place */
   const [openName, setOpenName] = useState<string | null>(null)
   const [older, setOlder] = useState<{ name: string; v: number } | null>(null)
@@ -143,7 +157,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
   useEffect(() => session.onChange(() => rerender()), [session])
   useEffect(() => {
     setWriting(null)
-    setTucked(null)
+    setTucked([])
     setOpenName(null)
     setOlder(null)
     setSay(null)
@@ -190,19 +204,56 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
   const writingName = writing ? liveName ?? pieceName(placedSource(writing.src)) : null
   useEffect(() => { onWriting(writing ? writingName ?? 'code' : null) }, [writing, writingName, onWriting])
 
+  /** the draft being written, as it is now (its code and caret in the editor, its last run) */
+  const liveWriting = (): Writing | null => {
+    const w = writingRef.current
+    const ed = box.current?.editor
+    return w && ed ? { ...w, src: ed.value, cursor: ed.view.state.selection.main.head } : w
+  }
   // the rest of the app reaches the column here
   useEffect(() => {
     setColumnControl({
       write: (src, editing, run, cursor) => {
         if (!session.boardId) return
-        setTucked(null)
         setSay(null)
         setClosed(false)
+        const cur = liveWriting()
+        // the same code for the same card is already being written: it stays as it is
+        if (cur && cur.editing === editing && placedSource(cur.src) === placedSource(src) && placedSource(src)) return
+        // code being written is never thrown away: it is kept, tucked, and the new draft opens
+        if (cur) keepDraft(cur)
+        // ⌘E with nothing to carry: the newest tucked draft opens again
+        if (!placedSource(src) && !editing && !cur && tuckedRef.current.length) {
+          const [t, ...rest] = tuckedRef.current
+          setTucked(rest)
+          if (t.editing) {
+            const p = pieceOf(programOf(session.state)!, t.editing)
+            if (p) setOpenName(p.piece.name)
+          }
+          flushSync(() => setWriting({ ...t, key: ++keyRef.current }))
+          return
+        }
         if (editing) {
           const p = pieceOf(programOf(session.state)!, editing)
           if (p) setOpenName(p.piece.name)
         }
         flushSync(() => setWriting({ key: ++keyRef.current, src, editing, run, cursor }))
+      },
+      writing: () => !!writingRef.current,
+      tuck: () => {
+        const w = liveWriting()
+        if (!w) return false
+        setWriting(null)
+        keepDraft(w)
+        return true
+      },
+      keep: (src, editing, run) => {
+        if (!session.boardId) return
+        keepDraft({ key: ++keyRef.current, src, editing, run })
+      },
+      end: () => {
+        if (writingRef.current) setWriting(null)
+        if (tuckedRef.current.length) setTucked([])
       },
       show: (id) => {
         const p = programOf(session.state)
@@ -251,7 +302,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     const w = writingRef.current
     if (!w || !session.boardId) return
     if (session.ephemeral || session.playing) return setSay('This demo board is not saved. Go back to your board to write.')
-    const out = run ? { ...runOut(run), checks: run.checks } : null
+    const out = run ? { ...runOut(run), checks: run.checks, cut: run.cut } : null
     const old = w.editing ? session.state.nodes.get(w.editing) : undefined
     if (old && old.vis && old.src != null) {
       if (mode === 'fix') placeFix(session, src, old.id, out)
@@ -265,10 +316,15 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     setSay(null)
     setWriting(null)
   }
+  /** Esc: writing ends. A new draft of one line goes back to the Pen as words (the one-key way back when a sentence
+   *  read as code); anything else is kept, tucked */
   const leave = (src: string, run: Writing['run']) => {
     const w = writingRef.current
     setWriting(null)
-    setTucked(w && placedSource(src) ? { ...w, src, run } : null)
+    if (!w) return
+    const code = placedSource(src)
+    if (!w.editing && code && !code.includes('\n') && penWords(code)) return
+    keepDraft({ ...w, src, run })
   }
 
   const editor = (w: Writing, ver?: number) => (
@@ -319,10 +375,10 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
           </span>
           {isEditing ? <span className="tag">editing</span> : (
             !writing && <button type="button" className="ed" onClick={() => {
-              // never an editor in both places: the Pen's own editor open means this one stays shut
-              if (penEditorOpen()) return
+              // never an editor in both places: the Pen's own editor open means this one stays shut (and says why)
+              if (penEditorOpen()) return setSay(PEN_FIRST)
               setOlder(null)
-              setTucked(null)
+              setSay(null)
               setWriting({ key: ++keyRef.current, src: p.versions[p.v - 1].src, editing: p.id, run: null })
             }}>edit</button>
           )}
@@ -368,13 +424,20 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
           {editor(writing)}
         </section>
       )}
-      {tucked && !writing && (
-        <button type="button" className="tucked" id="ctucked" onClick={() => { setTucked(null); setWriting({ ...tucked, key: ++keyRef.current }) }}>
-          <b>{pieceName(placedSource(tucked.src))}</b>
-          <span>{' · ' + placedSource(tucked.src).split('\n').length + ' lines · not placed'}</span>
+      {!writing && tucked.map((t, i) => (
+        <button
+          key={t.key} type="button" className="tucked" id={i === 0 ? 'ctucked' : undefined}
+          onClick={() => {
+            setTucked(tuckedRef.current.filter((x) => x !== t))
+            setSay(null)
+            setWriting({ ...t, key: ++keyRef.current })
+          }}
+        >
+          <b>{pieceName(placedSource(t.src))}</b>
+          <span>{' · ' + placedSource(t.src).split('\n').length + ' lines · not placed'}</span>
           <span className="open">open ↑</span>
         </button>
-      )}
+      ))}
       {say && <div className="say">{say}</div>}
       {last && !writing && (
         <div className="run" id="lastrun">
