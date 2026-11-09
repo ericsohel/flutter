@@ -22,6 +22,10 @@ export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op ===
  * so that card stays the subject (camera row "the Scribe moves a card": the moved card, re-framed with one glide only
  * if the move took it out of view, as a reshape; never breaking a hold). A reply that lands after the person wrote on
  * leaves the subject on their newer card.
+ *
+ * A drawing (Task 7) is a `fig` op on the diagram card's step, ranked below the card itself: the card grows when its
+ * figure lands, a change with no new subject (camera row "a drawing lands": no move while the card is in view, never
+ * breaking a hold). The Visualizer's `livefig` is an agent op shown in Flutter's margin: no card changes size.
  */
 export function opSubject(op: Op): { id: string; rank: number; adds: boolean } | null {
   switch (op.op) {
