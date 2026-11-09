@@ -1,5 +1,5 @@
 {
- "//": "The Visualizer clip and e2e (Task 7): a new problem, an idea (the Scribe leaves it as it is, Flutter answers, then the Visualizer draws it: the margin shows it under 'The idea, as it stands'), then a 'draw …' line (the diagram card shows drawing… until its figure lands). Ids: P, u1 (the idea), u2 (the diagram).",
+ "//": "The Visualizer clip and e2e (Task 7): a new problem, an idea (the Scribe leaves it as it is, Flutter answers, then the Visualizer draws it: since Plan 3 Task 2 a diagram card of its own, v1, linked to the idea), then a 'draw …' line (the diagram card shows drawing… until its figure lands). Ids: P, u1 (the idea), v1 (its picture card), u2 (the diagram).",
  "delayMs": 40,
  "scribe": ["{\"skip\":true}"],
  "shape": ["{\"skip\":true}"],

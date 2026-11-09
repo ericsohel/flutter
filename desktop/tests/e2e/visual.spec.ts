@@ -1,9 +1,8 @@
 /**
- * The Visualizer and drawings in the real app (Task 7), with the fake Brain's `visual` fixture
- * (tests/fixtures/brain/visual.json): a new problem; an idea, which Flutter answers and the Visualizer then draws (its
- * live picture is derived on the board; since Plan 3 Task 0 nothing shows it: the margin's "the idea, as it stands" is
- * gone, and Task 2 turns pictures into diagram cards); then a "draw …" line, whose diagram card shows `drawing…` until
- * its figure lands.
+ * The Visualizer and drawings in the real app (Task 7; Plan 3 Task 2: drawings are cards), with the fake Brain's
+ * `visual` fixture (tests/fixtures/brain/visual.json): a new problem; an idea, which Flutter answers and the Visualizer
+ * then draws as a ◫ diagram card of its own beside it, linked to the idea (no margin, no live picture); then a
+ * "draw …" line, whose diagram card shows `drawing…` until its figure lands. Every card's box fits its figure.
  *
  * VISUAL_CLIP=1 records the walk (1440 × 900) with a caption naming each moment, converts it to
  * review/visualizer.mp4 and writes review/visualizer.txt (each moment's time in the clip).
@@ -42,7 +41,7 @@ async function write(page: Page, text: string, delay: number): Promise<void> {
   await page.keyboard.press('Enter')
 }
 
-test('the Visualizer draws an idea (derived, not shown); a "draw …" line gets its figure', async () => {
+test('the Visualizer draws an idea as a diagram card of its own; a "draw …" line gets its figure', async () => {
   const clip = !!process.env.VISUAL_CLIP
   if (clip) rmSync(VIDEO_DIR, { recursive: true, force: true })
   const { app, close } = await launchApp({ env: { FLUTTER_TEST_BRAIN: 'visual' }, ...(clip ? { recordVideo: { dir: VIDEO_DIR, size: { width: W, height: H } } } : {}) })
@@ -73,10 +72,19 @@ test('the Visualizer draws an idea (derived, not shown); a "draw …" line gets 
   await expect(page.locator('#fnow .thought')).toContainText('Does every number have exactly one such partner?', { timeout: 15000 })
   await expect(page.locator('#picture')).toHaveCount(0)
 
-  await page.waitForFunction(() => window.__test!.liveFigs().some((k) => k.startsWith('i:u1:')), null, { timeout: 15000 })
-  await moment('its live picture is derived on the board; no margin shows it')
+  const pic = page.locator('.n.card.diagram[data-id="v1"]')
+  await expect(pic.locator('svg.ink rect')).toHaveCount(4, { timeout: 15000 })
+  await moment('its picture lands as a diagram card of its own, beside the idea')
+  expect(await page.evaluate(() => window.__test!.card('v1'))).toMatchObject({ kind: 'diagram', parent: 'P' })
+  expect(await page.evaluate(() => window.__test!.liveFigs())).toEqual([])
+  await expect(page.locator('.n[data-id="u1"] svg')).toHaveCount(0) // nothing drawn under the idea
   await expect(page.locator('#picture')).toHaveCount(0)
-  await expect(page.locator('#notes')).toHaveCount(0)
+  // the box fits its figure: the card is the figure's width (its caption wraps under it), no spare space
+  const fit = await pic.evaluate((e) => {
+    const svg = e.querySelector('svg.ink')!.getBoundingClientRect(), card = e.getBoundingClientRect()
+    return { svg: svg.width, card: card.width }
+  })
+  expect(Math.abs(fit.card - Math.max(120, fit.svg))).toBeLessThan(2)
   await page.waitForTimeout(1500)
 
   await moment('"draw …": the diagram card shows drawing… while it is drawn')
@@ -90,8 +98,8 @@ test('the Visualizer draws an idea (derived, not shown); a "draw …" line gets 
   await moment('the drawing lands: the diagram card gets its figure')
   await expect(card.locator('svg.ink rect')).toHaveCount(2)
   await expect(card).toContainText('The target as one bar, cut into a number and its partner.')
-  // the diagram draws on its own card; the idea's live picture is still derived
-  expect(await page.evaluate(() => window.__test!.liveFigs().some((k) => k.startsWith('i:u1:')))).toBe(true)
+  // two picture cards now: the idea's and the one the learner asked for
+  await expect(page.locator('.n.card.diagram')).toHaveCount(2)
   await page.waitForTimeout(4500)
 
   expect(errors).toEqual([])
