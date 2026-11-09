@@ -5,7 +5,8 @@
  *
  * Coach first (Plan 2's execution order): this wires Flutter, the Scribe/Placer (Task 4) and the local fallbacks.
  * After a line the Scribe runs first (its card shows `tidying…` until the reply applies or fails), then the coach;
- * the Shape agent (Task 5) and the Visualizer and drawings (Task 7) add their triggers in `onStep`.
+ * the Shape agent (Task 5, below) arranges a question's ideas once the line's Scribe reply has applied; the
+ * Visualizer and drawings (Task 7) add their triggers in `onStep`.
  *
  * The rules every agent keeps:
  *  - every request carries the step that caused it (the line's, the claim's; for a merged queue the newest live
@@ -26,10 +27,13 @@ import type { CoachEvent } from './board'
 import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
 import { scribeOps, scribeRequest, scribeRuns } from './scribe'
+import { shapeEligible, shapeOps, shapeRequest } from './shape'
 import { tidy } from '../pen/sniff'
 
 /** a claim closes a question: Flutter speaks after the fold has settled (L409) */
 export const CLOSE_MS = 1200
+/** the Shape agent waits this long after the last thing that changed a question's ideas (L447) */
+export const SHAPE_MS = 1200
 /** a long pause becomes Resting (L986) */
 export const IDLE_MS = 150_000
 /** while Claude is unavailable, ask main how it is this often */
@@ -84,6 +88,9 @@ export class Agents {
   /** the phase before Resting, given back on the next poke */
   private prevPhase: string | null = null
   private tidy = new Map<string, number>()
+  /** the Shape agent: a debounce timer and the running call, per question */
+  private shapeTimers = new Map<string, Timer>()
+  private shapeRuns = new Map<string, Call>()
   private noteFns = new Set<(s: NoteStream) => void>()
   private tidyFns = new Set<(ids: ReadonlySet<string>) => void>()
   private statusFns = new Set<(s: AgentsStatus) => void>()
@@ -221,11 +228,23 @@ export class Agents {
       // once its reply applied or failed (L959, L963, L970); Task 7: drawDiagram for a `diagram` card, and the
       // Visualizer (not awaited) for ideas, after the coach
       if (this.online && scribeRuns(ops)) {
-        void this.scribe(card, rawOf(sent, card), step).then((go) => { if (go) this.coach(ev, step) })
+        const was = this.session.state.nodes.get(card.id)?.parent
+        void this.scribe(card, rawOf(sent, card), step).then((go) => {
+          if (!go) return
+          this.coach(ev, step)
+          // the question it ended up under, and the one it left if the Scribe moved it
+          this.shapeSoon(this.session.state.nodes.get(card.id)?.parent, step)
+          if (was) this.shapeSoon(was, step)
+        })
         return
       }
-      return this.coach(ev, step)
+      this.coach(ev, step)
+      if (card.op === 'idea') this.shapeSoon(card.on, step)
+      return
     }
+    // a struck idea changes what holds up and what broke (L391)
+    const strike = ops.find((o): o is Extract<Op, { op: 'strike' }> => o.op === 'strike')
+    if (strike) this.shapeSoon(this.session.state.nodes.get(strike.id)?.parent, step)
     const close = ops.find((o): o is Extract<Op, { op: 'close' }> => o.op === 'close')
     if (close) return this.closed(close.id, step)
     const out = ops.find((o): o is Extract<Op, { op: 'out' }> => o.op === 'out')
@@ -265,6 +284,7 @@ export class Agents {
     for (const t of [...this.timers]) if (match(t)) {
       clearTimeout(t.h)
       this.timers.delete(t)
+      for (const [q, st] of this.shapeTimers) if (st === t) this.shapeTimers.delete(q)
     }
   }
 
@@ -482,6 +502,61 @@ export class Agents {
     }
     this.applyOps(scribeOps(parseReply(r.text), s.state, card.id, raw, this.now()), step)
     return true
+  }
+
+  // ---------- the Shape agent ----------
+
+  /** question `qid`'s ideas changed on `step` (a line, once its Scribe reply applied; a strike): after 1200 ms of
+   *  quiet the Shape agent is asked about it, once (L447: a newer change restarts the wait) */
+  private shapeSoon(qid: string | undefined, step: number): void {
+    if (!qid || this.disposed || !this.online) return
+    const old = this.shapeTimers.get(qid)
+    if (old) {
+      clearTimeout(old.h)
+      this.timers.delete(old)
+    }
+    const t: Timer = {
+      step,
+      h: setTimeout(() => {
+        this.timers.delete(t)
+        if (this.shapeTimers.get(qid) === t) this.shapeTimers.delete(qid)
+        if (!this.disposed && this.active() && this.session.isLive(step)) void this.shape(qid, step)
+      }, SHAPE_MS)
+    }
+    this.shapeTimers.set(qid, t)
+    this.timers.add(t)
+  }
+
+  /** ask the Shape agent about `qid`; its checked reply lands on `step`. Only for an open question with 2+ ideas and no
+   *  shape of the person's own, only online, and not while a Scribe reply for a line under it is still to come (that
+   *  reply asks again when it lands, so the question is shaped once, after its last one) */
+  private async shape(qid: string, step: number): Promise<void> {
+    const s = this.session
+    const board = s.boardId
+    if (!board || !this.online || !shapeEligible(s.state, qid)) return
+    for (const id of this.tidy.keys()) if (s.state.nodes.get(id)?.parent === qid) return
+    const prev = this.shapeRuns.get(qid)
+    if (prev) {
+      prev.dead = true // an older answer about the same question must not land after this one
+      this.brain.cancel({ board, id: prev.id })
+    }
+    const id = 'shape:' + ++this.seq
+    const call = this.track(id, board, step)
+    this.shapeRuns.set(qid, call)
+    let r: AskResult
+    try {
+      r = await this.brain.ask(id, 'shape', shapeRequest(s.state, qid), { board, step })
+    } catch {
+      r = { ok: false, code: 'failed' }
+    }
+    this.calls.delete(call)
+    if (this.shapeRuns.get(qid) === call) this.shapeRuns.delete(qid)
+    if (!this.alive(call)) return
+    if (!r.ok) {
+      if (r.code === 'unavailable') this.setOnline(false)
+      return
+    }
+    this.applyOps(shapeOps(parseReply(r.text), s.state, qid, this.now()), step)
   }
 
   // ---------- the tidying… mark ----------

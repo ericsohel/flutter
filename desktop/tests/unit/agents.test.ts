@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { Agents, CLOSE_MS, IDLE_MS, POLL_MS, type NoteStream } from '../../src/renderer/agents/agents'
+import { Agents, CLOSE_MS, IDLE_MS, POLL_MS, SHAPE_MS, type NoteStream } from '../../src/renderer/agents/agents'
 import { BoardSession } from '../../src/renderer/model/session'
 import { place } from '../../src/renderer/pen/place'
 import type { AskOpts, AskResult, BrainStatus, FlutterBrainApi, FlutterStoreApi, Role } from '../../src/shared/api'
@@ -21,9 +21,11 @@ interface FakeCall { id: string; role: Role; prompt: string; opts: AskOpts; done
 /** a Brain the test answers by hand: `stream` sends deltas, `reply` sends the rest and resolves with the whole text.
  *  `scribe: 'auto'` (the coach's tests): the Scribe's asks are answered at once with a reply that changes nothing,
  *  and kept apart in `scribeCalls`, so `calls` holds the coach's; `'manual'`: they are in `calls`, answered by hand */
-function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | 'manual' = 'auto') {
+function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | 'manual' = 'auto', shape: 'auto' | 'manual' = 'auto') {
   const calls: FakeCall[] = []
   const scribeCalls: Array<{ id: string; prompt: string; opts: AskOpts }> = []
+  /** the Shape agent's asks while `shape: 'auto'` (answered at once with a reply that changes nothing) */
+  const shapeCalls: Array<{ id: string; prompt: string; opts: AskOpts }> = []
   const cancels: Array<{ board: string; step?: number; id?: string }> = []
   const deltaFns = new Set<(id: string, d: string) => void>()
   const statusFns = new Set<(s: BrainStatus) => void>()
@@ -34,6 +36,10 @@ function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | '
       new Promise<AskResult>((res) => {
         if (role === 'scribe' && scribe === 'auto') {
           scribeCalls.push({ id, prompt, opts })
+          return res({ ok: true, text: '{}', ms: 1, cached: false })
+        }
+        if (role === 'shape' && shape === 'auto') {
+          shapeCalls.push({ id, prompt, opts })
           return res({ ok: true, text: '{}', ms: 1, cached: false })
         }
         const c: FakeCall = { id, role, prompt, opts, done: false, sent: 0, resolve: (r) => { if (!c.done) { c.done = true; res(r) } } }
@@ -56,6 +62,7 @@ function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | '
     api,
     calls,
     scribeCalls,
+    shapeCalls,
     cancels,
     get statusAsks() { return statusAsks },
     running: () => calls.filter((c) => !c.done),
@@ -80,11 +87,11 @@ const EMPTY = '{"phase":null,"moves":[]}'
 const note = (text: string, about = '', tone = 'plain') => JSON.stringify({ phase: null, moves: [{ do: 'note', about, text, tone }] })
 
 /** a stored board with its problem already written, then the coordinator attached */
-async function setup(status?: BrainStatus, onSelect?: (id: string) => void, scribe: 'auto' | 'manual' = 'auto') {
+async function setup(status?: BrainStatus, onSelect?: (id: string) => void, scribe: 'auto' | 'manual' = 'auto', shape: 'auto' | 'manual' = 'auto') {
   const s = new BoardSession(memStore())
   await s.open('b1')
   place(s, 'Find two numbers in a list that add up to a target.', 'problem', 'P')
-  const brain = fakeBrain(status, scribe)
+  const brain = fakeBrain(status, scribe, shape)
   const agents = new Agents(s, brain.api, { onSelect })
   await settle()
   /** the Pen's commit: it tells the agents the line as typed, then places it */
@@ -409,6 +416,246 @@ describe('Agents: the Scribe, then the coach', () => {
     await settle()
     expect(s.state.nodes.get(a.id!)).toMatchObject({ kind: 'answer', text: 'Keep a table of the numbers seen.' })
     expect(brain.calls[1].prompt).toContain('as their answer to the whole problem')
+    agents.dispose()
+  })
+})
+
+describe('Agents: the Shape agent', () => {
+  const shaped = (shape: string, order: string[] = [], against: string[] = []) => JSON.stringify({ shape, order, against, why: 'x' })
+  /** an open question with two ideas under it, every reply settled; the Scribe changes nothing, the Shape agent is answered by hand */
+  async function withIdeas() {
+    vi.useFakeTimers()
+    const t = await setup(undefined, undefined, 'auto', 'manual')
+    const q = (await t.write('What if the list is sorted?', 'question')).id!
+    t.brain.reply(t.brain.calls[0], EMPTY)
+    await settle()
+    const a = (await t.write('Walk from both ends.', 'attempt', q)).id!
+    t.brain.reply(t.brain.calls[1], EMPTY)
+    await settle()
+    return { ...t, q, a }
+  }
+  const roles = (b: ReturnType<typeof fakeBrain>) => b.calls.map((c) => c.role)
+
+  it('asks once, 1200 ms after the second idea\'s Scribe reply applied, on that line\'s step; the reply is taken back with it', async () => {
+    const { s, brain, agents, write, q, a } = await withIdeas()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 2)
+    expect(roles(brain)).toEqual(['coach', 'coach']) // one idea: not asked
+    const b = (await write('Try pairs with a set.', 'attempt', q)).id!
+    const step = s.currentStep()
+    brain.calls.length = 0
+    await vi.advanceTimersByTimeAsync(SHAPE_MS - 1)
+    expect(roles(brain).filter((r) => r === 'shape')).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    const c = brain.calls.find((x) => x.role === 'shape')!
+    expect(c.opts).toEqual({ board: 'b1', step })
+    expect(c.prompt).toContain('#' + a + ' attempt')
+    expect(c.prompt).toContain('#' + b + ' attempt')
+    brain.reply(c, shaped('chain', [b, a, 'nope']))
+    await settle()
+    expect(s.state.nodes.get(q)).toMatchObject({ shape: 'chain', order: [b, a] })
+    s.undo() // the shape belongs to the line's step
+    expect(s.state.nodes.get(q)!.shape).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 3)
+    expect(brain.calls.filter((x) => x.role === 'shape')).toHaveLength(1)
+    agents.dispose()
+  })
+
+  it('a newer line restarts the wait: one ask for the question', async () => {
+    const { brain, agents, write, q } = await withIdeas()
+    await write('Try pairs with a set.', 'attempt', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS - 100)
+    await write('Sort it first.', 'conjecture', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS - 100)
+    expect(brain.calls.filter((x) => x.role === 'shape')).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(100)
+    const asks = brain.calls.filter((x) => x.role === 'shape')
+    expect(asks).toHaveLength(1)
+    expect(asks[0].prompt.match(/^#\S+ (attempt|conjecture)/gm)).toHaveLength(3)
+    agents.dispose()
+  })
+
+  it('waits for the last Scribe reply under the question, then asks once', async () => {
+    vi.useFakeTimers()
+    const { brain, agents, write, s } = await setup(undefined, undefined, 'manual', 'manual')
+    const q = (await write('What if the list is sorted?', 'question')).id!
+    brain.reply(brain.calls[0], '{}')
+    await settle()
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    await write('Walk from both ends.', 'attempt', q)
+    await write('Try pairs with a set.', 'attempt', q)
+    const scribes = brain.calls.filter((c) => c.role === 'scribe' && !c.done)
+    expect(scribes).toHaveLength(2)
+    brain.reply(scribes[0], '{}')
+    await settle()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 3) // the second one is still tidying: not yet
+    expect(brain.calls.filter((c) => c.role === 'shape')).toHaveLength(0)
+    brain.reply(scribes[1], '{}')
+    await settle()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    expect(brain.calls.filter((c) => c.role === 'shape')).toHaveLength(1)
+    expect(s.state.nodes.get(q)).toBeTruthy()
+    agents.dispose()
+  })
+
+  it('a Scribe move asks about both questions', async () => {
+    vi.useFakeTimers()
+    const { brain, agents, write } = await setup(undefined, undefined, 'manual', 'manual')
+    const q1 = (await write('What is asked?', 'question')).id!
+    brain.reply(brain.calls[0], '{}')
+    await settle()
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    const q2 = (await write('How fast must it be?', 'question')).id!
+    brain.reply(brain.calls[2], '{}')
+    await settle()
+    brain.reply(brain.calls[3], EMPTY)
+    await settle()
+    for (const [text, on] of [['Walk from both ends.', q1], ['Try pairs with a set.', q1], ['Sorting costs n log n.', q2], ['Hashing is linear.', q2]] as const) {
+      await write(text, 'attempt', on)
+      const sc = brain.calls.find((c) => c.role === 'scribe' && !c.done)!
+      brain.reply(sc, '{}')
+      await settle()
+    }
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    brain.calls.filter((c) => c.role === 'shape').forEach((c) => brain.reply(c, shaped('fan')))
+    await settle()
+    brain.calls.length = 0
+    // a new line under q1 that the Scribe moves to q2: q1 lost an idea (one left), q2 gained one
+    await write('Count them as they come.', 'attempt', q1)
+    const sc = brain.calls.find((c) => c.role === 'scribe' && !c.done)!
+    brain.reply(sc, JSON.stringify({ text: 'Count them as they come.', kind: 'attempt', on: '#' + q2, links: [] }))
+    await settle()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    const asks = brain.calls.filter((c) => c.role === 'shape')
+    // q1 lost the line (two ideas are left) and q2 gained it (three): both are asked, once each
+    expect(asks.map((c) => /Question: "(.*)"/.exec(c.prompt)![1]).sort()).toEqual(['How fast must it be?', 'What is asked?'])
+    agents.dispose()
+  })
+
+  it('a strike asks again', async () => {
+    const { s, brain, agents, write, q, a } = await withIdeas()
+    await write('Try pairs with a set.', 'attempt', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    brain.reply(brain.calls.find((c) => c.role === 'shape')!, shaped('fan'))
+    await settle()
+    brain.calls.length = 0
+    s.beginStep()
+    s.apply({ t: 5, op: 'strike', id: a })
+    await settle()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    const c = brain.calls.find((x) => x.role === 'shape')!
+    expect(c.prompt).toContain('#' + a + ' attempt (struck out)')
+    brain.reply(c, shaped('split', [], [a]))
+    await settle()
+    expect(s.state.nodes.get(q)).toMatchObject({ shape: 'split', against: [a] })
+    agents.dispose()
+  })
+
+  it('a newer ask about the same question cancels the older one, whose late answer never lands', async () => {
+    const { s, brain, agents, write, q, a } = await withIdeas()
+    await write('Try pairs with a set.', 'attempt', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    const first = brain.calls.find((c) => c.role === 'shape')!
+    const cancel = vi.spyOn(brain.api, 'cancel').mockImplementation(() => {}) // main is slow to stop it
+    s.beginStep()
+    s.apply({ t: 5, op: 'strike', id: a })
+    await settle()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    const second = brain.calls.filter((c) => c.role === 'shape')[1]
+    expect(cancel).toHaveBeenCalledWith({ board: 'b1', id: first.id })
+    brain.reply(second, shaped('split', [], [a]))
+    brain.reply(first, shaped('stack')) // it still answers, after the newer one
+    await settle()
+    expect(s.state.nodes.get(q)).toMatchObject({ shape: 'split' })
+    agents.dispose()
+  })
+
+  it('not asked for a closed question, one the person shaped, or offline', async () => {
+    const { s, brain, agents, write, q } = await withIdeas()
+    s.beginStep()
+    s.apply({ t: 5, op: 'shape', q, shape: 'stack', mine: true })
+    await write('Try pairs with a set.', 'attempt', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 2)
+    expect(brain.calls.filter((c) => c.role === 'shape')).toHaveLength(0)
+    agents.dispose()
+    // closed
+    const t2 = await setup(undefined, undefined, 'auto', 'manual')
+    const q2 = (await t2.write('What if the list is sorted?', 'question')).id!
+    await t2.write('Walk from both ends.', 'attempt', q2)
+    await t2.write('Try pairs with a set.', 'attempt', q2)
+    t2.s.beginStep()
+    t2.s.apply({ t: 6, op: 'close', id: q2, claim: 'done' })
+    await settle()
+    t2.brain.calls.length = 0
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 2)
+    expect(t2.brain.calls.filter((c) => c.role === 'shape')).toHaveLength(0)
+    t2.agents.dispose()
+    // offline: the local shape only
+    const t3 = await setup({ available: false }, undefined, 'auto', 'manual')
+    const q3 = (await t3.write('What if the list is sorted?', 'question')).id!
+    await t3.write('Walk from both ends.', 'attempt', q3)
+    await t3.write('Try pairs with a set.', 'attempt', q3)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 2)
+    expect(t3.brain.calls.filter((c) => c.role === 'shape')).toHaveLength(0)
+    t3.agents.dispose()
+  })
+
+  it('undo before it fires, or while it runs, lands nothing; a board switch too', async () => {
+    const { s, brain, agents, write, q } = await withIdeas()
+    await write('Try pairs with a set.', 'attempt', q)
+    s.undo()
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 2)
+    expect(brain.calls.filter((c) => c.role === 'shape')).toHaveLength(0)
+    s.redo()
+    await vi.advanceTimersByTimeAsync(0)
+    await write('Sort it first.', 'conjecture', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    const c = brain.calls.find((x) => x.role === 'shape')!
+    const step = c.opts.step
+    s.undo()
+    expect(brain.cancels).toContainEqual({ board: 'b1', step })
+    expect(c.done).toBe(true)
+    brain.reply(c, shaped('stack')) // too late
+    await settle()
+    expect(s.state.nodes.get(q)!.shape).toBeUndefined()
+    // a reply for a step undone and redone is dropped as well
+    await write('Hash the numbers.', 'attempt', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    const d = brain.calls.filter((x) => x.role === 'shape').pop()!
+    vi.spyOn(brain.api, 'cancel').mockImplementation(() => {})
+    s.undo()
+    s.redo()
+    brain.reply(d, shaped('stack'))
+    await settle()
+    expect(s.state.nodes.get(q)!.shape).toBeUndefined()
+    agents.dispose()
+  })
+
+  it('a board switch drops the pending ask and the running one', async () => {
+    const { s, brain, agents, write, q } = await withIdeas()
+    await write('Try pairs with a set.', 'attempt', q)
+    await s.open('b2')
+    await vi.advanceTimersByTimeAsync(SHAPE_MS * 2)
+    expect(brain.calls.filter((c) => c.role === 'shape')).toHaveLength(0)
+    await s.open('b1')
+    await write('Sort it first.', 'conjecture', q)
+    agents.dispose()
+  })
+
+  it('an unavailable answer goes offline; a failed or garbled reply changes nothing', async () => {
+    const { s, brain, agents, write, q } = await withIdeas()
+    await write('Try pairs with a set.', 'attempt', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    brain.reply(brain.calls.find((c) => c.role === 'shape')!, 'not json at all')
+    await settle()
+    expect(s.state.nodes.get(q)!.shape).toBeUndefined()
+    expect(agents.status.online).toBe(true)
+    await write('Sort it first.', 'conjecture', q)
+    await vi.advanceTimersByTimeAsync(SHAPE_MS)
+    brain.fail(brain.calls.filter((c) => c.role === 'shape')[1], 'unavailable')
+    await settle()
+    expect(agents.status.online).toBe(false)
     agents.dispose()
   })
 })
