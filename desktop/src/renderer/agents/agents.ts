@@ -9,8 +9,9 @@
  * first, so main's queue still runs it ahead of the coach; its card shows `tidying…` until the reply applies or
  * fails, and if it moves or re-kinds the card, the streamed note re-anchors once when it ends (NoteStream
  * `reanchored`). The Shape agent (Task 5, below) arranges a question's ideas once the line's Scribe reply has applied; then, for an
- * idea, the Visualizer (Task 7: not awaited, one picture call at a time, so it never holds up typing or the coach),
- * and for a "draw …" card the drawing (its card shows `drawing…` until the figure lands or fails).
+ * idea, the Visualizer (Task 7: not awaited, one picture call at a time, so it never holds up typing or the coach;
+ * Plan 3 Task 2: it proposes a ◫ diagram card, the board's own figure first with no call), and for a "draw …" card
+ * with no figure of the board's own the drawing (its card shows `drawing…` until the figure lands or fails).
  *
  * The rules every agent keeps:
  *  - every request carries the step that caused it (the line's, the claim's; for a merged queue the newest live
@@ -32,7 +33,8 @@ import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
 import { scribeAsked, scribeOps, scribeRequest, scribeRuns } from './scribe'
 import { shapeEligible, shapeOps, shapeRequest } from './shape'
-import { diagramDesc, drawOps, drawRequest, liveKey, mayLead, visualLead, visualOps, visualRequest } from './visual'
+import { builtinOps, diagramDesc, drawOps, drawRequest, liveKey, mayLead, visualLead, visualOps, visualRequest } from './visual'
+import { figOf } from '../render/figof'
 import { tidy } from '../pen/sniff'
 
 /** a claim closes a question: Flutter speaks after the fold has settled (L409) */
@@ -280,6 +282,8 @@ export class Agents {
       // awaited)
       const pictures = () => {
         if (card.op !== 'idea' || card.kind === 'answer') return
+        // a "draw …" card that has the board's own figure (the Pen placed it) is drawn: Claude is not asked
+        if (card.kind === 'diagram' && this.session.state.nodes.get(card.id)?.fig) return
         this.picture({ role: card.kind === 'diagram' ? 'draw' : 'visual', id: card.id, step })
       }
       if (this.online && scribeRuns(ops)) {
@@ -305,13 +309,10 @@ export class Agents {
     if (strike) this.shapeSoon(this.session.state.nodes.get(strike.id)?.parent, step)
     const close = ops.find((o): o is Extract<Op, { op: 'close' }> => o.op === 'close')
     if (close) return this.closed(close.id, step)
-    // a run's output (Plan 3 Task 1): the coach's `ran` event, and the Visualizer asked about the idea again (the
-    // prototype's visualize() after runCard, L681: drawn only if it has no picture yet, once per idea)
+    // a run's output (Plan 3 Task 1): the coach's `ran` event (no picture: code already is a picture of the idea, the
+    // taste rule; the prototype asked the Visualizer again after a run, L681)
     const out = ops.find((o): o is Extract<Op, { op: 'out' }> => o.op === 'out')
-    if (out) {
-      this.coach({ type: 'ran', id: out.id }, step)
-      this.picture({ role: 'visual', id: out.id, step })
-    }
+    if (out) this.coach({ type: 'ran', id: out.id }, step)
   }
 
   /** L403-411: a claim folds its question; once the fold has settled Flutter speaks: `closed` while other questions
@@ -407,10 +408,10 @@ export class Agents {
   /** agent ops join `step` (never a step of their own); ops naming a card that is gone are left out */
   private applyOps(ops: Op[], step: number): void {
     if (!ops.length || step <= 0 || !this.session.boardId) return
-    const st = this.session.state
     this.applying = true
     try {
-      for (const op of ops) if (refsOk(op, st)) this.session.apply(op, step)
+      // each op is checked against the board as the ops before it left it (a picture card, then its link)
+      for (const op of ops) if (refsOk(op, this.session.state)) this.session.apply(op, step, true)
     } finally {
       this.applying = false
     }
@@ -636,10 +637,18 @@ export class Agents {
    *  running when it comes is cancelled so the drawing starts at once; that idea is queued again behind it (unless a
    *  newer idea's picture already is), and asked about only if it still leads then. An idea's picture is
    *  queued only for a card that may lead (`mayLead`), and replaces one still queued (only the newest idea can lead,
-   *  L889); a counterexample, check or short line written meanwhile leaves the queued one alone. Online only:
-   *  offline the Pen's own figure stays */
+   *  L889); a counterexample, check or short line written meanwhile leaves the queued one alone. A line the board has
+   *  its own figure for gets it at once as its picture card (`builtinOps`: no call, online or not). Claude is asked
+   *  online only: offline the Pen's own figure stays */
   private picture(job: PicJob): void {
-    if (this.disposed || !this.online || !this.active()) return
+    if (this.disposed || !this.active()) return
+    if (job.role === 'visual') {
+      const st = this.session.state
+      const n = st.nodes.get(job.id)
+      if (!mayLead(n)) return
+      if (figOf(st, n)) return this.applyOps(builtinOps(st, job.id, this.now(), this.session.usedIds()), job.step)
+    }
+    if (!this.online) return
     if (job.role === 'draw') {
       const at = this.picQueue.findIndex((p) => p.role === 'visual')
       this.picQueue.splice(at < 0 ? this.picQueue.length : at, 0, job)
@@ -652,10 +661,7 @@ export class Agents {
         this.brain.cancel({ board: run.board, id: run.id })
         if (!this.picQueue.some((p) => p.role === 'visual')) this.picQueue.push(was)
       }
-    } else {
-      if (!mayLead(this.session.state.nodes.get(job.id))) return
-      this.picQueue = [...this.picQueue.filter((p) => p.role !== 'visual'), job]
-    }
+    } else this.picQueue = [...this.picQueue.filter((p) => p.role !== 'visual'), job]
     this.pump()
   }
 
@@ -699,7 +705,7 @@ export class Agents {
         const card = now.nodes.get(target)
         if (job.role === 'draw') this.applyOps(drawOps(r.ok ? parseReply(r.text) : null, now, target, this.now()), job.step)
         // the picture is of the text it was asked about: an idea reworded meanwhile is not that idea any more
-        else if (r.ok && card && liveKey(card) === key && !this.picAnswered.has(key) && this.picAnswered.add(key)) this.applyOps(visualOps(parseReply(r.text), now, target, this.now()), job.step)
+        else if (r.ok && card && liveKey(card) === key && !this.picAnswered.has(key) && this.picAnswered.add(key)) this.applyOps(visualOps(parseReply(r.text), now, target, this.now(), s.usedIds()), job.step)
       }
       this.pump()
     })
@@ -768,6 +774,10 @@ function refsOk(op: Op, st: BoardState): boolean {
     case 'suggest':
     case 'fig':
       return st.nodes.has(op.id)
+    // a picture card's link: both cards still there (the new picture card is applied just before it)
+    case 'rel': return st.nodes.has(op.a) && st.nodes.has(op.b)
+    // a picture card: its line's question still there, and its id still free
+    case 'idea': return st.nodes.has(op.on) && !st.nodes.has(op.id)
     case 'shape': return st.nodes.has(op.q)
     default: return true
   }

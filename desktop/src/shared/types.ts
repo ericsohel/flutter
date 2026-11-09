@@ -17,7 +17,9 @@ export type FigEl =
       anchor?: 'start' | 'middle' | 'end'; size?: number; mono?: boolean | number; italic?: boolean | number
     } & FigStyle)
 
-export interface Fig { w: number; h: number; els: FigEl[]; caption?: string; kind?: string }
+/** `about`: what the picture is of (e.g. `array 2 7 11 15`, `the staircase`), never shown; a picture with the same
+ *  `about` as a picture card already on the board is that picture, updated in place (Plan 3 Task 2) */
+export interface Fig { w: number; h: number; els: FigEl[]; caption?: string; kind?: string; about?: string }
 
 interface T { t: number }
 export type Op =

@@ -25,7 +25,14 @@ export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op ===
  *
  * A drawing (Task 7) is a `fig` op on the diagram card's step, ranked below the card itself: the card grows when its
  * figure lands, a change with no new subject (camera row "a drawing lands": no move while the card is in view, never
- * breaking a hold). The Visualizer's `livefig` is an agent op shown in Flutter's margin: no card changes size.
+ * breaking a hold). A `livefig` (Plan 2's margin picture) is an agent op that old recordings keep and nothing shows.
+ *
+ * Drawings are cards (Plan 3 Task 2). The Visualizer's new picture card is an `idea` on the line's step, ranked as a
+ * new card, so it becomes the step's subject, applied as an agent's change (BoardSession.apply's `agent`: framed the
+ * usual way, never breaking a hold; camera row "the Visualizer proposes a picture card"). Its in-place update is a
+ * `fig` op on that card on a later line's step: rank 1, so the line stays its step's subject, but the session makes
+ * the updated card the subject as an agent's change, so the camera moves only if that card left the view (camera
+ * rows "the same picture updates in place").
  *
  * A run (Plan 3 Task 1) is the person's change to a code card: `run`, then `out` on the same step, each with that
  * card as the subject (camera row "run a code card": `running…` and then the output grow the card; no move while it

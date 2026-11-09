@@ -52,13 +52,17 @@ describe('place', () => {
     expect(added(s, 1)).toEqual([{ op: 'idea', id: 'u1', on: 'P', kind: 'answer', text: 'use a hash map', fig: null }])
   })
 
-  it('an example with an array gets its figure', () => {
+  it('an example carries no figure of its own (its picture is a card the Visualizer proposes); a "draw …" gets the board\'s own figure', () => {
     const s = fake(base)
     place(s, 'nums = [2,7,11,15], target = 9 → [0,1]', 'example', 'P')
     const o = s.ops[1] as Extract<Op, { op: 'idea' }>
     expect(o.kind).toBe('example')
-    expect(o.fig?.els.some((e) => e.t === 'rect')).toBe(true)
-    expect(o.fig?.els.some((e) => e.t === 'path')).toBe(true) // the arc over the answer pair
+    expect(o.fig).toBeNull()
+    place(s, 'draw [2, 7, 11, 15] → [0, 1] with target 9', 'diagram', 'P')
+    const d = s.ops[s.ops.length - 1] as Extract<Op, { op: 'idea' }>
+    expect(d.kind).toBe('diagram')
+    expect(d.fig?.els.some((e) => e.t === 'path')).toBe(true) // the arc over the answer pair
+    expect(d.fig?.about).toBe('array 2 7 11 15')
   })
 
   it('code is kept as written', () => {

@@ -7,7 +7,9 @@
  *  - the line is tidied (code and the problem are kept as written);
  *  - `claim:` closes the target question; a claim on the problem is the learner's answer, an `answer` card (trial 4);
  *  - a question hangs on the target (on an idea's question when the target is an idea) and becomes the target;
- *  - an `example` with an array gets its figure; a `diagram` draws an array when it names one;
+ *  - a `diagram` ("draw …") gets the board's own figure for what it asks when one fits (render/figof.ts: the array it
+ *    names, or the family figure its words name on the learner's example); pictures of other lines are cards the
+ *    Visualizer proposes (Plan 3 Task 2), so an `example` carries no figure of its own;
  *  - an `attempt` that replaces a red-penned attempt `corrects` it and strikes it;
  *  - a `counter` refutes the latest conjecture or attempt on that question, unless the Scribe will read it (`scribe`):
  *    then the Scribe names what it refutes, if anything, so red never lands on a guess (L968, trial 3);
@@ -15,7 +17,7 @@
  *  - a line written on the problem moves to the open question it shares the most words with (`localPlace`).
  */
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
-import { autoFig } from '../render/figs'
+import { diagramDesc, diagramFig } from '../render/figof'
 import { isCode, localPlace, tidy, type PenKind } from './sniff'
 
 /** a question this soon after a counter on its question grows out of it */
@@ -113,13 +115,9 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
       return { target: from, id }
     }
   }
-  let fig: Fig | null = null
-  if (k === 'example') fig = autoFig(text)
-  if (k === 'diagram') {
-    const desc = text.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i, '')
-    const f = autoFig(desc + ' ')
-    if (f) fig = { ...f, caption: f.caption || desc }
-  }
+  // a "draw …" card gets the board's own figure for what it asks, when one fits (else Claude draws it); an example's
+  // picture is a card of its own (the Visualizer's, agents/visual.ts), never drawn inside the example
+  const fig: Fig | null = k === 'diagram' ? diagramFig(st0, diagramDesc(text)) : null
   s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig })
   if (k === 'counter' && !opts.scribe) {
     const v = kidsOf(st0, q.id).filter((n) => n.kind === 'conjecture' || n.kind === 'attempt').pop()

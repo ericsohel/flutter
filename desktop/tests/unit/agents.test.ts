@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { pictureCards, pictureOf } from '../../src/renderer/agents/visual'
 import { Agents, CLOSE_MS, IDLE_MS, POLL_MS, SHAPE_MS, type NoteStream } from '../../src/renderer/agents/agents'
 import { BoardSession } from '../../src/renderer/model/session'
 import { place } from '../../src/renderer/pen/place'
@@ -723,6 +724,9 @@ describe('Agents: the Visualizer and drawings', () => {
   const FIG = JSON.stringify({ w: 200, h: 90, els: [{ t: 'rect', x: 10, y: 40, w: 30, h: 20 }, { t: 'text', x: 60, y: 20, s: 'partner' }, { t: 'text', x: 120, y: 80, s: 'is 42' }], caption: 'Each number and its partner.' })
   const pics = () => setup(undefined, undefined, 'manual', 'auto', 'manual')
   const roles = (b: ReturnType<typeof fakeBrain>) => b.calls.map((c) => c.role)
+  /** the line's picture card's figure (Plan 3 Task 2: a picture is a ◫ diagram card linked to its line with `uses`) */
+  const picOf = (s: BoardSession, id: string | undefined) => pictureOf(s.state, id!)?.fig
+  const picIds = (s: BoardSession) => pictureCards(s.state).map((n) => s.state.links.find((l) => l.a === n.id && l.t === 'uses')!.b)
 
   it('a line runs the Scribe and the coach together, then the Visualizer: not awaited, only for ideas', async () => {
     const { s, brain, agents, write } = await pics()
@@ -741,16 +745,20 @@ describe('Agents: the Visualizer and drawings', () => {
     brain.reply(v, FIG)
     await settle()
     expect(brain.calls[1].done).toBe(false)
-    const fig = s.state.liveFigs['i:' + e.id + ':' + IDEA]
+    const fig = picOf(s, e.id)!
     expect(fig.els.map((x) => x.t === 'text' ? x.s : x.t)).toEqual(['rect', 'partner'])
+    // a new ◫ diagram card on the line's question, linked to it with uses, made on the line's step
+    const card = pictureOf(s.state, e.id!)!
+    expect(card).toMatchObject({ kind: 'diagram', parent: 'P', text: 'Each number and its partner.' })
+    expect(s.state.liveFigs).toEqual({})
     brain.reply(brain.calls[1], EMPTY)
     await settle()
     s.undo() // the picture belongs to the line's step
-    expect(s.state.liveFigs).toEqual({})
+    expect(s.state.nodes.has(card.id)).toBe(false)
     agents.dispose()
   })
 
-  it('no Visualizer for a question, an answer, a short line, a counterexample or code with one line', async () => {
+  it('no Visualizer for a question, an answer, a short line, a counterexample or code (the taste rule: code already is a picture)', async () => {
     const { brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'auto')
     await write('What if the list is sorted?', 'question')
     await write('claim: keep a table of the numbers seen so far', 'claim')
@@ -758,33 +766,27 @@ describe('Agents: the Visualizer and drawings', () => {
     await write('3 and 3 fails when the target is 6', 'counter')
     await write('print(1)', 'attempt')
     expect(brain.picCalls).toEqual([])
+    await write('for x in nums:\n    if t - x in seen: print(x)', 'attempt') // code with two lines stays quiet too
+    expect(brain.picCalls).toEqual([])
     await write(IDEA, 'observation')
-    await write('for x in nums:\n    if t - x in seen: print(x)', 'attempt') // code with two lines is drawn
-    expect(brain.picCalls.map((c) => c.role)).toEqual(['visual', 'visual'])
+    expect(brain.picCalls.map((c) => c.role)).toEqual(['visual'])
     agents.dispose()
   })
 
-  it('a run raises the coach\'s ran event and asks the Visualizer again (a picture not drawn yet)', async () => {
+  it('a run raises the coach\'s ran event and no picture (code stays quiet)', async () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
     const code = 'seen = set()\nfor x in [2, 7, 11]:\n    seen.add(x)\nprint(seen)'
     const a = await write(code, 'attempt')
-    expect(roles(brain)).toEqual(['coach', 'visual'])
+    expect(roles(brain)).toEqual(['coach'])
     brain.reply(brain.calls[0], EMPTY)
     await settle()
-    // the person runs it while the first picture is still being asked for
     s.beginStep()
     s.apply({ t: 5, op: 'run', id: a.id! })
     s.apply({ t: 6, op: 'out', id: a.id!, out: '{2, 11, 7}' })
     await settle()
-    expect(roles(brain)).toEqual(['coach', 'visual', 'coach'])
-    expect(brain.calls[2].prompt).toContain('ran #' + a.id)
-    expect(brain.calls[2].prompt).toContain('{2, 11, 7}')
-    // that picture fails: the run's ask goes next, on the run's step, with the output on the board
-    brain.fail(brain.calls[1], 'failed')
-    await settle()
-    expect(roles(brain)).toEqual(['coach', 'visual', 'coach', 'visual'])
-    expect(brain.calls[3].opts.step).toBe(s.currentStep())
-    expect(brain.calls[3].prompt).toContain('it ran and printed: {2, 11, 7}')
+    expect(roles(brain)).toEqual(['coach', 'coach'])
+    expect(brain.calls[1].prompt).toContain('ran #' + a.id)
+    expect(brain.calls[1].prompt).toContain('{2, 11, 7}')
     agents.dispose()
   })
 
@@ -797,7 +799,7 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(pic()[0].prompt).toContain('The idea (observation): "' + IDEA + '"')
     brain.reply(pic()[0], FIG)
     await settle()
-    expect(s.state.liveFigs['i:' + a.id + ':' + IDEA]).toBeTruthy()
+    expect(picOf(s, a.id)).toBeTruthy()
     // the second idea's picture runs; a third idea replaces nothing running, it queues
     expect(pic().map((x) => x.role)).toEqual(['visual', 'visual'])
     const c = await write('Then a table of the numbers seen so far finds the partner at once', 'observation')
@@ -817,7 +819,7 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(pic()[3].prompt).toContain('The idea (observation): "Then a table of the numbers seen so far finds the partner at once"')
     brain.reply(pic()[3], '{"skip":true}')
     await settle()
-    expect(Object.keys(s.state.liveFigs)).toEqual(['i:' + a.id + ':' + IDEA])
+    expect(picIds(s)).toEqual([a.id])
     expect(c.id).toBeTruthy()
     agents.dispose()
   })
@@ -833,7 +835,7 @@ describe('Agents: the Visualizer and drawings', () => {
     v.done = false
     brain.reply(v, FIG) // the cancelled call's reply, late: dropped
     await settle()
-    expect(s.state.liveFigs).toEqual({})
+    expect(picIds(s)).toEqual([])
     brain.reply(pic()[1], FIG)
     await settle()
     expect(s.state.nodes.get(d.id!)!.fig!.caption).toBe('Each number and its partner.')
@@ -842,26 +844,28 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(pic()[2].prompt).toContain('The idea (observation): "' + IDEA + '"')
     brain.reply(pic()[2], FIG)
     await settle()
-    expect(s.state.liveFigs['i:' + a.id + ':' + IDEA]).toBeTruthy()
+    expect(picOf(s, a.id)).toBeTruthy()
     agents.dispose()
   })
 
-  it('a drawing runs alongside the coach; its figure lands on the line\'s step; a failed one keeps the Pen\'s own figure', async () => {
+  it('a "draw …" the board has its own figure for asks no one; a drawing runs alongside the coach, lands on the line\'s step; a failed one leaves its words', async () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
     const marks: string[][] = []
     agents.onDrawing((ids) => marks.push([...ids]))
-    const d = await write('draw [2, 7, 11]', 'diagram')
+    const own = await write('draw [2, 7, 11]', 'diagram')
+    expect(roles(brain)).toEqual(['coach']) // the Pen drew the array at once (render/figof.ts): Claude is not asked
+    expect(s.state.nodes.get(own.id!)!.fig!.about).toBe('array 2 7 11')
+    expect(marks).toEqual([])
+    const d = await write('draw the pairs as arcs', 'diagram')
     const step = s.currentStep()
-    expect(roles(brain)).toEqual(['coach', 'draw'])
+    expect(roles(brain)).toEqual(['coach', 'draw']) // its coach event waits behind the first one
     expect(brain.calls[1].opts).toEqual({ board: 'b1', step })
-    const own = s.state.nodes.get(d.id!)!.fig // the Pen drew the array at once
-    expect(own).toBeTruthy()
     brain.fail(brain.calls[1], 'timeout')
     await settle()
-    expect(s.state.nodes.get(d.id!)!.fig).toEqual(own)
+    expect(s.state.nodes.get(d.id!)!.fig).toBeUndefined()
     expect(marks).toEqual([[d.id], []])
-    const e = await write('draw the pairs as arcs', 'diagram')
-    expect(roles(brain)).toEqual(['coach', 'draw', 'draw']) // its coach event waits behind the first one
+    const e = await write('draw the triples as boxes', 'diagram')
+    expect(roles(brain)).toEqual(['coach', 'draw', 'draw'])
     brain.reply(brain.calls[2], FIG)
     await settle()
     expect(s.state.nodes.get(e.id!)!.fig!.els).toHaveLength(2)
@@ -881,7 +885,7 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(v.done).toBe(true)
     s.redo()
     await settle()
-    expect(s.state.liveFigs).toEqual({})
+    expect(picIds(s)).toEqual([])
     expect(s.state.nodes.has(e.id!)).toBe(true)
     // a drawing, then a board switch
     const d = await write('draw the pairs as arcs', 'diagram')
@@ -913,7 +917,7 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(pic()[0].opts.step).toBe(step)
     brain.reply(pic()[0], FIG)
     await settle()
-    expect(Object.keys(s.state.liveFigs)).toEqual(['i:' + a.id + ':' + IDEA])
+    expect(picIds(s)).toEqual([a.id])
     agents.dispose()
   })
 
@@ -931,7 +935,7 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(pic()[0].opts.step).toBe(step)
     brain.reply(pic()[0], FIG)
     await settle()
-    expect(Object.keys(s.state.liveFigs)).toEqual(['i:' + b.id + ':And the partner is the target minus the number itself'])
+    expect(picIds(s)).toEqual([b.id])
     expect(pic()).toHaveLength(1) // the older idea's ask was replaced, not sent after
     agents.dispose()
   })
@@ -972,7 +976,7 @@ describe('Agents: the Visualizer and drawings', () => {
   it('a queued picture whose step is undone is never asked, even after a redo', async () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
     await write('draw the pairs as arcs', 'diagram') // its drawing runs
-    await write('draw [2, 7, 11]', 'diagram') // queued behind it
+    await write('draw the triples as boxes', 'diagram') // queued behind it
     expect(agents.drawing.size).toBe(2)
     s.undo()
     expect(agents.drawing.size).toBe(1)
@@ -1000,34 +1004,58 @@ describe('Agents: the Visualizer and drawings', () => {
     s.undo()
     s.redo()
     await settle()
-    expect(s.state.liveFigs).toEqual({})
+    expect(picIds(s)).toEqual([])
     // the idea was reworded while it was drawn (another agent's text op on its step): the picture is not of it
     const f = await write('A table of the numbers seen so far finds each partner', 'observation')
     const v2 = brain.calls.filter((c) => c.role === 'visual')[1]
     s.apply({ t: Date.now(), op: 'text', id: f.id!, text: 'A table of the numbers seen finds each partner at once' }, v2.opts.step)
     brain.reply(v2, FIG)
     await settle()
-    expect(s.state.liveFigs).toEqual({})
+    expect(picIds(s)).toEqual([])
     expect(e.id).toBeTruthy()
     agents.dispose()
   })
 
-  it('offline: no picture is asked for (the Pen\'s own figure stays); an unavailable answer goes offline', async () => {
+  it('offline: no picture is asked for (the board\'s own figures still land); an unavailable answer goes offline', async () => {
     const off = await setup({ available: false, reason: 'logged out' }, undefined, 'auto', 'auto', 'auto')
     const offMarks: string[][] = []
     off.agents.onDrawing((ids) => offMarks.push([...ids]))
     await off.write(IDEA, 'observation')
-    await off.write('draw [2, 7, 11]', 'diagram')
+    const own = await off.write('draw [2, 7, 11]', 'diagram')
+    await off.write('draw the pairs as arcs', 'diagram')
+    const ex = await off.write('nums = [3, 2, 4], target = 6 → [1, 2]', 'example')
     expect(off.brain.picCalls).toEqual([])
     expect(offMarks).toEqual([]) // no drawing… mark either
+    expect(off.s.state.nodes.get(own.id!)!.fig).toBeTruthy()
+    expect(picOf(off.s, ex.id)?.kind).toBe('example') // the board's own picture needs no one
     off.agents.dispose()
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
-    const d = await write('draw [2, 7, 11]', 'diagram')
+    const d = await write('draw the pairs as arcs', 'diagram')
     brain.fail(brain.calls.find((c) => c.role === 'draw')!, 'unavailable')
     await settle()
     expect(agents.status.online).toBe(false)
     expect(agents.drawing.size).toBe(0)
-    expect(s.state.nodes.get(d.id!)!.fig).toBeTruthy()
+    expect(s.state.nodes.get(d.id!)!.fig).toBeUndefined() // its words stay its caption
+    agents.dispose()
+  })
+
+  it('the board\'s own picture: a new card on the line\'s step at once; the same picture later updates in place on the new line\'s step, and undo gives the old one back', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const ex = await write('nums = [3, 2, 4], target = 6 → [1, 2]', 'example')
+    const exStep = s.currentStep()
+    expect(brain.calls.filter((c) => c.role === 'visual')).toEqual([]) // no call
+    const card = pictureOf(s.state, ex.id!)!
+    expect(card.fig).toMatchObject({ kind: 'example', about: 'array 3 2 4' })
+    expect(s.subject).toMatchObject({ id: card.id, cause: 'agent' }) // a new picture card is the change's subject
+    const n = await write('keep a table of every number seen so far', 'observation')
+    expect(brain.calls.filter((c) => c.role === 'visual')).toEqual([])
+    expect(s.state.nodes.get(card.id)!.fig!.kind).toBe('memo') // the same array: redrawn in place
+    expect(pictureCards(s.state)).toHaveLength(1)
+    expect(s.state.links).toContainEqual({ a: card.id, b: n.id, t: 'uses' })
+    expect(s.subject).toMatchObject({ id: card.id, cause: 'agent' }) // the update is a change to that card
+    expect(s.currentStep()).toBeGreaterThan(exStep)
+    s.undo()
+    expect(s.state.nodes.get(card.id)!.fig!.kind).toBe('example')
     agents.dispose()
   })
 })

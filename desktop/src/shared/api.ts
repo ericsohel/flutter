@@ -114,7 +114,7 @@ export interface FlutterTestApi {
   card(id: string): { parent: string | null; text: string; kind: string | null; vis: boolean } | null
   /** the open board's notes (Flutter's `think` ops that landed), oldest first */
   notes(): Array<{ at: string; text: string; tone: string | null }>
-  /** the keys of the board's live pictures (the Visualizer's `livefig`s, still derived until Plan 3 Task 2) */
+  /** the keys of the board's live pictures (old recordings' `livefig`s: derived, never shown since Plan 3 Task 2) */
   liveFigs(): string[]
   /** the camera: where it is and is heading, whether the person holds it, overview, the card it frames (the
    *  subject) and the visible area (screen px: the window less the chrome) */

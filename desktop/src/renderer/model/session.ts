@@ -207,11 +207,15 @@ export class BoardSession {
   }
 
   /** `step`: the step the op belongs to (default: the current one); an agent's reply names the step it was asked
-   *  for, so undoing that step takes the reply back with it */
-  apply(op: Op, at?: number): void {
+   *  for, so undoing that step takes the reply back with it. `agent`: an agent applies it (a card it makes, a picture
+   *  card, is an agent's change to frame: never the person's). A `fig` an agent puts on a card that is not its step's
+   *  subject (the Visualizer redrawing its picture card in place, on a later line's step) makes that card the subject
+   *  as an agent's change: no move while it is in view, one glide if it left the view (Plan 3 Task 2) */
+  apply(op: Op, at?: number, agent = false): void {
     this.need()
     const { step } = this.history.append(op, at) // → persist(): the store write is issued here, before the state changes
-    if (this.note(step, op)) this.setSubject(this.steps.get(step)!.id, isAgentOp(op) ? 'agent' : 'write')
+    if (this.note(step, op)) this.setSubject(this.steps.get(step)!.id, agent || isAgentOp(op) ? 'agent' : 'write')
+    else if (agent && op.op === 'fig' && this.steps.get(step)?.id !== op.id) this.setSubject(op.id, 'agent')
     this.changed()
     // not while a replay or the demo plays (their ops are not the person's or an agent's doing)
     if (!this.playing && !this.ephemeral) for (const fn of [...this.appliedFns]) {

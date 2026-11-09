@@ -5,7 +5,7 @@
  *    emptied. No kind chip, no `on "…"` label, no hint line: one slim line under the words says what the line lands
  *    as and where ("lands as ◇ example under How do I score a guess? · Enter ↵", sheet app/living/pen/words-states.png);
  *    it also carries the Pen's short words (Undone., put it back). "draw …" opens a side panel that sketches from the
- *    learner's words (`autoFig`, until Task 2's drawings);
+ *    learner's words (the board's own figure for them, render/figof.ts: what the card will carry when placed);
  *  - Enter places, Shift+Enter breaks the line, Tab inserts 4 spaces; ⌘/ asks Flutter for a hint;
  *  - code goes to the editor (ui/CodeBox.tsx): the Pen grows into it when a line reads as code (`looksLikeCode`) or
  *    on ⌘E, and code is placed only after a clean run (⌘⇧↵ places it anyway); Esc tucks it away under the Pen (one
@@ -32,7 +32,7 @@ import { columnEditor, setPenEditorOpen } from './columnControl'
 import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
 import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
-import { autoFig } from '../render/figs'
+import { diagramFig } from '../render/figof'
 import { figHTML } from '../render/rich'
 import { pieceName, placedSource } from '../pen/editor'
 import { runOut, type EditorRun } from '../pen/runcode'
@@ -466,13 +466,13 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   let side: React.ReactNode = null
   if (!code && k === 'diagram' && value.trim()) {
     const desc = value.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i, '').trim()
-    const f = autoFig(desc + ' ')
+    const f = diagramFig(st, desc)
     side = (
       <div className="side" id="drawp">
         <div className="lb">lands as</div>
         <div className="card diagram">
           <span className="k"><i className="g">◫</i>diagram</span>
-          {f ? <div dangerouslySetInnerHTML={{ __html: figHTML({ ...f, caption: f.caption || desc }) }} /> : <div className="dg"><div className="cap">{desc}</div></div>}
+          {f ? <div dangerouslySetInnerHTML={{ __html: figHTML(f, false, true) }} /> : <div className="dg"><div className="cap">{desc}</div></div>}
         </div>
       </div>
     )

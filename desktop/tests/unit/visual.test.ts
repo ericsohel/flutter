@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkFig, diagramDesc, drawOps, drawRequest, liveKey, SKIP_CLAUSE, visualLead, visualOps, visualRequest } from '../../src/renderer/agents/visual'
+import { builtinOps, checkFig, diagramDesc, drawOps, drawRequest, mayLead, nextPictureId, pictureCards, pictureOf, proposeOps, samePicture, SKIP_CLAUSE, TASTE_CLAUSE, visualLead, visualOps, visualRequest } from '../../src/renderer/agents/visual'
+import { figOf } from '../../src/renderer/render/figof'
 import { boardText } from '../../src/renderer/agents/board'
 import { boardNumbers, figIssues, parseReply, worthDrawing } from '../../src/renderer/agents/guards'
 import { DRAW_RULES, FIGFMT } from '../../src/renderer/agents/prompts'
@@ -109,12 +110,16 @@ describe('the Visualizer and drawings on the recorded replies', () => {
       expect(sound(c.fig, st), 'row ' + r.i).toBeNull()
       const before = (reply as Fig).els.filter((e) => e.t === 'text').length
       if (c.fig.els.filter((e) => e.t === 'text').length < before) leaked++
-      // the op lands under the card's key and derives
+      // the picture lands as a new diagram card on the line's question, linked to the line with `uses`, and derives
       if (!id) continue
       const ops = visualOps(reply, st, id, 1)
-      expect(ops).toEqual([{ t: 1, op: 'livefig', key: liveKey(st.nodes.get(id)!), fig: c.fig }])
+      const pid = nextPictureId(st)
+      expect(ops).toEqual([
+        { t: 1, op: 'idea', id: pid, on: st.nodes.get(id)!.parent ?? 'P', kind: 'diagram', text: c.fig.caption || 'a picture', fig: c.fig },
+        { t: 1, op: 'rel', a: pid, b: id, t2: 'uses' }
+      ])
       deriveFrom(st, ops)
-      expect(st.liveFigs[liveKey(st.nodes.get(id)!)]).toEqual(c.fig)
+      expect(pictureOf(st, id)?.fig).toEqual(c.fig)
     }
     console.log('Visualizer: kept', kept, 'of', vrows.length, '(labels removed in', leaked + '); rejected:', Object.fromEntries(reasons))
     expect(kept + [...reasons.values()].reduce((a, b) => a + b, 0)).toBe(119)
@@ -144,9 +149,10 @@ describe('the Visualizer and drawings on the recorded replies', () => {
     expect(dkept).toBeGreaterThan(3)
   })
 
-  it('the Visualizer\'s prompt is the prototype\'s (L891, with L842\'s skip clause) on the recorded boards', () => {
+  it('the Visualizer\'s prompt is the prototype\'s (L891, with L842\'s skip clause) on the recorded boards, its first line saying the picture is a card, with the taste rule', () => {
     let same = 0
     let unworthy = 0
+    let quiet = 0
     for (const r of vrows) {
       // the prompt as L891 builds it today: with OWN_WORDS and what is still open (the older rows predate both)
       if (r.truncated || !r.prompt.endsWith(FIGFMT) || !r.prompt.includes(DRAW_RULES) || !r.prompt.includes('\nStill open for the learner')) continue
@@ -161,11 +167,22 @@ describe('the Visualizer and drawings on the recorded replies', () => {
         unworthy++
         continue
       }
-      expect(visualRequest(st, id!), 'row ' + r.i).toBe(r.prompt + SKIP_CLAUSE)
+      // the taste rule: code stays quiet (it already is a picture of the idea), and a line the board has its own
+      // picture for gets it with no call
+      if (!mayLead(st.nodes.get(id!)) || figOf(st, st.nodes.get(id!))) {
+        expect(visualRequest(st, id!), 'row ' + r.i).toBeNull()
+        quiet++
+        continue
+      }
+      const p = visualRequest(st, id!)!
+      const tail = (x: string) => x.slice(x.indexOf('\n'))
+      expect(p.startsWith('You are the Visualizer on a learning board where a learner is discovering a solution themselves. Draw their latest idea as one small ink picture on its own card beside it on the board.\n'), 'row ' + r.i).toBe(true)
+      expect(tail(p).startsWith(tail(r.prompt)), 'row ' + r.i).toBe(true)
+      expect(p.slice(r.prompt.length - r.prompt.indexOf('\n') + p.indexOf('\n'))).toBe(TASTE_CLAUSE + '\nAdd "about": a few words naming what the picture is of (the thing drawn, not what this line says about it).' + SKIP_CLAUSE)
       same++
     }
-    console.log('Visualizer prompt: same on', same, 'recorded boards; not asked (not worth drawing) on', unworthy)
-    expect(same).toBeGreaterThanOrEqual(8)
+    console.log('Visualizer prompt: same on', same, 'recorded boards; not asked (not worth drawing) on', unworthy, '; quiet (code, or a picture of the board\'s own) on', quiet)
+    expect(same).toBeGreaterThanOrEqual(5)
   })
 
   it('the drawing prompt is the prototype\'s (L976) on the recorded boards', () => {
@@ -204,10 +221,13 @@ describe('the Visualizer', () => {
     expect(visualRequest(st, 'u1')).toBeNull()
     expect(visualRequest(st, 'u2')).not.toBeNull()
     expect(visualRequest(derive([P(), idea('u1', 'Every number has one partner here'), idea('u2', '3 and 3 fails for target 6', 'counter')]), 'u2')).toBeNull()
-    // an example with an array has its own picture (the Pen gives it one)
-    expect(visualRequest(derive([P(), { ...idea('u1', 'For example [2, 7, 11] with target 9', 'example'), fig: autoFig('[2, 7, 11]') } as Op]), 'u1')).toBeNull()
+    // an example with an array: the board's own picture (builtinOps, no call)
+    expect(visualRequest(derive([P(), idea('u1', 'For example [2, 7, 11] with target 9', 'example')]), 'u1')).toBeNull()
+    // code stays quiet
+    expect(visualRequest(derive([P(), { ...idea('u1', 'def f(x):\n    return x + 1\nprint(f(2))', 'attempt') }]), 'u1')).toBeNull()
     const drawn = derive([P(), idea('u1', 'Every number has one partner here')])
-    deriveFrom(drawn, [{ t: t(), op: 'livefig', key: 'i:u1:Every number has one partner here', fig: fig([label('x')]) as Fig }])
+    deriveFrom(drawn, proposeOps(drawn, 'u1', fig([label('x')]) as Fig, t()))
+    expect(pictureOf(drawn, 'u1')).not.toBeNull()
     expect(visualRequest(drawn, 'u1')).toBeNull()
     expect(visualRequest(drawn, 'nope')).toBeNull()
     // a diagram, an answer or a question written since does not take the lead from the idea
@@ -232,17 +252,18 @@ describe('the Visualizer', () => {
     // 2 and 7 are on the board (the problem); 4 is not; the caption's sentence with 13 goes too
     const reply = fig([{ t: 'rect', x: 10, y: 50, w: 30, h: 20 }, label('2 + 7', 10, 20), label('= 4?', 110, 20), label('pair', 110, 90)], 'Each number and its partner. The answer is 13.')
     const ops = visualOps(reply, st, 'u2', 5)
-    expect(ops).toHaveLength(1)
-    const f = (ops[0] as Extract<Op, { op: 'livefig' }>).fig
+    expect(ops).toHaveLength(2)
+    const f = (ops[0] as Extract<Op, { op: 'idea' }>).fig!
     expect(f.els.map((e) => (e.t === 'text' ? e.s : e.t))).toEqual(['rect', '2 + 7', 'pair'])
     expect(f.caption).toBe('Each number and its partner.')
-    expect(ops[0]).toMatchObject({ t: 5, op: 'livefig', key: 'i:u2:Every number has one partner that makes the target' })
+    expect(ops[0]).toMatchObject({ t: 5, op: 'idea', id: 'v1', on: 'u1', kind: 'diagram', text: 'Each number and its partner.' })
+    expect(ops[1]).toEqual({ t: 5, op: 'rel', a: 'v1', b: 'u2', t2: 'uses' })
   })
 
   it('a long label with an off-board number never reaches the caption', () => {
     const st = st0()
     const ops = visualOps(fig([{ t: 'rect', x: 10, y: 50, w: 30, h: 20 }, label('the partner of 2 is 7, and of 4 it is 5'), label('ok 7', 120, 90)]), st, 'u2')
-    const f = (ops[0] as Extract<Op, { op: 'livefig' }>).fig
+    const f = (ops[0] as Extract<Op, { op: 'idea' }>).fig!
     expect(f.caption).toBeUndefined()
     expect(f.els).toHaveLength(2)
   })
@@ -287,5 +308,81 @@ describe('drawings', () => {
     expect(drawOps(null, arr, 'u1')).toEqual([])
     expect(drawOps('nonsense', board('draw pairs as arcs'), 'u1')).toEqual([])
     expect(drawOps(fig([{ t: 'rect', x: 1, y: 1, w: 9, h: 9 }]), derive([P(), idea('u1', 'not a diagram card')]), 'u1')).toEqual([])
+  })
+})
+
+describe('drawings are cards (Plan 3 Task 2)', () => {
+  const Q = (): Op => ({ t: t(), op: 'question', id: 'u1', parent: 'P', text: 'Which pair works?' })
+  const ex = (id: string, text: string): Op => ({ t: t(), op: 'idea', id, on: 'u1', kind: 'example', text })
+  const box = (x = 10) => ({ t: 'rect', x, y: 10, w: 40, h: 20 })
+
+  it('a line with a shape: the board\'s own figure as a new ◫ diagram card on its question, linked with uses; no call', () => {
+    const st = derive([P(), Q(), ex('u2', 'nums = [3, 2, 4], target = 6 → [1, 2]')])
+    expect(visualRequest(st, 'u2')).toBeNull()
+    const ops = builtinOps(st, 'u2', 7)
+    expect(ops).toHaveLength(2)
+    expect(ops[0]).toMatchObject({ t: 7, op: 'idea', id: 'v1', on: 'u1', kind: 'diagram', text: 'Your example, drawn.', fig: { kind: 'example', about: 'array 3 2 4' } })
+    expect(ops[1]).toEqual({ t: 7, op: 'rel', a: 'v1', b: 'u2', t2: 'uses' })
+    deriveFrom(st, ops)
+    expect(pictureOf(st, 'u2')?.id).toBe('v1')
+    // the example itself carries no figure (the Pen no longer draws one inside it)
+    expect(st.nodes.get('u2')!.fig).toBeUndefined()
+  })
+
+  it('the same picture updates in place: one fig op on its card (and a uses link to the new line), on the new line\'s step', () => {
+    const st = derive([P(), Q(), ex('u2', 'nums = [3, 2, 4], target = 6 → [1, 2]')])
+    deriveFrom(st, builtinOps(st, 'u2', 1))
+    // a later line on the same numbers: the memo picture of the same array
+    deriveFrom(st, [{ t: t(), op: 'idea', id: 'u3', on: 'u1', kind: 'observation', text: 'keep a table of every number seen so far' }])
+    expect(figOf(st, st.nodes.get('u3'))?.about).toBe('array 3 2 4')
+    expect(samePicture(st, 'Array  3 2 4')?.id).toBe('v1')
+    const ops = builtinOps(st, 'u3', 9)
+    expect(ops.map((o) => o.op)).toEqual(['fig', 'rel'])
+    expect(ops[0]).toMatchObject({ op: 'fig', id: 'v1', fig: { kind: 'memo', about: 'array 3 2 4' } })
+    expect(ops[1]).toEqual({ t: 9, op: 'rel', a: 'v1', b: 'u3', t2: 'uses' })
+    deriveFrom(st, ops)
+    expect(st.nodes.get('v1')!.fig!.kind).toBe('memo')
+    expect([...st.nodes.values()].filter((n) => n.kind === 'diagram')).toHaveLength(1)
+    // the same figure again changes nothing
+    expect(proposeOps(st, 'u3', st.nodes.get('v1')!.fig!, 10)).toEqual([])
+  })
+
+  it('a new picture is a new card: another array, or a figure that names no subject', () => {
+    const st = derive([P(), Q(), ex('u2', 'nums = [3, 2, 4], target = 6 → [1, 2]')])
+    deriveFrom(st, builtinOps(st, 'u2', 1))
+    deriveFrom(st, [ex('u3', 'nums = [3, 3], target = 6 → [0, 1]')])
+    const ops = builtinOps(st, 'u3', 2)
+    expect(ops[0]).toMatchObject({ op: 'idea', id: 'v2', kind: 'diagram', fig: { about: 'array 3 3' } })
+    deriveFrom(st, ops)
+    // Claude's figure with no `about` is always a new card; one with an about it repeats is that picture
+    deriveFrom(st, [{ t: t(), op: 'idea', id: 'u4', on: 'u1', kind: 'conjecture', text: 'the steps grow like a staircase of climbs' }])
+    const a = visualOps(fig([box()]), st, 'u4', 3)
+    expect(a[0]).toMatchObject({ op: 'idea', id: 'v3' })
+    deriveFrom(st, visualOps({ ...fig([box()]), about: 'the staircase' }, st, 'u4', 4))
+    const v4 = pictureCards(st).pop()!
+    expect(v4.fig!.about).toBe('the staircase')
+    expect(visualOps({ ...fig([box(30)]), about: 'The staircase' }, st, 'u4', 5)).toEqual([{ t: 5, op: 'fig', id: v4.id, fig: expect.objectContaining({ about: 'The staircase' }) }])
+  })
+
+  it('a line with no shape gets no drawing: no built-in, and the Visualizer\'s skip leaves the board still', () => {
+    const st = derive([P(), Q(), { t: t(), op: 'idea', id: 'u2', on: 'u1', kind: 'conjecture', text: '1,2,3... so is it just n ways? feels too easy' }])
+    expect(builtinOps(st, 'u2', 1)).toEqual([])
+    const p = visualRequest(st, 'u2')!
+    expect(p).toContain(TASTE_CLAUSE)
+    expect(p.endsWith(SKIP_CLAUSE)).toBe(true)
+    expect(visualOps({ skip: true }, st, 'u2')).toEqual([])
+  })
+
+  it('the prompt lists the pictures already on the board by their about; an about with an off-board number is dropped', () => {
+    const st = derive([P(), Q(), ex('u2', 'nums = [3, 2, 4], target = 6 → [1, 2]')])
+    deriveFrom(st, builtinOps(st, 'u2', 1))
+    deriveFrom(st, [{ t: t(), op: 'idea', id: 'u3', on: 'u1', kind: 'conjecture', text: 'every number has a partner on the other side of the middle' }])
+    expect(figOf(st, st.nodes.get('u3'))?.kind).toBe('mirror')
+    deriveFrom(st, [{ t: t(), op: 'idea', id: 'u4', on: 'u1', kind: 'conjecture', text: 'the numbers line up like steps going upward each time' }])
+    const p = visualRequest(st, 'u4')!
+    expect(p).toContain('use its about exactly and it is redrawn in place:\n- "array 3 2 4"')
+    const c = checkFig({ ...fig([box()]), about: 'the 99 bottles' }, st)
+    expect('fig' in c).toBe(true)
+    expect('fig' in c ? c.fig.about : 'none').toBeUndefined()
   })
 })

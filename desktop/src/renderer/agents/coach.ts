@@ -8,6 +8,7 @@ import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
 import { boardText, eventText, plainText, type CoachEvent, type FailedRun } from './board'
 import { hasInternalId, leakFree, noteGuard, normFig, parseReply, worthDrawing } from './guards'
 import { FIGFMT, OWN_WORDS } from './prompts'
+import { pictureOf } from './visual'
 import { trim } from '../pen/label'
 
 type Think = Extract<Op, { op: 'think' }>
@@ -121,10 +122,11 @@ const think = (t: number, at: string, text: string, tone: string | null, fig: Fi
 /** the card a move is about: the named card, else the event's target, else the problem (L723) */
 const aboutOf = (st: BoardState, about: unknown, ev: CoachEvent): string => byId(st, about)?.id ?? (ev.id && st.nodes.has(ev.id) ? ev.id : 'P')
 
-/** L857 without the built-in pictures (ideaFig is not ported): the card's own figure or its stored live picture */
+/** L857 as the board now keeps pictures (Plan 3 Task 2): the card's own figure, else its picture card's (the
+ *  Visualizer's ◫ card that `uses` it), else an old recording's live picture */
 function figOf(st: BoardState, n: BoardNode | undefined): Fig | null {
   if (!n || !worthDrawing(n)) return null
-  return n.fig ?? st.liveFigs['i:' + n.id + ':' + (n.claim || n.text || '')] ?? null
+  return n.fig ?? pictureOf(st, n.id)?.fig ?? st.liveFigs['i:' + n.id + ':' + (n.claim || n.text || '')] ?? null
 }
 
 /** L730-731: the named question if open, else the idea's question, else its parent, else the event's card, else the newest open question; never P */
