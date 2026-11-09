@@ -62,9 +62,12 @@
   --ink3: #9a948a;
   --rule: #d9d2c4;
   --red: #b3362c;
-  --serif: 'Newsreader', Georgia, serif;
-  --sans: 'Instrument Sans', system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* the bundled fonts are Latin only: ↵, ◇ and the other glyphs and arrows come from a system font each stack names
+     (Lucida Grande, else Apple Symbols on macOS), so Chromium never searches every system font for them (that search
+     cost ~9 ms on the first key typed in the Pen, once per launch: perf-spike-report.md) */
+  --serif: 'Newsreader', Georgia, 'Lucida Grande', 'Apple Symbols', serif;
+  --sans: 'Instrument Sans', system-ui, 'Lucida Grande', 'Apple Symbols', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'Lucida Grande', 'Apple Symbols', monospace;
 }
 
 @media (prefers-color-scheme: dark) {

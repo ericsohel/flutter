@@ -383,3 +383,33 @@ test('lines in two weights: a hovered card\'s side links show at full weight, an
   expect(errors).toEqual([])
   await close()
 })
+
+test('the Pen\'s slim line finds ↵ and ◇ in a font its stack names (no system fallback search on the first key)', async () => {
+  const { page, errors, close } = await open()
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-2').ops.slice(0, 6))
+  await page.locator('#pen').click()
+  await page.keyboard.type('For example n = 3')
+  await expect(page.locator('#lands .ent')).toHaveText('Enter ↵')
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('DOM.enable')
+  await cdp.send('CSS.enable')
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+  const fontsOf = async (sel: string) => {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel })
+    // the text node under the element
+    const { node } = await cdp.send('DOM.describeNode', { nodeId, depth: 2 })
+    const text = (node.children ?? []).find((c) => c.nodeType === 3)
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId: text ? (await cdp.send('DOM.pushNodesByBackendIdsToFrontend', { backendNodeIds: [text.backendNodeId] })).nodeIds[0] : nodeId })
+    const family = (await page.evaluate((s) => getComputedStyle(document.querySelector(s)!).fontFamily, sel)).split(',').map((f) => f.trim().replace(/^['"]|['"]$/g, '').toLowerCase())
+    return { fonts: fonts.map((f) => f.familyName), family }
+  }
+  for (const sel of ['#lands .ent', '#lands .k']) {
+    const { fonts, family } = await fontsOf(sel)
+    console.log(sel, JSON.stringify(fonts), JSON.stringify(family))
+    expect(fonts.length).toBeGreaterThan(0)
+    // every glyph comes from a family the stack names (a system font the stack names counts; macOS: Lucida Grande)
+    for (const f of fonts) expect(family.some((n) => f.toLowerCase().startsWith(n)), `${sel}: ${f} is named in ${family.join(', ')}`).toBe(true)
+  }
+  expect(errors).toEqual([])
+  await close()
+})
