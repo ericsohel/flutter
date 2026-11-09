@@ -85,7 +85,12 @@ if (QUIET) {
   app.commandLine.appendSwitch('disable-renderer-backgrounding')
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
   app.commandLine.appendSwitch('disable-background-timer-throttling')
-  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+  // DeferRendererTasksAfterInput: after a key or a click Chromium holds every task back until the next frame (or a
+  // later one, when a vsync comes late) has rendered, the FrameMeter's end-of-frame message among them, so a frame
+  // right after input measured the frame interval and any late vsync rather than its own work (worst frames ~10 ms
+  // for 1–5 ms of work, and now and then 17–24 ms: perf-spike-report.md in .superpowers/sdd/2026-11-08-flutter-
+  // desktop-3-parity). Off in test mode, the meter times only the work; one switch, as a second would replace it
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,DeferRendererTasksAfterInput')
 }
 
 /** the Brain: the person's `claude` CLI, or in test mode canned replies from tests/fixtures/brain/<FLUTTER_TEST_BRAIN

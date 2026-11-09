@@ -63,6 +63,23 @@ describe('frame meter', () => {
     release()
   })
 
+  it('a frame whose message is held back past the next frame ends where the next frame begins (its message is then ignored)', async () => {
+    const m = new FrameMeter()
+    const release = m.hold()
+    const busy = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms) { /* work */ } }
+    m.begin(0); m.end()
+    busy(3) // the frame's rendering, say
+    m.begin(8.3); m.end() // the next frame begins before the first one's message came
+    busy(10) // the first message is held back further still: it must not stretch the first frame
+    await new Promise((r) => setTimeout(r, 20))
+    const f = m.samples().frame
+    expect(f).toHaveLength(2) // one sample per frame, the late message not counted again
+    expect(f[0]).toBeGreaterThanOrEqual(3)
+    expect(f[0]).toBeLessThan(8)
+    expect(f[1]).toBeGreaterThanOrEqual(10) // the second frame's own message, after the busy 10 ms
+    release()
+  })
+
   it('a message posted before a reset is not counted after it', async () => {
     const m = new FrameMeter()
     const release = m.hold()

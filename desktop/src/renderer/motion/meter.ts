@@ -3,12 +3,18 @@
  * also uses a trace of every main-thread task (see tests/e2e/perf.spec.ts), which this meter cannot see.
  * - tick: the stage's own frame callback (camera, springs, card transforms and the link redraw), timed with
  *   performance.now();
- * - frame: from the start of that callback to the delivery of a MessageChannel message posted at its end. The
- *   message is a task, so it runs only after the frame's task is over: the other rAF callbacks, style, layout, paint
- *   and commit. A task that runs before the message (a replay timer, say) is counted in, so it errs high, never low.
- *   Each frame posts its own message carrying its own slot, so a slow frame whose message arrives after the next
- *   frame began is still measured from its own start (no sample is lost or attributed to another frame); messages on
- *   one port arrive in order. An epoch drops messages posted before the meter was last turned on;
+ * - frame: from the start of that callback to the delivery of a MessageChannel message posted at its end, or to the
+ *   start of the next frame's callback if that comes first. The message is a task, so it runs only after the frame's
+ *   task is over: the other rAF callbacks, style, layout, paint and commit. A task that runs before the message (a
+ *   replay timer, say) is counted in, so it errs high, never low. Right after a key or a click Chromium
+ *   (DeferRendererTasksAfterInput) holds the message back until after the next frame, or a later one, has rendered,
+ *   idle vsyncs in between: in a trace of the column perf case every frame over 6 ms was one of these, with 1–8 ms of
+ *   main-thread work in it (.superpowers/sdd/2026-11-08-flutter-desktop-3-parity/perf-spike-report.md). Test mode
+ *   turns that deferral off (main/index.ts); with it on, the next frame's callback still bounds the sample: it runs
+ *   only once this frame has rendered, so ending there never errs low. Each frame's message carries its own
+ *   sequence number, so a slow frame is still measured from its own start (no sample is lost or attributed to
+ *   another frame); messages on one port arrive in order. A frame already closed by the next frame's start, or begun
+ *   before the meter was last turned on or reset, ignores its message;
  * - interval: the gap between consecutive frames (rAF timestamps), for the observed frame rate.
  * Off unless someone holds it (`hold()`, released by the function it returns); the rings are allocated on first use,
  * and nothing is allocated per frame.
@@ -57,10 +63,12 @@ const summary = (xs: number[]) => ({ p50: quantile(xs, 0.5), p95: quantile(xs, 0
 export class FrameMeter {
   private on = false
   private holds = 0
-  private epoch = 0
   private t0 = 0
   private lastNow = -1
-  private slot = 0
+  /** frames ended (`end` posted their message) so far, and the first of them not yet sampled: the ones in between
+   *  are in flight */
+  private posted = 0
+  private done = 0
   private starts = new Float64Array(SLOTS)
   private ticks = new Ring()
   private frames = new Ring()
@@ -84,7 +92,7 @@ export class FrameMeter {
   private set(v: boolean): void {
     if (v === this.on) return
     this.on = v
-    this.epoch++
+    this.done = this.posted // a message already in flight belongs to a frame from before
     this.lastNow = -1
     if (v && !this.ch && typeof MessageChannel !== 'undefined') {
       this.ch = new MessageChannel()
@@ -98,6 +106,8 @@ export class FrameMeter {
     if (this.lastNow >= 0 && now > this.lastNow) this.intervals.push(now - this.lastNow)
     this.lastNow = now
     this.t0 = performance.now()
+    // the frames still in flight have rendered by now (this callback runs only after they did): they end here
+    while (this.done < this.posted) this.frames.push(this.t0 - this.starts[this.done++ % SLOTS])
   }
 
   /** the end of the stage's frame callback */
@@ -105,15 +115,20 @@ export class FrameMeter {
     if (!this.on) return
     this.ticks.push(performance.now() - this.t0)
     if (!this.ch) return
-    const k = this.slot++ % SLOTS
-    this.starts[k] = this.t0
-    // the message carries the epoch and the slot: a number, so nothing is allocated
-    this.ch.port2.postMessage(this.epoch * SLOTS + k)
+    // more than SLOTS frames in flight: the oldest ends now rather than read a start written over
+    if (this.posted - this.done >= SLOTS) this.frames.push(this.t0 - this.starts[this.done++ % SLOTS])
+    const seq = this.posted++
+    this.starts[seq % SLOTS] = this.t0
+    // the message carries the frame's sequence number: a number, so nothing is allocated
+    this.ch.port2.postMessage(seq)
   }
 
-  private rendered(tag: number): void {
-    if (!this.on || Math.floor(tag / SLOTS) !== this.epoch) return
-    this.frames.push(performance.now() - this.starts[tag % SLOTS])
+  private rendered(seq: number): void {
+    // a frame already ended by the next one's start, or from before the meter was turned on or reset
+    if (!this.on || seq < this.done) return
+    // messages arrive in order, so every frame before this one has been sampled already
+    this.done = seq + 1
+    this.frames.push(performance.now() - this.starts[seq % SLOTS])
   }
 
   reset(): void {
@@ -121,7 +136,7 @@ export class FrameMeter {
     this.frames.clear()
     this.intervals.clear()
     this.lastNow = -1
-    this.epoch++ // a message already in flight belongs to the samples just dropped
+    this.done = this.posted // a message already in flight belongs to the samples just dropped
   }
 
   /** stats over the last `k` frames (all kept frames when omitted) */
