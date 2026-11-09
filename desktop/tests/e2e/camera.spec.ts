@@ -322,13 +322,52 @@ test('the camera after every change: every row of the transition table, then Eri
     drawn = (await page.locator('.n.drawing').getAttribute('data-id'))!
   })
   const drawnH = await page.locator(`.n[data-id="${drawn}"]`).evaluate((e) => e.getBoundingClientRect().height)
-  await row('the drawing lands and the card grows (a change to the card): no move while it is in view', 'still', () =>
-    page.waitForFunction((id) => {
+  // still while the grown card stays in view; one glide only when it grew past the visible area's edge (where the
+  // card sits depends on the board's layout: Plan 3's code cards, with their ▶ run line, are taller)
+  let drawCam: { x: number; y: number; s: number } | null = null
+  await row('the drawing lands and the card grows (a change to the card): no move while it is in view, one glide only if it grew out of view', 'any', async () => {
+    drawCam = await page.evaluate(() => { const c = window.__test!.camera(); return { x: c.x, y: c.y, s: c.s } })
+    await page.waitForFunction((id) => {
       const el = document.querySelector(`.n[data-id="${id}"]`)
       return !!el && !el.classList.contains('drawing') && !!el.querySelector('svg.ink circle')
-    }, drawn, { timeout: 15000 }).then(() => {}))
+    }, drawn, { timeout: 15000 })
+  })
+  if (log.at(-1)!.moved > 0.5) {
+    // the grown card, seen from where the camera stood when the drawing landed, was cut by the visible area
+    const wasOut = await page.evaluate(([id, b]) => {
+      const c = window.__test!.camera()
+      const r = document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
+      const at = (sx: number, sy: number) => [((sx - c.x) / c.s) * b.s + b.x, ((sy - c.y) / c.s) * b.s + b.y]
+      const [x0, y0] = at(r.left, r.top)
+      const [x1, y1] = at(r.right, r.bottom)
+      const a = c.area
+      return x0 < a.x - 1 || y0 < a.y - 1 || x1 > a.x + a.w + 1 || y1 > a.y + a.h + 1
+    }, [drawn, drawCam!] as const)
+    expect.soft(wasOut, 'the drawing\'s glide: the grown card had left the view').toBe(true)
+  }
   expect.soft(await page.locator(`.n[data-id="${drawn}"]`).evaluate((e) => e.getBoundingClientRect().height), 'the figure made the card taller').toBeGreaterThan(drawnH + 20)
   expect.soft(await page.evaluate(() => window.__test!.camera().subject), 'the diagram card is still the subject').toBe(drawn)
+
+  // a run (Plan 3 Task 1): ▶ run on a code card is the person's change to that card (subject: the card); `running…`
+  // and then its output grow the card: no move while it is in view
+  await page.locator('.n[data-id="P"]').click()
+  let ran = ''
+  const codeIds = () => page.locator('.n.card.code').evaluateAll((es) => es.map((e) => (e as HTMLElement).dataset.id!))
+  const codeCards = await codeIds()
+  await row('write a code attempt (⌘↵ places it)', 'any', async () => {
+    await page.locator('#pen').click()
+    await page.locator('#pen').fill('for k in range(3):\n    print(k * k)')
+    await page.keyboard.press('Meta+Enter')
+    await expect(page.locator('.n.card.code')).toHaveCount(codeCards.length + 1)
+    ran = (await codeIds()).find((id) => !codeCards.includes(id))!
+  })
+  const ranH = await page.locator(`.n[data-id="${ran}"]`).evaluate((e) => e.getBoundingClientRect().height)
+  await row('run the code card: running…, then its output grows the card (a change to the card): no move while it is in view', 'still', async () => {
+    await page.locator(`.n[data-id="${ran}"] button.run`).click()
+    await expect(page.locator(`.n[data-id="${ran}"] .out`)).toHaveText('0\n1\n4', { timeout: 10000 })
+  })
+  expect.soft(await page.locator(`.n[data-id="${ran}"]`).evaluate((e) => e.getBoundingClientRect().height), 'the output made the card taller').toBeGreaterThan(ranH + 20)
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject), 'the code card is the subject').toBe(ran)
 
   // write on the problem
   await page.locator('.n[data-id="P"]').click()

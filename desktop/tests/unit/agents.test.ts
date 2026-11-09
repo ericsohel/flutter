@@ -764,6 +764,30 @@ describe('Agents: the Visualizer and drawings', () => {
     agents.dispose()
   })
 
+  it('a run raises the coach\'s ran event and asks the Visualizer again (a picture not drawn yet)', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const code = 'seen = set()\nfor x in [2, 7, 11]:\n    seen.add(x)\nprint(seen)'
+    const a = await write(code, 'attempt')
+    expect(roles(brain)).toEqual(['coach', 'visual'])
+    brain.reply(brain.calls[0], EMPTY)
+    await settle()
+    // the person runs it while the first picture is still being asked for
+    s.beginStep()
+    s.apply({ t: 5, op: 'run', id: a.id! })
+    s.apply({ t: 6, op: 'out', id: a.id!, out: '{2, 11, 7}' })
+    await settle()
+    expect(roles(brain)).toEqual(['coach', 'visual', 'coach'])
+    expect(brain.calls[2].prompt).toContain('ran #' + a.id)
+    expect(brain.calls[2].prompt).toContain('{2, 11, 7}')
+    // that picture fails: the run's ask goes next, on the run's step, with the output on the board
+    brain.fail(brain.calls[1], 'failed')
+    await settle()
+    expect(roles(brain)).toEqual(['coach', 'visual', 'coach', 'visual'])
+    expect(brain.calls[3].opts.step).toBe(s.currentStep())
+    expect(brain.calls[3].prompt).toContain('it ran and printed: {2, 11, 7}')
+    agents.dispose()
+  })
+
   it('one picture call at a time: a newer idea replaces the queued one, a drawing goes first and cuts a running picture short', async () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
     const a = await write(IDEA, 'observation')

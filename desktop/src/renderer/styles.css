@@ -162,6 +162,10 @@ body {
 .card pre { margin: 0; font: 400 13px/1.6 var(--mono); background: var(--codebg); border-left: 2px solid var(--ink); padding: 5px 12px; border-radius: 2px; white-space: pre; }
 .card pre span { display: block; }
 .card pre span.redl { color: var(--red); text-decoration: underline wavy var(--red) 1px; text-underline-offset: 3px; }
+.card .acts { display: flex; gap: 12px; margin-top: 4px; }
+.card .acts button { all: unset; cursor: pointer; font: 400 12px var(--sans); color: var(--ink2); text-decoration: underline 1px var(--rule); text-underline-offset: 3px; }
+.card .acts button:hover, .card .acts button:focus-visible { color: var(--ink); text-decoration-color: var(--ink); }
+.card .acts button:disabled { cursor: default; color: var(--ink3); text-decoration-color: var(--rule); }
 .card .out { font: 400 12.5px/1.5 var(--mono); color: var(--ink2); margin-top: 4px; white-space: pre-wrap; max-width: 320px; }
 .card .out.err { color: var(--red); }
 .card.answer .tx { font-weight: 500; }

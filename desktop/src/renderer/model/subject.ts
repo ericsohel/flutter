@@ -26,6 +26,10 @@ export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op ===
  * A drawing (Task 7) is a `fig` op on the diagram card's step, ranked below the card itself: the card grows when its
  * figure lands, a change with no new subject (camera row "a drawing lands": no move while the card is in view, never
  * breaking a hold). The Visualizer's `livefig` is an agent op shown in Flutter's margin: no card changes size.
+ *
+ * A run (Plan 3 Task 1) is the person's change to a code card: `run`, then `out` on the same step, each with that
+ * card as the subject (camera row "run a code card": `running…` and then the output grow the card; no move while it
+ * is in view, one glide only if the grown card left the view).
  */
 export function opSubject(op: Op): { id: string; rank: number; adds: boolean } | null {
   switch (op.op) {

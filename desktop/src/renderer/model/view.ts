@@ -187,6 +187,8 @@ export class BoardStage {
 
   /** a card was clicked (not a button on it) */
   onPick: ((id: string) => void) | null = null
+  /** a code card's `▶ run` was clicked */
+  onRun: ((id: string) => void) | null = null
 
   /** ring the Pen's target */
   select(id: string | null): void {
@@ -214,6 +216,13 @@ export class BoardStage {
   /** the diagram cards waiting on their drawing show `drawing…` */
   drawing(ids: ReadonlySet<string>): void {
     this.view.setDrawing(ids)
+  }
+
+  /** the code cards running show `running…` (a content change: they are measured and laid out again) */
+  running(ids: ReadonlySet<string>): void {
+    this.view.setRunning(ids)
+    this.linksDirty = true
+    this.needLayout = true
   }
 
   dispose(): void {
@@ -396,8 +405,13 @@ export class BoardStage {
     })
     on(this.world, 'click', (e: MouseEvent) => {
       const t = e.target as Element
-      if (t.closest?.('button, a')) return
       const id = (t.closest?.('.n') as HTMLElement | null)?.dataset.id
+      const run = t.closest?.('button.run') as HTMLButtonElement | null
+      if (run) {
+        if (id && !run.disabled) this.onRun?.(id)
+        return
+      }
+      if (t.closest?.('button, a')) return
       if (id) this.onPick?.(id)
     })
     on(window, 'keydown', (e: KeyboardEvent) => {

@@ -1,0 +1,41 @@
+{
+ "//": "run.spec (Plan 3 Task 1): the coach in turn. Coach 1: the problem. Coach 2: the first code card (u1), placed and not run (he asks what they expect). Coach 3: its run (the ran event: he speaks of what it printed). Every later call (the other cards and their runs): quiet. The Scribe, the Shape agent and the Visualizer: quiet.",
+ "delayMs": 40,
+ "scribe": [
+  "{\"skip\":true}"
+ ],
+ "shape": [
+  "{\"skip\":true}"
+ ],
+ "coach": [
+  "{\"phase\": null, \"moves\": [{\"do\": \"note\", \"about\": \"#P\", \"tone\": \"plain\", \"text\": \"Start small: what are the first few squares?\"}]}",
+  "{\"phase\": null, \"moves\": [{\"do\": \"note\", \"about\": \"#u1\", \"tone\": \"plain\", \"text\": \"Before you run it: what do you expect it to print?\"}]}",
+  "{\"phase\": null, \"moves\": [{\"do\": \"note\", \"about\": \"#u1\", \"tone\": \"warmer\", \"text\": \"It ran and printed 0, 1 and 4: was that what you expected?\"}]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}",
+  "{\"phase\":null,\"moves\":[]}"
+ ],
+ "visual": [
+  "{\"skip\":true}"
+ ],
+ "draw": [
+  "{\"skip\":true}"
+ ]
+}

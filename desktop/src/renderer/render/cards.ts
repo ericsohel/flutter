@@ -17,6 +17,7 @@ import { localShape } from '../layout/shapes'
 import type { Box } from '../motion/camera'
 import type { Placed } from './links'
 import { esc, figHTML, rich } from './rich'
+import { RUNNING, shownOut } from '../model/runs'
 
 export const GLYPH: Record<Kind, string> = {
   answer: '●', example: '◇', observation: '–', conjecture: '△', attempt: '→', check: '✓', counter: '×', reframing: '↻', diagram: '◫'
@@ -60,11 +61,11 @@ function ideasOf(st: BoardState): Map<string, BoardNode[]> {
 }
 
 /** everything markup() reads from a node (and its question's ideas) */
-function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[]): string {
+function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean): string {
   const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
   return JSON.stringify([
     n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.corrected, n.fig,
-    n.shapeMine, shape, n.type === 'q' && st.phase === 'back'
+    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running
   ])
 }
 
@@ -72,8 +73,9 @@ function sigHTML(ch: string | undefined): string {
   return ch ? '<i class="sig">' + esc(ch) + '</i>' : ''
 }
 
-/** the element's markup and classes (a port of the prototype's problem / question / idea) */
-export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls: string; html: string } {
+/** the element's markup and classes (a port of the prototype's problem / question / idea). A code card has its
+ *  `▶ run` link and its output line (empty until it ran; `running…` while it runs, the link waiting) */
+export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false): { cls: string; html: string } {
   if (n.type === 'P') {
     return {
       cls: 'problem',
@@ -104,7 +106,8 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[]): { cls:
   const code = n.src != null
   const body = code
     ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (esc(l) || ' ') + '</span>').join('') + '</pre>' +
-      (n.out != null ? '<div class="out' + (n.err ? ' err' : '') + '">' + esc(n.out) + '</div>' : '')
+      '<div class="acts"><button type="button" class="run"' + (running ? ' disabled' : '') + '>▶ run</button></div>' +
+      '<div class="out' + (n.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : n.out != null ? shownOut(n.out) : '') + '</div>'
     : kind === 'diagram' ? '' : '<div class="tx" dir="auto">' + rich(text) + '</div>'
   const fig = n.fig
     ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter')
@@ -133,6 +136,10 @@ export class BoardView {
   private tidy: ReadonlySet<string> = new Set()
   /** the diagram cards waiting on their drawing (marked `drawing…`) */
   private drawingIds: ReadonlySet<string> = new Set()
+  /** the code cards running (their output line says `running…`) */
+  private runningIds: ReadonlySet<string> = new Set()
+  /** the state last rendered (a run's mark re-renders from it) */
+  private last: BoardState | null = null
 
   constructor(private root: HTMLElement) {
     this.ro = new ResizeObserver((entries) => {
@@ -152,6 +159,7 @@ export class BoardView {
   }
 
   render(st: BoardState): void {
+    this.last = st
     const ideas = ideasOf(st)
     const seen = new Set<string>()
     const touched: Card[] = []
@@ -171,11 +179,12 @@ export class BoardView {
         touched.push(c)
       }
       const ks = ideas.get(id) ?? []
-      const key = contentKey(n, st, ks)
+      const run = this.runningIds.has(id)
+      const key = contentKey(n, st, ks, run)
       if (key !== c.key) {
         c.key = key
         touched.push(c)
-        const m = markup(n, st, ks)
+        const m = markup(n, st, ks, run)
         c.mcls = m.cls
         if (m.html !== c.html) {
           c.el.innerHTML = m.html
@@ -237,6 +246,13 @@ export class BoardView {
       const c = this.cards.get(id)
       if (c) this.restyle(c)
     }
+  }
+
+  /** mark the code cards running: their output line says `running…` (content: the card is measured again, as
+   *  when the output lands) */
+  setRunning(ids: ReadonlySet<string>): void {
+    this.runningIds = new Set(ids)
+    if (this.last) this.render(this.last)
   }
 
   private restyle(c: Card): void {

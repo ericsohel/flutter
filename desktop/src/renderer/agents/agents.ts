@@ -281,8 +281,13 @@ export class Agents {
     if (strike) this.shapeSoon(this.session.state.nodes.get(strike.id)?.parent, step)
     const close = ops.find((o): o is Extract<Op, { op: 'close' }> => o.op === 'close')
     if (close) return this.closed(close.id, step)
+    // a run's output (Plan 3 Task 1): the coach's `ran` event, and the Visualizer asked about the idea again (the
+    // prototype's visualize() after runCard, L681: drawn only if it has no picture yet, once per idea)
     const out = ops.find((o): o is Extract<Op, { op: 'out' }> => o.op === 'out')
-    if (out) return this.coach({ type: 'ran', id: out.id }, step)
+    if (out) {
+      this.coach({ type: 'ran', id: out.id }, step)
+      this.picture({ role: 'visual', id: out.id, step })
+    }
   }
 
   /** L403-411: a claim folds its question; once the fold has settled Flutter speaks: `closed` while other questions

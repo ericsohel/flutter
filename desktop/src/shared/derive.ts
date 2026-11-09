@@ -14,6 +14,11 @@ const CODE_START =
 /** Code is code by its shape (ported from the prototype's isCode). */
 export const isCode = (t: string): boolean => /\n/.test(t) || CODE_START.test(t)
 
+/** a code card's language, by its shape (the prototype's isJs, L678): JavaScript when it looks like it and has no
+ *  Python `def` or `print(`; else Python. Not stored: the same source always runs the same way */
+export const langOf = (src: string): 'py' | 'js' =>
+  /=>|console\.|\b(let|const|var|function)\s/.test(src) && !/\bdef\s|\bprint\(/.test(src) ? 'js' : 'py'
+
 /**
  * The board is an op log; this folds it into the board state.
  * Pure, and never throws: an op that references a missing id (or is unknown) is skipped.
@@ -120,7 +125,9 @@ function apply(s: BoardState, o: Op): void {
     }
     case 'suggest':
     case 'run':
-      return // transient prompts / actions: no lasting state
+      // transient prompts / actions: no lasting state. A run's `running…` is the page's own (render/cards.ts
+      // setRunning), never derived: a stored or replayed `run` shows nothing until its `out`
+      return
     case 'think': {
       const n = get(o.at) ?? get('P')
       if (!n) return

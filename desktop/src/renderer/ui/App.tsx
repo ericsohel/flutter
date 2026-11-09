@@ -10,6 +10,7 @@ import { BoardList } from './BoardList'
 import { lastTarget } from './boards'
 import { frameMeter } from '../motion/meter'
 import { Agents, type AgentsStatus } from '../agents/agents'
+import { CodeRuns } from '../model/runs'
 import { Dock } from './Dock'
 import twoSum from '../../../resources/demos/two-sum.json'
 
@@ -54,6 +55,10 @@ export function App() {
     const offTidy = agents.onTidying((ids) => stage.tidying(ids))
     const offDrawing = agents.onDrawing((ids) => stage.drawing(ids))
     const offStatus = agents.onStatus((s) => setStatus(s))
+    // a code card's ▶ run: main runs it (python3 or a JavaScript process); its output lands on the run's step
+    const runs = new CodeRuns(session, window.flutter)
+    const offRunning = runs.onRunning((ids) => stage.running(ids))
+    stage.onRun = (id) => { runs.run(id) }
     setStage(stage)
     setAgents(agents)
     // typing or touching the board: Resting ends, the idle clock starts again
@@ -129,6 +134,8 @@ export function App() {
       offTidy()
       offDrawing()
       offStatus()
+      offRunning()
+      runs.dispose()
       agents.dispose()
       setAgents(null)
       setStage(null)
