@@ -5,7 +5,7 @@
  * closable L730-731, habits L733-760. The prompt text is copied, not reworded.
  */
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
-import { boardText, eventText, plainText, type CoachEvent } from './board'
+import { boardText, eventText, plainText, type CoachEvent, type FailedRun } from './board'
 import { hasInternalId, leakFree, noteGuard, normFig, parseReply, worthDrawing } from './guards'
 import { FIGFMT, OWN_WORDS } from './prompts'
 import { trim } from '../pen/label'
@@ -23,13 +23,14 @@ const kidsOf = (st: BoardState, id: string): BoardNode[] =>
   st.order.map((k) => st.nodes.get(k)).filter((n): n is BoardNode => !!n && n.parent === id && n.vis)
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 
-/** L708-714: the coach prompt, with Flutter's last 4 notes ("Flutter already said") */
-export function coachRequest(ev: CoachEvent, st: BoardState, lastNotes: string[]): string {
+/** L708-714: the coach prompt, with Flutter's last 4 notes ("Flutter already said") and the editor's failed runs
+ *  (Plan 3 Task 4a: context, never a fix) */
+export function coachRequest(ev: CoachEvent, st: BoardState, lastNotes: string[], failed: readonly FailedRun[] = []): string {
   const said = lastNotes.slice(-4).map((t) => '"' + String(t).replace(/\s+/g, ' ').slice(0, 90) + '"').join('; ')
   return 'You are Flutter, a small ink butterfly who coaches on a learning board. Persona: Pólya + Po-Shen Loh + von Neumann + a Jane Street quant: very sharp, humble, warm, brief.\n' +
     'The learner must feel they discovered the idea themselves. Never give the answer and never say where it lies. ' + OWN_WORDS + ' Give only local slope ("warmer"/"colder") and Pólya questions: the unknown, the data, a smaller case, a related problem, a picture, check the result, look back. One rung at a time. Silence is fine.\n' +
     'Phase now: ' + st.phase + '. gathering: ask for the unknown and examples, no red pen. exploring: warmer/colder on attempts. building: the red pen is awake for real errors (give a failing test, not the fix). back: what was key, where else it works.\n' +
-    'The board (questions organise ideas; each idea serves a question):\n' + boardText(st) + '\n\nFlutter already said: ' + (said || 'nothing') + '\n\nEvent: ' + eventText(ev, st) + '\n\n' +
+    'The board (questions organise ideas; each idea serves a question):\n' + boardText(st, failed) + '\n\nFlutter already said: ' + (said || 'nothing') + '\n\nEvent: ' + eventText(ev, st) + '\n\n' +
     'Reply with only JSON {"phase":null,"moves":[]}. "phase": a new phase name only if the work has clearly moved on. "moves": 0 to 2 of:\n' +
     '{"do":"note","about":"#id","text":"<=25 words, may use $latex$","tone":"warmer"|"colder"|"plain","picture":false} (set picture true only when seeing that card picture beside your words really helps)\n{"do":"redpen","about":"#id","line":"the exact wrong line","text":"<=16 words: a test or counterexample that breaks it"}\n' +
     '{"do":"sketch","about":"#id","figure":FIG} (a picture of what they already wrote, never a reveal)\n{"do":"insight","about":"#id"} (they just had a key idea)\n{"do":"suggest_close","q":"#id","claim":"their answer in <=14 words, in their own words"} (only when they have effectively answered that question; #id must be an open question, never #P; also write a note)\n' + FIGFMT

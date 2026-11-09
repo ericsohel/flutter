@@ -27,7 +27,7 @@ import type { AskResult, FlutterBrainApi } from '../../shared/api'
 import type { BoardState, Op } from '../../shared/types'
 import type { BoardSession, Rewind } from '../model/session'
 import { isAgentOp } from '../model/subject'
-import type { CoachEvent } from './board'
+import type { CoachEvent, FailedRun } from './board'
 import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
 import { scribeAsked, scribeOps, scribeRequest, scribeRuns } from './scribe'
@@ -115,6 +115,9 @@ export class Agents {
   private offs: Array<() => void> = []
   /** the line the Pen just sent, as typed (the Scribe sees it before the Pen's tidy) */
   private lastSent: string | null = null
+  /** the editor's failed runs since its last clean run, and the board they were on */
+  private failed: FailedRun[] = []
+  private failedBoard: string | null = null
   private now: () => number
   private onSelect: (id: string) => void
 
@@ -151,6 +154,27 @@ export class Agents {
     if (this.disposed || !this.active() || !s.state.nodes.has('P')) return
     this.poke()
     this.coach({ type: 'hint', ...(on && on !== 'P' && s.state.nodes.has(on) ? { id: on } : {}) }, s.currentStep())
+  }
+
+  /** the editor ran the learner's code (Plan 3 Task 4a). A failed run is kept as context for Flutter (the last 3 since
+   *  the last clean run, on this board): his prompt shows them, and he never writes the fix. A clean run clears them.
+   *  Nothing is asked of him here: he reads them on his next turn (a hint, a placed card) */
+  editorRan(src: string, r: { err?: string; line?: number }): void {
+    const b = this.session.boardId
+    if (b !== this.failedBoard) {
+      this.failed = []
+      this.failedBoard = b
+    }
+    if (!r.err) {
+      this.failed = []
+      return
+    }
+    this.failed = [...this.failed, { src, err: r.err, ...(r.line ? { line: r.line } : {}) }].slice(-3)
+  }
+
+  /** the editor's failed runs Flutter sees (this board's) */
+  get failedRuns(): readonly FailedRun[] {
+    return this.session.boardId === this.failedBoard ? this.failed : []
   }
 
   /** the person is here (typing in the Pen, touching the board): Resting ends, the idle clock starts again (L985-988) */
@@ -477,7 +501,7 @@ export class Agents {
     const notes = st.notes.map((n) => n.text).filter(Boolean)
     let r: AskResult
     try {
-      r = await this.brain.ask(id, 'coach', coachRequest(ev, st, notes), { board, step, stream: true })
+      r = await this.brain.ask(id, 'coach', coachRequest(ev, st, notes, this.failedRuns), { board, step, stream: true })
     } catch {
       r = { ok: false, code: 'failed' }
     }

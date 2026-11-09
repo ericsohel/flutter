@@ -68,6 +68,11 @@ export interface BoardNode {
   orig?: string
   sig?: string
   folded?: string[]
+  /** a code card's earlier versions, oldest first (Plan 3 Task 4a): a code card that `corrects` another folds it
+   *  behind it (they are hidden; the card shows `N earlier versions`) */
+  versions?: string[]
+  /** this code card is an earlier version, folded behind that card */
+  versionOf?: string
   /** when the card was written (its idea op's t) */
   t?: number
   vis: boolean

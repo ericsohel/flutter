@@ -131,3 +131,43 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
     return at !== from ? { target: from, id, movedFrom: from } : { target: from, id }
   }
 }
+
+/** a run's result as the card's `out` op holds it (null: placed without a run) */
+export type PlacedRun = { out: string; err: boolean } | null
+
+/**
+ * Code from the editor (Plan 3 Task 4a): one step that places the attempt on `on` as `place` does (a red-penned
+ * attempt there is still corrected and struck), then, when it ran, `run` and `out` on that same step, so the card
+ * lands with its output (as a run of a card does, model/runs.ts).
+ */
+export function placeCode(s: PlaceSession, src: string, on: string, run: PlacedRun, now: number = Date.now()): Placed {
+  const code = src.replace(/\s+$/, '')
+  const r = place(s, code, 'attempt', on, now)
+  if (r.id && run) {
+    s.apply({ t: now, op: 'run', id: r.id })
+    s.apply({ t: now, op: 'out', id: r.id, out: run.out, err: run.err })
+  }
+  return r
+}
+
+/**
+ * A new version of code card `old` (Plan 3 Task 4a): one step, an `attempt` on the old card's question, `rel corrects`
+ * to the old card (derive folds it behind the new one, with its own earlier versions: `N earlier versions`), then the
+ * run's `run` and `out`. No new op type.
+ */
+export function placeVersion(s: PlaceSession, src: string, old: string, run: PlacedRun, now: number = Date.now()): Placed {
+  const st0 = s.state
+  const o = st0.nodes.get(old)
+  const on = o?.parent && st0.nodes.has(o.parent) ? o.parent : 'P'
+  if (!o || o.src == null || !o.vis) return placeCode(s, src, on, run, now)
+  const code = src.replace(/\s+$/, '')
+  const id = nextId(st0, s.usedIds?.() ?? [])
+  s.beginStep()
+  s.apply({ t: now, op: 'idea', id, on, kind: 'attempt', text: code, fig: null })
+  s.apply({ t: now, op: 'rel', a: id, b: old, t2: 'corrects' })
+  if (run) {
+    s.apply({ t: now, op: 'run', id })
+    s.apply({ t: now, op: 'out', id, out: run.out, err: run.err })
+  }
+  return { target: on, id }
+}

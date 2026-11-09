@@ -18,10 +18,9 @@ import type { Box } from '../motion/camera'
 import type { Placed } from './links'
 import { esc, figHTML, rich } from './rich'
 import { RUNNING, shownOut } from '../model/runs'
+import { GLYPH } from './glyphs'
 
-export const GLYPH: Record<Kind, string> = {
-  answer: '●', example: '◇', observation: '–', conjecture: '△', attempt: '→', check: '✓', counter: '×', reframing: '↻', diagram: '◫'
-}
+export { GLYPH }
 const SHAPE_GLYPH = { fan: '⌒', chain: '⋯', stack: '≡', split: '∣' } as const
 /** how long a hidden card takes to fade out before its element is removed (the prototype's .9 s) */
 const FADE_MS = 900

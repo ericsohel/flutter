@@ -90,7 +90,16 @@ function apply(s: BoardState, o: Op): void {
       if (!a || !b || s.links.some((l) => l.a === o.a && l.b === o.b && l.t === o.t2)) return
       addLink(s, { a: o.a, b: o.b, t: o.t2 })
       if (o.t2 === 'refutes' && b.type === 'i') b.refuted = true
-      if (o.t2 === 'corrects' && b.type === 'i') b.corrected = true
+      if (o.t2 === 'corrects' && b.type === 'i') {
+        b.corrected = true
+        // a new version of a code card (the editor, Plan 3 Task 4a): the old one folds behind it, with its own
+        // earlier versions. A struck card is the red pen's correction, shown as it was (and see `strike`)
+        if (a.type === 'i' && a.src != null && b.src != null && b.vis && !b.struck && !b.versionOf) {
+          a.versions = [...(a.versions ?? []), ...(b.versions ?? []), b.id]
+          b.vis = false
+          b.versionOf = a.id
+        }
+      }
       return
     }
     case 'sig': {
@@ -100,7 +109,18 @@ function apply(s: BoardState, o: Op): void {
     }
     case 'strike': {
       const n = get(o.id)
-      if (n) n.struck = true
+      if (!n) return
+      n.struck = true
+      // the red pen's correction (place.ts, and recordings) writes `rel corrects` and then strikes the old attempt in
+      // the same instant: that is a struck card, shown, not a folded version
+      const v = n.versionOf ? get(n.versionOf) : undefined
+      if (v) {
+        const mine = new Set([n.id, ...(n.versions ?? [])])
+        v.versions = v.versions?.filter((x) => !mine.has(x))
+        if (!v.versions?.length) delete v.versions
+        n.vis = true
+        delete n.versionOf
+      }
       return
     }
     case 'close': {

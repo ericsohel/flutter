@@ -38,8 +38,26 @@ const nodesOf = (st: BoardState): BoardNode[] => {
 
 export const problemText = (st: BoardState): string => st.nodes.get('P')?.text ?? ''
 
-/** L696-697: every card, one per line: `#id kind on #parent (flags): text`, with what its code printed */
-export function boardText(st: BoardState): string {
+/** a run of the editor's code that failed (Plan 3 Task 4a): it never reached the board */
+export interface FailedRun { src: string; err: string; line?: number }
+
+/** L696-697: every card, one per line: `#id kind on #parent (flags): text`, with what its code printed. New in the
+ *  desktop (Plan 3 Task 4a): the editor's failed runs since its last clean one, after the board, so Flutter sees them
+ *  as context; he never writes the fix */
+export function boardText(st: BoardState, failed: readonly FailedRun[] = []): string {
+  return [cardLines(st), ...failedLines(failed)].join('\n')
+}
+
+function failedLines(failed: readonly FailedRun[]): string[] {
+  if (!failed.length) return []
+  return [
+    'Runs in the editor that failed (not on the board; the learner is fixing them: never write, name or hint the fix):',
+    ...failed.map((f) => '- ' + (f.line ? 'line ' + f.line + ' · ' : '') + f.err.slice(0, 200) + ', in:\n' +
+      f.src.slice(0, 400).split('\n').map((l) => '   ' + l).join('\n'))
+  ]
+}
+
+function cardLines(st: BoardState): string {
   return nodesOf(st)
     .map((n) =>
       n.type === 'P'
