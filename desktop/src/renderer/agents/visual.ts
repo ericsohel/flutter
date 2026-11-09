@@ -23,6 +23,15 @@ export const SKIP_CLAUSE = '\nIf this idea has no structure worth drawing (a set
 /** L858: the key a live picture is kept under: the card and the text it was drawn for */
 export const liveKey = (n: BoardNode): string => 'i:' + n.id + ':' + (n.claim || n.text || '')
 
+/** an idea that may get the Visualizer's picture: L889's filter (not struck, refuted, a counterexample, a check or
+ *  red-penned), worth drawing (L854), and not a diagram (drawn on its own card) or an answer (never drawn, L959) */
+export const mayLead = (n: BoardNode | undefined | null): boolean =>
+  !!n && n.type === 'i' && n.kind !== 'diagram' && n.kind !== 'answer' && !n.struck && !n.refuted && n.kind !== 'counter' && n.kind !== 'check' && !n.redpen && worthDrawing(n)
+
+/** the idea the Visualizer would draw now: the newest that may lead (a question, diagram, answer, counterexample or
+ *  short line written since does not take the lead from it, as the ask may wait behind another picture) */
+export const visualLead = (st: BoardState): string | null => leadIdea(st, mayLead)?.id ?? null
+
 /** L974: what a "draw …" line asks for */
 export const diagramDesc = (text: string): string => String(text).replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i, '')
 
@@ -30,16 +39,13 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 
 /**
  * L889-892 with L842: the Visualizer's prompt for card `ideaId`, or null when it is not to be asked: the card is not
- * worth drawing (L854), it is not the newest idea that may lead (L889's filter: not struck, refuted, a
- * counterexample, a check or red-penned; diagrams and answers aside), it has a built-in picture (its own `fig`; Plan 3 brings
+ * worth drawing (L854), it is not the newest idea that may lead (`visualLead`), it has a built-in picture (its own `fig`; Plan 3 brings
  * the rest of the prototype's ideaFig), or a live picture is already kept for its text.
  */
 export function visualRequest(st: BoardState, ideaId: string): string | null {
   const n = st.nodes.get(ideaId)
   if (!n || !worthDrawing(n) || n.fig) return null
-  // the newest idea that may lead: a diagram (drawn on its own card), an answer (never drawn, L959) or a question
-  // written since does not count, as the ask may wait behind another picture
-  if (leadIdea(st, (m) => m.type === 'i' && m.kind !== 'diagram' && m.kind !== 'answer')?.id !== ideaId) return null
+  if (visualLead(st) !== ideaId) return null
   if (st.liveFigs[liveKey(n)]) return null
   return 'You are the Visualizer on a learning board where a learner is discovering a solution themselves. Draw their latest idea as one small ink picture that sits under it on the board.\n' + DRAW_RULES +
     '\nProblem: "' + problemText(st) + '"\nThe idea (' + (n.kind || 'claim') + '): "' + trim(n.src || n.claim || n.text || '', 600) + '"\nBoard:\n' + boardText(st) + '\n' + stillOpen(st) +

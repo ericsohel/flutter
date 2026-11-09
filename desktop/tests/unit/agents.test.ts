@@ -794,6 +794,78 @@ describe('Agents: the Visualizer and drawings', () => {
     agents.dispose()
   })
 
+  it('a counter written while an earlier idea\'s picture waits → the earlier idea is still drawn', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const pic = () => brain.calls.filter((x) => x.role === 'visual')
+    await write('draw the pairs as arcs', 'diagram') // a drawing runs: the idea's picture queues behind it
+    const a = await write(IDEA, 'observation')
+    const step = s.currentStep()
+    await write('3 and 3 fails when the target is 6', 'counter') // cannot lead
+    await write('ok then', 'observation') // a short line cannot lead either
+    expect(pic()).toEqual([])
+    brain.reply(brain.calls.find((c) => c.role === 'draw')!, '{"skip":true}')
+    await settle()
+    expect(pic()).toHaveLength(1)
+    expect(pic()[0].prompt).toContain('The idea (observation): "' + IDEA + '"')
+    expect(pic()[0].opts.step).toBe(step)
+    brain.reply(pic()[0], FIG)
+    await settle()
+    expect(Object.keys(s.state.liveFigs)).toEqual(['i:' + a.id + ':' + IDEA])
+    agents.dispose()
+  })
+
+  it('a newer leading idea replaces the queued one', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const pic = () => brain.calls.filter((x) => x.role === 'visual')
+    await write('draw the pairs as arcs', 'diagram')
+    await write(IDEA, 'observation')
+    const b = await write('And the partner is the target minus the number itself', 'observation')
+    const step = s.currentStep()
+    brain.reply(brain.calls.find((c) => c.role === 'draw')!, '{"skip":true}')
+    await settle()
+    expect(pic()).toHaveLength(1)
+    expect(pic()[0].prompt).toContain('The idea (observation): "And the partner is the target minus the number itself"')
+    expect(pic()[0].opts.step).toBe(step)
+    brain.reply(pic()[0], FIG)
+    await settle()
+    expect(Object.keys(s.state.liveFigs)).toEqual(['i:' + b.id + ':And the partner is the target minus the number itself'])
+    expect(pic()).toHaveLength(1) // the older idea's ask was replaced, not sent after
+    agents.dispose()
+  })
+
+  it('the queued idea struck before its picture starts: the lead as it is then is drawn, unless already answered', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const pic = () => brain.calls.filter((x) => x.role === 'visual')
+    await write('draw the pairs as arcs', 'diagram') // a drawing runs: both pictures wait
+    const a = await write(IDEA, 'observation')
+    const b = await write('And the partner is the target minus the number itself', 'observation') // replaces a's job
+    s.beginStep()
+    s.apply({ t: Date.now(), op: 'strike', id: b.id! })
+    await settle()
+    brain.reply(brain.calls.find((c) => c.role === 'draw')!, '{"skip":true}')
+    await settle()
+    // the queued job asks about the lead now: the first idea (b is struck)
+    expect(pic()).toHaveLength(1)
+    expect(pic()[0].prompt).toContain('The idea (observation): "' + IDEA + '"')
+    brain.reply(pic()[0], '{"skip":true}')
+    await settle()
+    agents.dispose()
+  })
+
+  it('an idea the Visualizer already answered (a skip too) is not asked again when it leads again', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const pic = () => brain.calls.filter((x) => x.role === 'visual')
+    await write(IDEA, 'observation') // its picture runs
+    const b = await write('And the partner is the target minus the number itself', 'observation') // queued
+    s.beginStep()
+    s.apply({ t: Date.now(), op: 'strike', id: b.id! })
+    await settle()
+    brain.reply(pic()[0], '{"skip":true}')
+    await settle()
+    expect(pic()).toHaveLength(1) // the lead is the first idea again, and it was answered
+    agents.dispose()
+  })
+
   it('a queued picture whose step is undone is never asked, even after a redo', async () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
     await write(IDEA, 'observation') // its picture runs

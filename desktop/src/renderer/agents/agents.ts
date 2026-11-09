@@ -29,7 +29,7 @@ import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
 import { scribeOps, scribeRequest, scribeRuns } from './scribe'
 import { shapeEligible, shapeOps, shapeRequest } from './shape'
-import { diagramDesc, drawOps, drawRequest, liveKey, visualOps, visualRequest } from './visual'
+import { diagramDesc, drawOps, drawRequest, liveKey, mayLead, visualLead, visualOps, visualRequest } from './visual'
 import { tidy } from '../pen/sniff'
 
 /** a claim closes a question: Flutter speaks after the fold has settled (L409) */
@@ -98,6 +98,8 @@ export class Agents {
   /** pictures: one call at a time (the lowest priority in main too), the drawings first, then the newest idea's */
   private picQueue: PicJob[] = []
   private picRun: Call | null = null
+  /** the ideas (by live-picture key) the Visualizer already answered on this board, a skip included: never asked twice */
+  private picAnswered = new Set<string>()
   /** the diagram cards waiting on their drawing (they show `drawing…`), and the step each was asked on */
   private drawingIds = new Map<string, number>()
   private drawFns = new Set<(ids: ReadonlySet<string>) => void>()
@@ -330,6 +332,7 @@ export class Agents {
       }
       this.clearTimers(() => true)
       this.picQueue = []
+      this.picAnswered = new Set()
       if (this.picRun && this.picRun.board === e.board) this.picRun = null
       this.setDrawing(() => true)
       this.once = new Set()
@@ -590,15 +593,20 @@ export class Agents {
 
   // ---------- the Visualizer and drawings ----------
 
-  /** queue a picture: a drawing goes before the ideas' pictures (the person asked for it), and an idea's picture
-   *  replaces one still queued (only the newest idea can lead, L889). Online only: offline the Pen's own figure stays */
+  /** queue a picture: a drawing goes before the ideas' pictures (the person asked for it). An idea's picture is
+   *  queued only for a card that may lead (`mayLead`), and replaces one still queued (only the newest idea can lead,
+   *  L889); a counterexample, check or short line written meanwhile leaves the queued one alone. Online only:
+   *  offline the Pen's own figure stays */
   private picture(job: PicJob): void {
     if (this.disposed || !this.online || !this.active()) return
     if (job.role === 'draw') {
       const at = this.picQueue.findIndex((p) => p.role === 'visual')
       this.picQueue.splice(at < 0 ? this.picQueue.length : at, 0, job)
       this.markDrawing(job.id, job.step)
-    } else this.picQueue = [...this.picQueue.filter((p) => p.role !== 'visual'), job]
+    } else {
+      if (!mayLead(this.session.state.nodes.get(job.id))) return
+      this.picQueue = [...this.picQueue.filter((p) => p.role !== 'visual'), job]
+    }
     this.pump()
   }
 
@@ -617,11 +625,15 @@ export class Agents {
     const board = s.boardId
     if (!board || !this.online || !this.active() || !s.isLive(job.step)) return false
     const st = s.state
-    const n = st.nodes.get(job.id)
-    if (!n) return false
-    const prompt = job.role === 'visual' ? visualRequest(st, job.id) : n.kind === 'diagram' ? drawRequest(st, job.id, diagramDesc(n.text)) : null
+    // the Visualizer draws the lead as it is now (the queued idea, or an earlier one if that was struck meanwhile);
+    // its picture still lands on the queued line's step
+    const target = job.role === 'visual' ? visualLead(st) : job.id
+    const n = target ? st.nodes.get(target) : undefined
+    if (!target || !n) return false
+    const prompt = job.role === 'visual' ? visualRequest(st, target) : n.kind === 'diagram' ? drawRequest(st, target, diagramDesc(n.text)) : null
     if (!prompt) return false
     const key = liveKey(n)
+    if (job.role === 'visual' && this.picAnswered.has(key)) return false
     const id = job.role + ':' + ++this.seq
     const call = this.track(id, board, job.step)
     this.picRun = call
@@ -634,10 +646,10 @@ export class Agents {
       if (this.alive(call)) {
         if (!r.ok && r.code === 'unavailable') this.setOnline(false)
         const now = s.state
-        const card = now.nodes.get(job.id)
-        if (job.role === 'draw') this.applyOps(drawOps(r.ok ? parseReply(r.text) : null, now, job.id, this.now()), job.step)
+        const card = now.nodes.get(target)
+        if (job.role === 'draw') this.applyOps(drawOps(r.ok ? parseReply(r.text) : null, now, target, this.now()), job.step)
         // the picture is of the text it was asked about: an idea reworded meanwhile is not that idea any more
-        else if (r.ok && card && liveKey(card) === key) this.applyOps(visualOps(parseReply(r.text), now, job.id, this.now()), job.step)
+        else if (r.ok && card && liveKey(card) === key && !this.picAnswered.has(key) && this.picAnswered.add(key)) this.applyOps(visualOps(parseReply(r.text), now, target, this.now()), job.step)
       }
       this.pump()
     })

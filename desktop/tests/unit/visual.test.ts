@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkFig, diagramDesc, drawOps, drawRequest, liveKey, SKIP_CLAUSE, visualOps, visualRequest } from '../../src/renderer/agents/visual'
+import { checkFig, diagramDesc, drawOps, drawRequest, liveKey, SKIP_CLAUSE, visualLead, visualOps, visualRequest } from '../../src/renderer/agents/visual'
 import { boardText } from '../../src/renderer/agents/board'
 import { boardNumbers, figIssues, parseReply, worthDrawing } from '../../src/renderer/agents/guards'
 import { DRAW_RULES, FIGFMT } from '../../src/renderer/agents/prompts'
@@ -214,6 +214,10 @@ describe('the Visualizer', () => {
     const later = derive([P(), idea('u1', 'Every number has one partner here'), idea('u2', 'draw the pairs', 'diagram'), idea('u3', 'keep a table of the numbers seen', 'answer'),
       { t: t(), op: 'question', id: 'u4', parent: 'P', text: 'Why does it work?' }])
     expect(visualRequest(later, 'u1')).not.toBeNull()
+    // nor does a counterexample, a check or a line too short to draw
+    const quiet = derive([P(), idea('u1', 'Every number has one partner here'), idea('u2', '3 and 3 fails for target 6', 'counter'), idea('u3', 'it checks out fine', 'check'), idea('u4', 'ok then')])
+    expect(visualLead(quiet)).toBe('u1')
+    expect(visualRequest(quiet, 'u1')).not.toBeNull()
   })
 
   it('skip yields no op', () => {
