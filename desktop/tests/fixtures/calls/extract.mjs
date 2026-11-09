@@ -48,6 +48,19 @@ const scribe = by.scribe.map((r) => {
 writeFileSync(join(out, 'scribe.json'), JSON.stringify(scribe))
 // shape: every row (the Shape agent's guards are checked against all of them)
 writeFileSync(join(out, 'shape.json'), JSON.stringify(by.shape))
-// the other roles: the first 20 rows of each
-for (const k of ['visualizer', 'drawings']) writeFileSync(join(out, k + '.json'), JSON.stringify(by[k].slice(0, 20)))
+// the Visualizer: every row, with the board it saw (the card lines between "Board:" and the still-open part or the
+// reply format), the idea and its kind, and the problem; the board is partial when the log cut the prompt (`truncated`)
+writeFileSync(join(out, 'visualizer.json'), JSON.stringify(by.visualizer.map((r) => {
+  const board = (r.prompt.match(/\nBoard:\n([\s\S]*?)(?:\nStill open for the learner|\nReply with only JSON FIG|$)/) || [])[1] ?? ''
+  const idea = r.prompt.match(/\nThe idea \((\w+)\): "([\s\S]*?)"\nBoard:\n/) || []
+  const problem = (r.prompt.match(/\nProblem: "([\s\S]*?)"\nThe idea/) || [])[1] ?? ''
+  return { i: r.i, prompt: r.prompt, board, kind: idea[1] ?? null, idea: idea[2] ?? null, problem, truncated: !/\nReply with only JSON FIG/.test(r.prompt), text: r.text }
+})))
+// drawings: every row, with what was asked for and the board (when the prompt had one)
+writeFileSync(join(out, 'drawings.json'), JSON.stringify(by.drawings.map((r) => {
+  const desc = (r.prompt.match(/ Draw: "([\s\S]*?)"\. /) || [])[1] ?? null
+  const board = (r.prompt.match(/\nBoard:\n([\s\S]*?)\nReply with only JSON FIG/) || [])[1] ?? null
+  const problem = (r.prompt.match(/Problem: "([\s\S]*?)"\. Draw:/) || [])[1] ?? ''
+  return { i: r.i, prompt: r.prompt, desc, board, problem, text: r.text }
+})))
 console.log(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.length])), 'scribe accepted:', scribe.filter((s) => s.expected).length)
