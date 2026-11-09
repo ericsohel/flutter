@@ -4,9 +4,11 @@ import type { BoardState, Op } from '../../shared/types'
 
 /**
  * What a change was about: the card the camera frames after it (`id`; null: an empty board), who made the change
- * (`cause`) and a counter that moves on every change with a subject (`v`).
+ * (`cause`) and a counter that moves on every change with a subject (`v`). `redraw`: an agent changed a card that
+ * is not its step's subject (the Visualizer redrawing its picture card in place): framed like a reshape, so the
+ * camera moves only if that card left the view.
  */
-export type SubjectCause = 'write' | 'undo' | 'redo' | 'open' | 'agent'
+export type SubjectCause = 'write' | 'undo' | 'redo' | 'open' | 'agent' | 'redraw'
 export interface Subject { id: string | null; cause: SubjectCause; v: number }
 
 /** ops an agent writes (Flutter, the board): never the person's own change */
@@ -31,8 +33,8 @@ export const isAgentOp = (op: Op): boolean => AGENT_OPS.has(op.op) || (op.op ===
  * new card, so it becomes the step's subject, applied as an agent's change (BoardSession.apply's `agent`: framed the
  * usual way, never breaking a hold; camera row "the Visualizer proposes a picture card"). Its in-place update is a
  * `fig` op on that card on a later line's step: rank 1, so the line stays its step's subject, but the session makes
- * the updated card the subject as an agent's change, so the camera moves only if that card left the view (camera
- * rows "the same picture updates in place").
+ * the updated card the subject (cause `redraw`), framed like a reshape: the camera moves only if that card left the
+ * view, then in one glide, never against a hold (camera rows "the same picture redrawn in place").
  *
  * A run (Plan 3 Task 1) is the person's change to a code card: `run`, then `out` on the same step, each with that
  * card as the subject (camera row "run a code card": `running…` and then the output grow the card; no move while it

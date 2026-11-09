@@ -402,7 +402,8 @@ export class BoardStage {
   /**
    * The camera frames the session's subject (what the latest change was about), with its cause:
    * - a new subject (the session's counter moved): the person's change ('person': it may break a hold when the
-   *   subject is off-screen) or an agent's ('auto');
+   *   subject is off-screen) or an agent's ('auto'); a card an agent redrew in place ('redraw') as a reshape
+   *   ('layout': a move only if that card left the view);
    * - a later result while the board settles after it ('settle': one correction glide at most);
    * - after a window resize ('resize');
    * - otherwise a reshape with no new subject ('layout': a move only if the subject left the view).
@@ -435,7 +436,7 @@ export class BoardStage {
     const at = this.editing && vis.includes(this.editing) ? this.editing : subjectCard(st, sub.id, vis)
     this.subjectId = at
     const cause: FocusCause = fresh
-      ? (sub.cause === 'agent' ? 'auto' : 'person')
+      ? (sub.cause === 'agent' ? 'auto' : sub.cause === 'redraw' ? 'layout' : 'person')
       : this.resized ? 'resize' : this.settling ? 'settle' : 'layout'
     this.resized = false
     const group = focusGroup(st, at, vis)

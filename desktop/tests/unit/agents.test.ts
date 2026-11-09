@@ -1052,7 +1052,7 @@ describe('Agents: the Visualizer and drawings', () => {
     expect(s.state.nodes.get(card.id)!.fig!.kind).toBe('memo') // the same array: redrawn in place
     expect(pictureCards(s.state)).toHaveLength(1)
     expect(s.state.links).toContainEqual({ a: card.id, b: n.id, t: 'uses' })
-    expect(s.subject).toMatchObject({ id: card.id, cause: 'agent' }) // the update is a change to that card
+    expect(s.subject).toMatchObject({ id: card.id, cause: 'redraw' }) // the update is a change to that card
     expect(s.currentStep()).toBeGreaterThan(exStep)
     s.undo()
     expect(s.state.nodes.get(card.id)!.fig!.kind).toBe('example')

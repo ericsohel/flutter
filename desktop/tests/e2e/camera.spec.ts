@@ -705,3 +705,92 @@ test('the camera after every change: every row of the transition table, then Eri
     console.log('clip:', path.join(OUT, 'camera-walk.mp4'), readdirSync(VIDEO_DIR))
   }
 })
+
+/**
+ * Drawings are cards (Plan 3 Task 2): the camera rows for a picture card. The Visualizer's new picture card is a
+ * subject, framed the usual way (an agent's change: never breaking a hold); its in-place update is a change to that
+ * card: no move while it is in view, one glide only if it had left the view. The test brain's Visualizer
+ * (tests/fixtures/brain/drawcards.json) answers the first three asks with the same picture growing, each late enough
+ * that the line's own framing has settled first.
+ */
+test('the camera for drawing cards: a new picture card, and the same picture redrawn in place (in view; out of view)', async () => {
+  const { app, close } = await launchApp({ env: { FLUTTER_TEST_BRAIN: 'drawcards' } })
+  const page = await app.firstWindow()
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await page.waitForLoadState('domcontentloaded')
+  await page.waitForFunction(() => typeof window.__test?.loadOps === 'function')
+  await page.evaluate(() => {
+    for (const t of ['wheel', 'dblclick']) addEventListener(t, (e) => { if (e.isTrusted) e.stopImmediatePropagation() }, { capture: true })
+  })
+  await setContent(app, W, H)
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-8').ops)
+  await waitForRest(page)
+
+  async function row(name: string, expectMove: 'still' | 'glide' | 'any', act: () => Promise<void>) {
+    await watch(page)
+    await act()
+    await waitForRest(page)
+    await page.waitForTimeout(500)
+    await waitForRest(page)
+    const m = analyse(await stop(page))
+    const sub = await subjectInView(page)
+    console.log(`drawing row ${name}: moved ${m.moved.toFixed(1)} px, ${m.glides} glide(s), subject ${sub.id} ${sub.ok ? 'in view' : 'OUT ' + sub.box}`)
+    expect.soft(sub.ok, `${name}: the subject ${sub.id} is in view`).toBe(true)
+    expect.soft(m.glides, `${name}: at most one glide`).toBeLessThanOrEqual(1)
+    if (expectMove === 'still') expect.soft(m.moved, `${name}: no camera motion`).toBeLessThan(0.5)
+    if (expectMove === 'glide') expect.soft(m.moved, `${name}: the camera glides`).toBeGreaterThan(0.5)
+    return sub.id
+  }
+  const pictures = () => page.locator('.n.card.diagram').evaluateAll((es) => es.map((e) => (e as HTMLElement).dataset.id!))
+  const stairs = (id: string) => page.locator(`.n[data-id="${id}"] svg.ink circle.dot`).count()
+  /** the card's box against the visible area */
+  const inView = (id: string) => page.evaluate((id) => {
+    const a = window.__test!.camera().area
+    const r = document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
+    return r.left >= a.x - 1 && r.top >= a.y - 1 && r.right <= a.x + a.w + 1 && r.bottom <= a.y + a.h + 1
+  }, id)
+
+  const before = await pictures()
+  await page.locator('.n[data-id="P"]').click()
+  await row('write a line with a shape', 'any', () => write(page, 'the climbs for three steps are one one one, one then two, and two then one'))
+  let pic = ''
+  const subject = await row('the Visualizer proposes a picture card: the new card is the subject, framed the usual way', 'any', async () => {
+    await expect.poll(async () => (await pictures()).length, { timeout: 8000 }).toBe(before.length + 1)
+    pic = (await pictures()).find((id) => !before.includes(id))!
+  })
+  expect.soft(subject, 'the picture card is the subject').toBe(pic)
+  expect.soft(pic).toMatch(/^v\d+$/)
+  expect.soft(await stairs(pic)).toBe(3)
+  mkdirSync(path.join(__dirname, '__screens__'), { recursive: true })
+  await page.screenshot({ path: path.join(__dirname, '__screens__', 'drawing-card-new.png') })
+
+  // the same picture again (same about), while its card is in view: redrawn in place, no camera move
+  await row('write another line on the same picture', 'any', () => write(page, 'with four steps there are more climbs, each one again its own little staircase'))
+  expect(await inView(pic), 'the picture card is in view before its update').toBe(true)
+  const sub2 = await row('the same picture redrawn in place while in view: no camera move', 'still', async () => {
+    await expect.poll(() => stairs(pic), { timeout: 8000 }).toBe(4)
+  })
+  expect.soft(sub2, 'the updated card is the subject').toBe(pic)
+  expect.soft(await pictures(), 'no new card').toHaveLength(before.length + 1)
+  await page.screenshot({ path: path.join(__dirname, '__screens__', 'drawing-card-update.png') })
+
+  // a line on the question farthest from the picture card: the camera goes there, the picture card leaves the view;
+  // its update then lands: one glide back to it
+  const far = await page.evaluate((pic) => {
+    const t = window.__test!.targets()
+    const [px, py] = t[pic]
+    const qs = [...document.querySelectorAll<HTMLElement>('.n.q:not(.closed)')].map((e) => e.dataset.id!).filter((id) => t[id])
+    return qs.sort((a, b) => Math.hypot(t[b][0] - px, t[b][1] - py) - Math.hypot(t[a][0] - px, t[a][1] - py))[0]
+  }, pic)
+  // off-screen: picked as a click on it would (the Pen's target), without scrolling anything
+  await page.locator(`.n[data-id="${far}"]`).evaluate((e) => (e as HTMLElement).click())
+  await row('write a line far away (the picture card leaves the view)', 'any', () => write(page, 'and with five steps the staircases keep growing in the same way here'))
+  expect(await inView(pic), 'the picture card left the view').toBe(false)
+  const sub3 = await row('the same picture redrawn in place after it left the view: one glide to it', 'glide', async () => {
+    await expect.poll(() => stairs(pic), { timeout: 8000 }).toBe(5)
+  })
+  expect.soft(sub3, 'the updated card is the subject').toBe(pic)
+  expect.soft(errors).toEqual([])
+  await close()
+})

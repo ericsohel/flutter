@@ -1,0 +1,31 @@
+{
+ "//": "camera.spec, drawings are cards (Plan 3 Task 2): quiet replies, except the Visualizer: its first three asks are answered with the same picture (about \"the staircase\") growing, slowly enough that the line's own row has settled first (3 s each): the first is a new picture card, the next two redraw it in place (first while it is in view, then after the camera went to a far question). Every later ask: skip.",
+ "delayMs": 40,
+ "scribe": [
+  "{\"skip\":true}"
+ ],
+ "shape": [
+  "{\"skip\":true}"
+ ],
+ "coach": [
+  "{\"phase\":null,\"moves\":[]}"
+ ],
+ "visual": [
+  {
+   "text": "{\"w\": 152, \"h\": 92, \"els\": [{\"t\": \"path\", \"d\": \"M10 62 L10 50 L22 50 L22 38 L34 38 L34 26 L44 26\"}, {\"t\": \"dot\", \"cx\": 44, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M54 62 L54 50 L66 50 L66 38 L78 38 L78 26 L88 26\"}, {\"t\": \"dot\", \"cx\": 88, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M98 62 L98 50 L110 50 L110 38 L122 38 L122 26 L132 26\"}, {\"t\": \"dot\", \"cx\": 132, \"cy\": 26}, {\"t\": \"text\", \"x\": 10, \"y\": 84, \"s\": \"one way each\", \"italic\": 1}], \"caption\": \"Each way to climb, as its own staircase.\", \"about\": \"the staircase\"}",
+   "delayMs": 3000
+  },
+  {
+   "text": "{\"w\": 196, \"h\": 92, \"els\": [{\"t\": \"path\", \"d\": \"M10 62 L10 50 L22 50 L22 38 L34 38 L34 26 L44 26\"}, {\"t\": \"dot\", \"cx\": 44, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M54 62 L54 50 L66 50 L66 38 L78 38 L78 26 L88 26\"}, {\"t\": \"dot\", \"cx\": 88, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M98 62 L98 50 L110 50 L110 38 L122 38 L122 26 L132 26\"}, {\"t\": \"dot\", \"cx\": 132, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M142 62 L142 50 L154 50 L154 38 L166 38 L166 26 L176 26\"}, {\"t\": \"dot\", \"cx\": 176, \"cy\": 26}, {\"t\": \"text\", \"x\": 10, \"y\": 84, \"s\": \"one way each\", \"italic\": 1}], \"caption\": \"Each way to climb, as its own staircase.\", \"about\": \"the staircase\"}",
+   "delayMs": 3000
+  },
+  {
+   "text": "{\"w\": 240, \"h\": 92, \"els\": [{\"t\": \"path\", \"d\": \"M10 62 L10 50 L22 50 L22 38 L34 38 L34 26 L44 26\"}, {\"t\": \"dot\", \"cx\": 44, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M54 62 L54 50 L66 50 L66 38 L78 38 L78 26 L88 26\"}, {\"t\": \"dot\", \"cx\": 88, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M98 62 L98 50 L110 50 L110 38 L122 38 L122 26 L132 26\"}, {\"t\": \"dot\", \"cx\": 132, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M142 62 L142 50 L154 50 L154 38 L166 38 L166 26 L176 26\"}, {\"t\": \"dot\", \"cx\": 176, \"cy\": 26}, {\"t\": \"path\", \"d\": \"M186 62 L186 50 L198 50 L198 38 L210 38 L210 26 L220 26\"}, {\"t\": \"dot\", \"cx\": 220, \"cy\": 26}, {\"t\": \"text\", \"x\": 10, \"y\": 84, \"s\": \"one way each\", \"italic\": 1}], \"caption\": \"Each way to climb, as its own staircase.\", \"about\": \"the staircase\"}",
+   "delayMs": 3000
+  },
+  "{\"skip\":true}"
+ ],
+ "draw": [
+  "{\"skip\":true}"
+ ]
+}

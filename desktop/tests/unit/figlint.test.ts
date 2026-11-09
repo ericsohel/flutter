@@ -46,4 +46,20 @@ describe('the figure lint', () => {
     ]
     expect(figs.map(figIssues)).toEqual(figs.map(() => 0))
   })
+
+  it('every figure the test brain\'s Visualizer and drawing replies give lints at 0', () => {
+    const dir = join(fixtures, 'brain')
+    let n = 0
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+      const j = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Record<string, unknown>
+      for (const role of ['visual', 'draw']) for (const r of (j[role] as unknown[] | undefined) ?? []) {
+        const text = typeof r === 'string' ? r : (r as { text?: string }).text
+        const fig = text ? JSON.parse(text) : null
+        if (!isFig(fig)) continue
+        n++
+        expect(figIssues(fig), f + ' ' + role).toBe(0)
+      }
+    }
+    expect(n).toBeGreaterThanOrEqual(4)
+  })
 })
