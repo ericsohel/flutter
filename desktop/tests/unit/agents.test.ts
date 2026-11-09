@@ -21,11 +21,13 @@ interface FakeCall { id: string; role: Role; prompt: string; opts: AskOpts; done
 /** a Brain the test answers by hand: `stream` sends deltas, `reply` sends the rest and resolves with the whole text.
  *  `scribe: 'auto'` (the coach's tests): the Scribe's asks are answered at once with a reply that changes nothing,
  *  and kept apart in `scribeCalls`, so `calls` holds the coach's; `'manual'`: they are in `calls`, answered by hand */
-function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | 'manual' = 'auto', shape: 'auto' | 'manual' = 'auto') {
+function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | 'manual' = 'auto', shape: 'auto' | 'manual' = 'auto', pics: 'auto' | 'manual' = 'auto') {
   const calls: FakeCall[] = []
   const scribeCalls: Array<{ id: string; prompt: string; opts: AskOpts }> = []
   /** the Shape agent's asks while `shape: 'auto'` (answered at once with a reply that changes nothing) */
   const shapeCalls: Array<{ id: string; prompt: string; opts: AskOpts }> = []
+  /** the Visualizer's and the drawings' asks while `pics: 'auto'` (answered at once with {"skip":true}) */
+  const picCalls: Array<{ id: string; role: Role; prompt: string; opts: AskOpts }> = []
   const cancels: Array<{ board: string; step?: number; id?: string }> = []
   const deltaFns = new Set<(id: string, d: string) => void>()
   const statusFns = new Set<(s: BrainStatus) => void>()
@@ -41,6 +43,10 @@ function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | '
         if (role === 'shape' && shape === 'auto') {
           shapeCalls.push({ id, prompt, opts })
           return res({ ok: true, text: '{}', ms: 1, cached: false })
+        }
+        if ((role === 'visual' || role === 'draw') && pics === 'auto') {
+          picCalls.push({ id, role, prompt, opts })
+          return res({ ok: true, text: '{"skip":true}', ms: 1, cached: false })
         }
         const c: FakeCall = { id, role, prompt, opts, done: false, sent: 0, resolve: (r) => { if (!c.done) { c.done = true; res(r) } } }
         calls.push(c)
@@ -63,6 +69,7 @@ function fakeBrain(status: BrainStatus = { available: true }, scribe: 'auto' | '
     calls,
     scribeCalls,
     shapeCalls,
+    picCalls,
     cancels,
     get statusAsks() { return statusAsks },
     running: () => calls.filter((c) => !c.done),
@@ -87,11 +94,11 @@ const EMPTY = '{"phase":null,"moves":[]}'
 const note = (text: string, about = '', tone = 'plain') => JSON.stringify({ phase: null, moves: [{ do: 'note', about, text, tone }] })
 
 /** a stored board with its problem already written, then the coordinator attached */
-async function setup(status?: BrainStatus, onSelect?: (id: string) => void, scribe: 'auto' | 'manual' = 'auto', shape: 'auto' | 'manual' = 'auto') {
+async function setup(status?: BrainStatus, onSelect?: (id: string) => void, scribe: 'auto' | 'manual' = 'auto', shape: 'auto' | 'manual' = 'auto', pics: 'auto' | 'manual' = 'auto') {
   const s = new BoardSession(memStore())
   await s.open('b1')
   place(s, 'Find two numbers in a list that add up to a target.', 'problem', 'P')
-  const brain = fakeBrain(status, scribe, shape)
+  const brain = fakeBrain(status, scribe, shape, pics)
   const agents = new Agents(s, brain.api, { onSelect })
   await settle()
   /** the Pen's commit: it tells the agents the line as typed, then places it */
@@ -660,6 +667,187 @@ describe('Agents: the Shape agent', () => {
   })
 })
 
+describe('Agents: the Visualizer and drawings', () => {
+  const IDEA = 'Every number has exactly one partner that makes the target'
+  const FIG = JSON.stringify({ w: 200, h: 90, els: [{ t: 'rect', x: 10, y: 40, w: 30, h: 20 }, { t: 'text', x: 60, y: 20, s: 'partner' }, { t: 'text', x: 120, y: 80, s: 'is 42' }], caption: 'Each number and its partner.' })
+  const pics = () => setup(undefined, undefined, 'manual', 'auto', 'manual')
+  const roles = (b: ReturnType<typeof fakeBrain>) => b.calls.map((c) => c.role)
+
+  it('a line runs Scribe then coach then Visualizer: not awaited, only for ideas', async () => {
+    const { s, brain, agents, write } = await pics()
+    const e = await write(IDEA, 'observation')
+    const step = s.currentStep()
+    expect(roles(brain)).toEqual(['scribe'])
+    brain.reply(brain.calls[0], '{}')
+    await settle()
+    // the coach, then the Visualizer at once, on the line's step: neither waits for the other
+    expect(roles(brain)).toEqual(['scribe', 'coach', 'visual'])
+    const v = brain.calls[2]
+    expect(v.opts).toEqual({ board: 'b1', step })
+    expect(v.prompt).toContain('You are the Visualizer')
+    expect(v.prompt).toContain('The idea (observation): "' + IDEA + '"')
+    // its picture lands on the line's step while the coach still runs; the off-board 42 is gone
+    brain.reply(v, FIG)
+    await settle()
+    expect(brain.calls[1].done).toBe(false)
+    const fig = s.state.liveFigs['i:' + e.id + ':' + IDEA]
+    expect(fig.els.map((x) => x.t === 'text' ? x.s : x.t)).toEqual(['rect', 'partner'])
+    brain.reply(brain.calls[1], EMPTY)
+    await settle()
+    s.undo() // the picture belongs to the line's step
+    expect(s.state.liveFigs).toEqual({})
+    agents.dispose()
+  })
+
+  it('no Visualizer for a question, an answer, a short line, a counterexample or code with one line', async () => {
+    const { brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'auto')
+    await write('What if the list is sorted?', 'question')
+    await write('claim: keep a table of the numbers seen so far', 'claim')
+    await write('two numbers', 'observation')
+    await write('3 and 3 fails when the target is 6', 'counter')
+    await write('print(1)', 'attempt')
+    expect(brain.picCalls).toEqual([])
+    await write(IDEA, 'observation')
+    await write('for x in nums:\n    if t - x in seen: print(x)', 'attempt') // code with two lines is drawn
+    expect(brain.picCalls.map((c) => c.role)).toEqual(['visual', 'visual'])
+    agents.dispose()
+  })
+
+  it('one picture call at a time: a newer idea replaces the queued one, a drawing goes first', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const a = await write(IDEA, 'observation')
+    await write('And its partner is the target minus the number itself', 'observation')
+    const c = await write('Then a table of the numbers seen so far finds the partner at once', 'observation')
+    const d = await write('draw the pairs as arcs', 'diagram')
+    const pic = () => brain.calls.filter((x) => x.role === 'visual' || x.role === 'draw')
+    expect(pic().map((x) => x.role)).toEqual(['visual'])
+    expect(pic()[0].prompt).toContain('The idea (observation): "' + IDEA + '"')
+    expect(agents.drawing).toEqual(new Set([d.id])) // the drawing… mark shows while it waits
+    brain.reply(pic()[0], FIG)
+    await settle()
+    expect(s.state.liveFigs['i:' + a.id + ':' + IDEA]).toBeTruthy()
+    // then the drawing the person asked for, then the newest idea's picture (the second idea's ask was replaced)
+    expect(pic().map((x) => x.role)).toEqual(['visual', 'draw'])
+    expect(pic()[1].prompt).toContain('Draw: "pairs as arcs".')
+    brain.reply(pic()[1], FIG)
+    await settle()
+    expect(agents.drawing.size).toBe(0)
+    expect(s.state.nodes.get(d.id!)!.fig!.caption).toBe('Each number and its partner.')
+    // the newest idea's picture (a diagram written since does not count)
+    expect(pic().map((x) => x.role)).toEqual(['visual', 'draw', 'visual'])
+    expect(pic()[2].prompt).toContain('The idea (observation): "Then a table of the numbers seen so far finds the partner at once"')
+    brain.reply(pic()[2], '{"skip":true}')
+    await settle()
+    expect(Object.keys(s.state.liveFigs)).toEqual(['i:' + a.id + ':' + IDEA])
+    expect(c.id).toBeTruthy()
+    agents.dispose()
+  })
+
+  it('a drawing runs alongside the coach; its figure lands on the line\'s step; a failed one keeps the Pen\'s own figure', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const marks: string[][] = []
+    agents.onDrawing((ids) => marks.push([...ids]))
+    const d = await write('draw [2, 7, 11]', 'diagram')
+    const step = s.currentStep()
+    expect(roles(brain)).toEqual(['coach', 'draw'])
+    expect(brain.calls[1].opts).toEqual({ board: 'b1', step })
+    const own = s.state.nodes.get(d.id!)!.fig // the Pen drew the array at once
+    expect(own).toBeTruthy()
+    brain.fail(brain.calls[1], 'timeout')
+    await settle()
+    expect(s.state.nodes.get(d.id!)!.fig).toEqual(own)
+    expect(marks).toEqual([[d.id], []])
+    const e = await write('draw the pairs as arcs', 'diagram')
+    expect(roles(brain)).toEqual(['coach', 'draw', 'draw']) // its coach event waits behind the first one
+    brain.reply(brain.calls[2], FIG)
+    await settle()
+    expect(s.state.nodes.get(e.id!)!.fig!.els).toHaveLength(2)
+    s.undo() // the drawing joined the line's step
+    expect(s.state.nodes.has(e.id!)).toBe(false)
+    s.redo()
+    expect(s.state.nodes.get(e.id!)!.fig!.caption).toBe('Each number and its partner.')
+    agents.dispose()
+  })
+
+  it('undo, redo or a board switch while a picture runs: cancelled, nothing lands, no drawing… mark stays', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const e = await write(IDEA, 'observation')
+    const v = brain.calls.find((c) => c.role === 'visual')!
+    s.undo()
+    expect(brain.cancels).toContainEqual({ board: 'b1', step: v.opts.step })
+    expect(v.done).toBe(true)
+    s.redo()
+    await settle()
+    expect(s.state.liveFigs).toEqual({})
+    expect(s.state.nodes.has(e.id!)).toBe(true)
+    // a drawing, then a board switch
+    const d = await write('draw the pairs as arcs', 'diagram')
+    const dc = brain.calls.find((c) => c.role === 'draw')!
+    expect(agents.drawing).toEqual(new Set([d.id]))
+    await s.open('b2')
+    await settle()
+    expect(dc.done).toBe(true)
+    expect(agents.drawing.size).toBe(0)
+    place(s, 'Two sum.', 'problem', 'P')
+    await settle()
+    expect(s.state.nodes.size).toBe(1)
+    agents.dispose()
+  })
+
+  it('a queued picture whose step is undone is never asked, even after a redo', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    await write(IDEA, 'observation') // its picture runs
+    await write('draw the pairs as arcs', 'diagram') // queued behind it
+    expect(agents.drawing.size).toBe(1)
+    s.undo()
+    expect(agents.drawing.size).toBe(0)
+    s.redo()
+    brain.reply(brain.calls.find((c) => c.role === 'visual')!, '{"skip":true}')
+    await settle()
+    expect(brain.calls.filter((c) => c.role === 'draw')).toEqual([])
+    agents.dispose()
+  })
+
+  it('a late reply after its step was undone and redone is dropped; a picture of a reworded idea is dropped', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const e = await write(IDEA, 'observation')
+    const v = brain.calls.find((c) => c.role === 'visual')!
+    v.resolve({ ok: true, text: FIG, ms: 1, cached: false }) // answered, but not read yet
+    s.undo()
+    s.redo()
+    await settle()
+    expect(s.state.liveFigs).toEqual({})
+    // the idea was reworded while it was drawn (another agent's text op on its step): the picture is not of it
+    const f = await write('A table of the numbers seen so far finds each partner', 'observation')
+    const v2 = brain.calls.filter((c) => c.role === 'visual')[1]
+    s.apply({ t: Date.now(), op: 'text', id: f.id!, text: 'A table of the numbers seen finds each partner at once' }, v2.opts.step)
+    brain.reply(v2, FIG)
+    await settle()
+    expect(s.state.liveFigs).toEqual({})
+    expect(e.id).toBeTruthy()
+    agents.dispose()
+  })
+
+  it('offline: no picture is asked for (the Pen\'s own figure stays); an unavailable answer goes offline', async () => {
+    const off = await setup({ available: false, reason: 'logged out' }, undefined, 'auto', 'auto', 'auto')
+    const offMarks: string[][] = []
+    off.agents.onDrawing((ids) => offMarks.push([...ids]))
+    await off.write(IDEA, 'observation')
+    await off.write('draw [2, 7, 11]', 'diagram')
+    expect(off.brain.picCalls).toEqual([])
+    expect(offMarks).toEqual([]) // no drawing… mark either
+    off.agents.dispose()
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const d = await write('draw [2, 7, 11]', 'diagram')
+    brain.fail(brain.calls.find((c) => c.role === 'draw')!, 'unavailable')
+    await settle()
+    expect(agents.status.online).toBe(false)
+    expect(agents.drawing.size).toBe(0)
+    expect(s.state.nodes.get(d.id!)!.fig).toBeTruthy()
+    agents.dispose()
+  })
+})
+
 describe('Agents: without Claude', () => {
   it('unavailable brain → habits note appears, no tidying mark stays', async () => {
     const { s, brain, agents, write } = await setup({ available: false, reason: 'not logged in' })
@@ -743,11 +931,14 @@ describe('Agents: never in a replay or the demo', () => {
     place(s, 'Two sum.', 'problem', 'P')
     const q = place(s, 'What is asked?', 'question', 'P')
     place(s, 'claim: two indices', 'claim', q.id!)
+    place(s, 'Every number has exactly one partner that makes the target', 'observation', 'P')
+    place(s, 'draw [2, 7, 11]', 'diagram', 'P')
     agents.hint() // the hint button while the replay plays
     agents.poke()
     s.endPlay(play)
     await vi.advanceTimersByTimeAsync(IDLE_MS + CLOSE_MS)
     expect(brain.calls).toHaveLength(0)
+    expect(brain.picCalls).toHaveLength(0)
     expect(s.state.notes).toEqual([])
     expect(s.state.phase).not.toBe('resting')
     agents.dispose()

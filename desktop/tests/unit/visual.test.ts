@@ -210,6 +210,10 @@ describe('the Visualizer', () => {
     deriveFrom(drawn, [{ t: t(), op: 'livefig', key: 'i:u1:Every number has one partner here', fig: fig([label('x')]) as Fig }])
     expect(visualRequest(drawn, 'u1')).toBeNull()
     expect(visualRequest(drawn, 'nope')).toBeNull()
+    // a diagram, an answer or a question written since does not take the lead from the idea
+    const later = derive([P(), idea('u1', 'Every number has one partner here'), idea('u2', 'draw the pairs', 'diagram'), idea('u3', 'keep a table of the numbers seen', 'answer'),
+      { t: t(), op: 'question', id: 'u4', parent: 'P', text: 'Why does it work?' }])
+    expect(visualRequest(later, 'u1')).not.toBeNull()
   })
 
   it('skip yields no op', () => {

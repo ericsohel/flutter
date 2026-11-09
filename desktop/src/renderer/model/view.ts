@@ -215,6 +215,11 @@ export class BoardStage {
     this.view.setTidying(ids)
   }
 
+  /** the diagram cards waiting on their drawing show `drawing…` */
+  drawing(ids: ReadonlySet<string>): void {
+    this.view.setDrawing(ids)
+  }
+
   dispose(): void {
     this.stop()
     for (const f of this.off) f()

@@ -5,8 +5,9 @@
  *
  * Coach first (Plan 2's execution order): this wires Flutter, the Scribe/Placer (Task 4) and the local fallbacks.
  * After a line the Scribe runs first (its card shows `tidying…` until the reply applies or fails), then the coach;
- * the Shape agent (Task 5, below) arranges a question's ideas once the line's Scribe reply has applied; the
- * Visualizer and drawings (Task 7) add their triggers in `onStep`.
+ * the Shape agent (Task 5, below) arranges a question's ideas once the line's Scribe reply has applied; then, for an
+ * idea, the Visualizer (Task 7: not awaited, one picture call at a time, so it never holds up typing or the coach),
+ * and for a "draw …" card the drawing (its card shows `drawing…` until the figure lands or fails).
  *
  * The rules every agent keeps:
  *  - every request carries the step that caused it (the line's, the claim's; for a merged queue the newest live
@@ -28,6 +29,7 @@ import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
 import { scribeOps, scribeRequest, scribeRuns } from './scribe'
 import { shapeEligible, shapeOps, shapeRequest } from './shape'
+import { diagramDesc, drawOps, drawRequest, liveKey, visualOps, visualRequest } from './visual'
 import { tidy } from '../pen/sniff'
 
 /** a claim closes a question: Flutter speaks after the fold has settled (L409) */
@@ -58,6 +60,8 @@ export interface NoteStream {
 export interface AgentsStatus { online: boolean; thinking: boolean }
 
 interface Call { id: string; board: string; step: number; dead: boolean }
+/** a picture to ask for: the Visualizer's for an idea, or the drawing a diagram card asked for */
+interface PicJob { role: 'visual' | 'draw'; id: string; step: number }
 interface Timer { step: number; h: ReturnType<typeof setTimeout> }
 
 export interface AgentsOpts {
@@ -91,6 +95,12 @@ export class Agents {
   /** the Shape agent: a debounce timer and the running call, per question */
   private shapeTimers = new Map<string, Timer>()
   private shapeRuns = new Map<string, Call>()
+  /** pictures: one call at a time (the lowest priority in main too), the drawings first, then the newest idea's */
+  private picQueue: PicJob[] = []
+  private picRun: Call | null = null
+  /** the diagram cards waiting on their drawing (they show `drawing…`), and the step each was asked on */
+  private drawingIds = new Map<string, number>()
+  private drawFns = new Set<(ids: ReadonlySet<string>) => void>()
   private noteFns = new Set<(s: NoteStream) => void>()
   private tidyFns = new Set<(ids: ReadonlySet<string>) => void>()
   private statusFns = new Set<(s: AgentsStatus) => void>()
@@ -124,6 +134,7 @@ export class Agents {
     if (this.idle) clearTimeout(this.idle)
     if (this.poll) clearInterval(this.poll)
     this.coachQueue = []
+    this.picQueue = []
     this.streams.clear()
   }
 
@@ -172,6 +183,13 @@ export class Agents {
   onTidying(fn: (ids: ReadonlySet<string>) => void): () => void {
     this.tidyFns.add(fn)
     return () => { this.tidyFns.delete(fn) }
+  }
+
+  /** the diagram cards waiting on their drawing (they show `drawing…`) */
+  get drawing(): ReadonlySet<string> { return new Set(this.drawingIds.keys()) }
+  onDrawing(fn: (ids: ReadonlySet<string>) => void): () => void {
+    this.drawFns.add(fn)
+    return () => { this.drawFns.delete(fn) }
   }
 
   get status(): AgentsStatus { return { online: this.online, thinking: this.coachRun !== null } }
@@ -225,13 +243,18 @@ export class Agents {
     if (card) {
       const ev: CoachEvent = card.op === 'idea' && card.kind === 'answer' ? { type: 'answered', id: card.id } : { type: 'placed', id: card.id }
       // the Scribe first (an idea, question or answer that is not code, a diagram or a correction), then the coach,
-      // once its reply applied or failed (L959, L963, L970); Task 7: drawDiagram for a `diagram` card, and the
-      // Visualizer (not awaited) for ideas, after the coach
+      // once its reply applied or failed (L959, L963, L970); then the pictures: the drawing for a `diagram` card
+      // (L969, alongside the coach), the Visualizer for any other idea (L971, not awaited)
+      const pictures = () => {
+        if (card.op !== 'idea' || card.kind === 'answer') return
+        this.picture({ role: card.kind === 'diagram' ? 'draw' : 'visual', id: card.id, step })
+      }
       if (this.online && scribeRuns(ops)) {
         const was = this.session.state.nodes.get(card.id)?.parent
         void this.scribe(card, rawOf(sent, card), step).then((go) => {
           if (!go) return
           this.coach(ev, step)
+          pictures()
           // the question it ended up under, and the one it left if the Scribe moved it
           this.shapeSoon(this.session.state.nodes.get(card.id)?.parent, step)
           if (was) this.shapeSoon(was, step)
@@ -239,6 +262,7 @@ export class Agents {
         return
       }
       this.coach(ev, step)
+      pictures()
       if (card.op === 'idea') this.shapeSoon(card.on, step)
       return
     }
@@ -305,6 +329,9 @@ export class Agents {
         this.statusChanged()
       }
       this.clearTimers(() => true)
+      this.picQueue = []
+      if (this.picRun && this.picRun.board === e.board) this.picRun = null
+      this.setDrawing(() => true)
       this.once = new Set()
       this.prevPhase = null
       if (this.idle) clearTimeout(this.idle)
@@ -317,8 +344,10 @@ export class Agents {
     for (const c of this.calls) if (c.board === e.board && c.step >= from) c.dead = true
     this.brain.cancel({ board: e.board, step: from })
     this.coachQueue = this.coachQueue.filter((p) => p.step < from)
+    this.picQueue = this.picQueue.filter((p) => p.step < from)
     this.clearTimers((t) => t.step >= from)
     this.setTidy((step) => step >= from)
+    this.setDrawing((step) => step >= from)
   }
 
   // ---------- calls ----------
@@ -557,6 +586,81 @@ export class Agents {
       return
     }
     this.applyOps(shapeOps(parseReply(r.text), s.state, qid, this.now()), step)
+  }
+
+  // ---------- the Visualizer and drawings ----------
+
+  /** queue a picture: a drawing goes before the ideas' pictures (the person asked for it), and an idea's picture
+   *  replaces one still queued (only the newest idea can lead, L889). Online only: offline the Pen's own figure stays */
+  private picture(job: PicJob): void {
+    if (this.disposed || !this.online || !this.active()) return
+    if (job.role === 'draw') {
+      const at = this.picQueue.findIndex((p) => p.role === 'visual')
+      this.picQueue.splice(at < 0 ? this.picQueue.length : at, 0, job)
+      this.markDrawing(job.id, job.step)
+    } else this.picQueue = [...this.picQueue.filter((p) => p.role !== 'visual'), job]
+    this.pump()
+  }
+
+  /** start the next queued picture when none is running */
+  private pump(): void {
+    while (!this.picRun && !this.disposed && this.picQueue.length) {
+      const job = this.picQueue.shift()!
+      if (this.startPic(job)) return
+      this.unmarkDrawing(job.id)
+    }
+  }
+
+  /** ask for `job`'s picture; false when there is nothing to ask (its step went, the card is not to be drawn) */
+  private startPic(job: PicJob): boolean {
+    const s = this.session
+    const board = s.boardId
+    if (!board || !this.online || !this.active() || !s.isLive(job.step)) return false
+    const st = s.state
+    const n = st.nodes.get(job.id)
+    if (!n) return false
+    const prompt = job.role === 'visual' ? visualRequest(st, job.id) : n.kind === 'diagram' ? drawRequest(st, job.id, diagramDesc(n.text)) : null
+    if (!prompt) return false
+    const key = liveKey(n)
+    const id = job.role + ':' + ++this.seq
+    const call = this.track(id, board, job.step)
+    this.picRun = call
+    void this.brain.ask(id, job.role, prompt, { board, step: job.step }).catch((): AskResult => ({ ok: false, code: 'failed' })).then((r) => {
+      this.calls.delete(call)
+      if (this.picRun === call) this.picRun = null
+      if (this.disposed) return
+      // a rewound call's mark is already gone (and its card's id may be another board's card now)
+      if (job.role === 'draw' && !call.dead) this.unmarkDrawing(job.id)
+      if (this.alive(call)) {
+        if (!r.ok && r.code === 'unavailable') this.setOnline(false)
+        const now = s.state
+        const card = now.nodes.get(job.id)
+        if (job.role === 'draw') this.applyOps(drawOps(r.ok ? parseReply(r.text) : null, now, job.id, this.now()), job.step)
+        // the picture is of the text it was asked about: an idea reworded meanwhile is not that idea any more
+        else if (r.ok && card && liveKey(card) === key) this.applyOps(visualOps(parseReply(r.text), now, job.id, this.now()), job.step)
+      }
+      this.pump()
+    })
+    return true
+  }
+
+  private markDrawing(id: string, step: number): void {
+    this.drawingIds.set(id, step)
+    this.drawingChanged()
+  }
+  private unmarkDrawing(id: string): void {
+    if (this.drawingIds.delete(id)) this.drawingChanged()
+  }
+  private setDrawing(drop: (step: number) => boolean): void {
+    let changed = false
+    for (const [id, step] of [...this.drawingIds]) if (drop(step)) changed = this.drawingIds.delete(id) || changed
+    if (changed) this.drawingChanged()
+  }
+  private drawingChanged(): void {
+    const ids = this.drawing
+    for (const fn of [...this.drawFns]) {
+      try { fn(ids) } catch (err) { console.error(err) }
+    }
   }
 
   // ---------- the tidying… mark ----------
