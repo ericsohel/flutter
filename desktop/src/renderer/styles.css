@@ -154,6 +154,7 @@ body {
 #stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; font-family: var(--serif); }
 #links { position: absolute; left: 0; top: 0; pointer-events: none; }
 #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* the hint is taken off each card at rest, a few a frame, so resting text is drawn afresh (BoardView.wantHints) */
 .n, .gone { position: absolute; left: 0; top: 0; width: max-content; will-change: transform; }
 .n { transition: opacity 0.9s; }
 .n.wait { visibility: hidden; animation: none; }

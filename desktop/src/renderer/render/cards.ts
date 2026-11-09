@@ -28,6 +28,15 @@ const SHAPE_GLYPH = { fan: '⌒', chain: '⋯', stack: '≡', split: '∣' } as 
 const FADE_MS = 900
 /** a size change under this is rounding, not content: no new layout */
 const SUBPX = 1
+/**
+ * The compositor hint (`will-change: transform`, from the stylesheet) while the board moves; none while it rests.
+ * With the hint, Chromium keeps a card's raster through a zoom (and at a fractional place) and resamples it, so text
+ * drawn at one camera scale went soft at another (Eric: "the code is a little blurry"). Without it a resting card is
+ * drawn afresh at its final scale and place. Changing the hint repaints the card, so it changes a few cards a frame
+ * (nearest the centre of the view first), never the whole board in one frame: with 101 cards, all at once cost a
+ * dropped frame at the start of a glide (tests/e2e/crisp.spec.ts).
+ */
+const HINTS_PER_FRAME = 12
 
 interface Card {
   id: string
@@ -46,6 +55,8 @@ interface Card {
   wx: number
   wy: number
   dirty: boolean
+  /** whether the card has the compositor hint (the stylesheet's; none once `el.style.willChange` is 'auto') */
+  hinted: boolean
 }
 
 /** the visible ideas of each question, in board order */
@@ -196,6 +207,10 @@ export class BoardView {
   /** true when the last tick wrote anything (the links must be redrawn) */
   drew = false
   private cards = new Map<string, Card>()
+  /** the compositor hints: wanted on or off, and the cards still to change, nearest the view's centre first */
+  private hintsOn = true
+  private hintQueue: Card[] = []
+  private hintAt = 0
   private ro: ResizeObserver
   private byEl = new WeakMap<Element, Card>()
   /** the Pen's target question (drawn with a ring) */
@@ -243,12 +258,14 @@ export class BoardView {
       if (!c) {
         const el = document.createElement('div')
         el.dataset.id = id
-        c = { id, el, key: '', html: '', mcls: '', cls: '', w: 0, h: 0, measured: false, spring: null, wx: NaN, wy: NaN, dirty: true }
+        c = { id, el, key: '', html: '', mcls: '', cls: '', w: 0, h: 0, measured: false, spring: null, wx: NaN, wy: NaN, dirty: true, hinted: true }
         this.cards.set(id, c)
         this.byEl.set(el, c)
         this.root.appendChild(el)
         this.ro.observe(el, { box: 'border-box' })
         touched.push(c)
+        // made while the board rests: it loses the hint too, once drawn
+        if (!this.hintsOn) this.hintQueue.push(c)
       }
       const ks = ideas.get(id) ?? []
       const run = this.runningIds.has(id)
@@ -426,8 +443,44 @@ export class BoardView {
     this.positions.clear()
   }
 
+  /**
+   * The hint the cards should have: on while the board moves, off at rest. Changed a few cards a frame by `stepHints`,
+   * those nearest world (cx, cy) (the centre of the view) first.
+   */
+  wantHints(on: boolean, cx: number, cy: number): void {
+    if (on === this.hintsOn) return
+    this.hintsOn = on
+    const q: Array<[number, Card]> = []
+    for (const c of this.cards.values()) {
+      if (c.hinted === on) continue
+      const d = c.spring ? Math.hypot(c.spring.x - cx, c.spring.y - cy) : Infinity
+      q.push([d, c])
+    }
+    q.sort((a, b) => a[0] - b[0])
+    this.hintQueue = q.map((e) => e[1])
+    this.hintAt = 0
+  }
+
+  /** change the hint on up to HINTS_PER_FRAME cards; true while some are still waiting */
+  stepHints(): boolean {
+    const q = this.hintQueue
+    let n = 0
+    while (this.hintAt < q.length && n < HINTS_PER_FRAME) {
+      const c = q[this.hintAt++]
+      // gone since, or already right (a card made while the hints were off starts with the hint)
+      if (this.cards.get(c.id) !== c || c.hinted === this.hintsOn) continue
+      c.el.style.willChange = this.hintsOn ? '' : 'auto'
+      c.hinted = this.hintsOn
+      n++
+    }
+    if (this.hintAt >= q.length && q.length) { this.hintQueue = []; this.hintAt = 0 }
+    return this.hintAt < this.hintQueue.length
+  }
+
   private retire(c: Card): void {
     this.cards.delete(c.id)
+    // a fading card keeps the stylesheet's hint
+    c.el.style.willChange = ''
     this.positions.delete(c.id)
     this.ro.unobserve(c.el)
     // no longer a card (`.n`): it fades where it is, then goes

@@ -334,6 +334,11 @@ export class BoardStage {
       if (rest) this.el.dataset.scale = String(s)
     }
     if (rest) this.settling = false
+    // the cards' compositor hint: on once something moves, off at rest (so resting text is drawn afresh at the
+    // camera's scale), a few cards a frame from the centre of the view out (BoardView.wantHints)
+    const moving = camMoving || cardsMoving || camMoved || this.view.drew
+    if (moving || rest) this.view.wantHints(moving, (innerWidth / 2 - x) / s, (innerHeight / 2 - y) / s)
+    this.view.stepHints()
   }
 
   private drawLinks(): void {
