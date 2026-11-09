@@ -22,7 +22,8 @@ export async function launchApp(
   // child process that went away (Task 4b fix round 1: a perf window once closed mid-replay with no trace)
   let closing = false
   app.process().once('exit', (code, signal) => {
-    if (!closing) console.error(`[launchApp] Electron exited unexpectedly: code ${code}, signal ${signal}`)
+    // a test may end the app itself (a relaunch): only a failure or a signal is worth a word
+    if (!closing && (code !== 0 || signal)) console.error(`[launchApp] Electron exited unexpectedly: code ${code}, signal ${signal}`)
   })
   await app.evaluate(({ app: a }) => {
     a.on('render-process-gone', (_e, _w, d) => console.error('[main] render-process-gone ' + JSON.stringify(d)))

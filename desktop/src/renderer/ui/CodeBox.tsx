@@ -66,13 +66,15 @@ interface Props {
   inColumn?: boolean
   /** the edited card's version number, when the host counts it (the column: its piece's versions) */
   ver?: number
+  /** the code changed (the column names the piece being written) */
+  onSrc?(src: string): void
   /** where the caret starts (a draft handed over from the Pen keeps its place); default: the end */
   cursor?: number
 }
 
 const tag = (k: string) => (k === 'counter' ? 'your counter' : k === 'check' ? 'your check' : 'your example')
 
-export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeave, onRan, onSay, handle, inColumn, ver, cursor }: Props) {
+export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeave, onRan, onSay, handle, inColumn, ver, cursor, onSrc }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const ed = useRef<CodeEditor | null>(null)
   const [src, setSrc] = useState(doc)
@@ -85,8 +87,8 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
   const busyRef = useRef(false)
   const runRef = useRef(run)
   runRef.current = run
-  const props = useRef({ onPlace, onLeave, onRan, onSay })
-  props.current = { onPlace, onLeave, onRan, onSay }
+  const props = useRef({ onPlace, onLeave, onRan, onSay, onSrc })
+  props.current = { onPlace, onLeave, onRan, onSay, onSrc }
 
   const go = async (then: 'none' | 'place' | 'anyway') => {
     const e = ed.current
@@ -139,7 +141,7 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
       onPlace: () => void goRef.current('place'),
       onPlaceAnyway: () => void goRef.current('anyway'),
       onLeave: () => props.current.onLeave(placedSource(e.value) ? e.value : '', runRef.current),
-      onChange: (s) => setSrc(s)
+      onChange: (s) => { setSrc(s); props.current.onSrc?.(s) }
     })
     ed.current = e
     if (cursor != null) e.view.dispatch({ selection: EditorSelection.cursor(Math.min(cursor, e.view.state.doc.length)) })

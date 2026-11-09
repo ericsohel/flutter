@@ -171,7 +171,15 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     onWidth(0, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const writingName = writing ? pieceName(placedSource(box.current?.editor.value ?? writing.src)) : null
+  /** the name of the piece being written, as it is typed (set only when it changes: not a render per keystroke) */
+  const [liveName, setLiveName] = useState<string | null>(null)
+  const liveRef = useRef<string | null>(null)
+  const nameFrom = (src: string) => {
+    const n = pieceName(placedSource(src))
+    if (n !== liveRef.current) { liveRef.current = n; setLiveName(n) }
+  }
+  useEffect(() => { liveRef.current = null; if (writing) nameFrom(writing.src); else setLiveName(null) }, [writing?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const writingName = writing ? liveName ?? pieceName(placedSource(writing.src)) : null
   useEffect(() => { onWriting(writing ? writingName ?? 'code' : null) }, [writing, writingName, onWriting])
 
   // the rest of the app reaches the column here
@@ -265,6 +273,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
       where={onLabel(st, w.editing && st.nodes.get(w.editing)?.parent ? st.nodes.get(w.editing)!.parent! : validTarget(st, target))}
       lastRun={w.run}
       cursor={w.cursor}
+      onSrc={nameFrom}
       inColumn
       onPlace={place}
       onLeave={leave}
