@@ -1,5 +1,5 @@
 {
- "//": "agents.spec (Task 10): replies in turn per role. Ids: P, u1 (the question), u2 (the idea the Scribe tidies and moves to u1). Scribe 1: the question, left as it is. Scribe 2: tidies u2 and moves it onto u1 (slow, so tidying… is seen). Scribe 3: slow, undone while it reads (never lands). Scribe 4: quick, so the coach's stream starts; that stream is undone mid-note. Scribe 5: slow, the board is switched while it reads (never lands on either board). Scribe 6: Claude unavailable (the tidying mark clears, the offline status shows once, the habits answer). Coach 1: the problem. Coach 2: the question. Coach 3: the tidied idea, streamed sentence by sentence. Coach 4: streamed slowly, undone after its first sentence.",
+ "//": "agents.spec (Task 10): replies in turn per role. Ids: P, u1 (the question), u2 (the idea the Scribe tidies and moves to u1). The Scribe and the coach start together on each line (Eric's decision, 2026-11-08), so each line uses one reply of each. Scribe 1: the question, left as it is. Scribe 2: tidies u2 and moves it onto u1 (slow, so tidying… is seen, and the coach's note streams meanwhile). Scribe 3: slow, undone while it reads (never lands). Scribe 4: slow, so it is still reading when the line is undone (as soon as the coach's first sentence shows). Scribe 5: slow, the board is switched while it reads (never lands on either board). Scribe 6: Claude unavailable (the tidying mark clears, the offline status shows once, the habits answer). Coach 1: the problem. Coach 2: the question. Coach 3: the idea, streamed sentence by sentence while the Scribe still reads it. Coach 4: the undone line (slow, cancelled before it says anything). Coach 5: streamed slowly, undone after its first sentence. Coach 6: the line left by the board switch (slow, cancelled). Coach 7: Claude unavailable, as for its Scribe.",
  "delayMs": 40,
  "scribe": [
   "{\"skip\":true}",
@@ -11,7 +11,10 @@
    "text": "{\"text\":\"So it's still 50/50.\",\"kind\":\"conjecture\",\"on\":\"#P\",\"links\":[],\"why\":\"the whole problem\"}",
    "delayMs": 5000
   },
-  "{\"skip\":true}",
+  {
+   "text": "{\"skip\":true}",
+   "delayMs": 3000
+  },
   {
    "text": "{\"text\":\"Switching wins two times out of three.\",\"kind\":\"conjecture\",\"on\":\"#P\",\"links\":[],\"why\":\"the whole problem\"}",
    "delayMs": 4000
@@ -21,9 +24,15 @@
    "delayMs": 300
   }
  ],
- "shape": ["{\"skip\":true}"],
- "visual": ["{\"skip\":true}"],
- "draw": ["{\"skip\":true}"],
+ "shape": [
+  "{\"skip\":true}"
+ ],
+ "visual": [
+  "{\"skip\":true}"
+ ],
+ "draw": [
+  "{\"skip\":true}"
+ ],
  "coach": [
   {
    "pieces": [
@@ -42,12 +51,24 @@
    "gapMs": 900
   },
   {
+   "text": "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u3\",\"tone\":\"colder\",\"text\":\"Count the cases again.\"}]}",
+   "delayMs": 5000
+  },
+  {
    "pieces": [
     "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u4\",\"tone\":\"plain\",\"text\":\"Is that so? ",
     "Look at which door he may open. ",
     "Does your pick limit him?\"}]}"
    ],
    "gapMs": 2500
+  },
+  {
+   "text": "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u5\",\"tone\":\"warmer\",\"text\":\"Why two out of three?\"}]}",
+   "delayMs": 4000
+  },
+  {
+   "error": "unavailable",
+   "delayMs": 300
   }
  ]
 }

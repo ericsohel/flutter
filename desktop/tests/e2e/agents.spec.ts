@@ -2,9 +2,9 @@
  * The agents end to end (Task 10), on the fake Brain's `agents` fixture (tests/fixtures/brain/agents.json): what the
  * other specs leave out. margin.spec already walks the problem's note, the earlier fold, the red pen and a coach
  * that goes offline; camera.spec the camera around a Scribe move. Here:
- *  - a line: `tidying…`, then the Scribe's tidied text and kind land, the card moves to its question, then the
- *    coach's note about it streams in sentence by sentence;
- *  - undo while the Scribe reads a line: the card goes, nothing lands, the coach is never asked;
+ *  - a line: `tidying…`, and the coach's note about it streams in sentence by sentence while the Scribe still reads it
+ *    (they start together); the Scribe's tidied text and kind land and the card moves to its question;
+ *  - undo while the Scribe reads a line: the card goes, nothing lands, the coach (asked alongside) says nothing;
  *  - undo while the coach's note streams: the sentences shown are taken back and no note lands;
  *  - a new problem while the Scribe reads a line: nothing lands on either board;
  *  - the Scribe finds Claude unavailable: the mark clears (none stuck), the offline status shows once, the habits answer;
@@ -54,18 +54,17 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   expect((await card(page, 'u1'))?.parent).toBe('P')
   await page.locator('.n[data-id="P"]').click()
 
-  // a line: tidying… while the Scribe reads it; his tidied text and kind land and the card moves to the question;
-  // then the coach's note about it streams in sentence by sentence
+  // a line: tidying… while the Scribe reads it, and meanwhile the coach's note about it streams in sentence by
+  // sentence (the coach does not wait for the Scribe); then his tidied text and kind land and the card moves to the
+  // question (the note's leader follows the card)
   await write(page, 'car behind 2: host opens 3, switch wins. car behind 3: host opens 2, switch wins')
   const idea = await tidyingId(page)
   expect(idea).toBe('u2')
   // the Pen's own local tidy until the Scribe answers
   expect(await card(page, idea)).toMatchObject({ parent: 'P', text: 'Car behind 2: host opens 3, switch wins. car behind 3: host opens 2, switch wins' })
   await expect(page.locator(`.n[data-id="${idea}"]`)).toHaveClass(/tidying/)
-  await expect(page.locator('.n.tidying')).toHaveCount(0, { timeout: 10000 })
-  expect(await card(page, idea)).toMatchObject({ parent: 'u1', kind: 'example', text: 'Car behind 2: host opens 3, switch wins. Car behind 3: host opens 2, switch wins.' })
-  await expect(page.locator(`.n[data-id="${idea}"]`)).toContainText('Car behind 2: host opens 3, switch wins.')
   await expect(page.locator('#fnow .thought .s').first()).toHaveText('Warmer.', { timeout: 10000 })
+  expect(await page.locator(`.n[data-id="${idea}"]`).getAttribute('class')).toMatch(/tidying/) // the Scribe still reads it
   const seen: number[] = []
   for (let i = 0; i < 80 && seen[seen.length - 1] !== 3; i++) {
     const k = await page.locator('#fnow .thought .s').count()
@@ -73,13 +72,17 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
     await page.waitForTimeout(100)
   }
   expect(seen).toEqual([1, 2, 3])
+  await expect(page.locator('.n.tidying')).toHaveCount(0, { timeout: 10000 })
+  expect(await card(page, idea)).toMatchObject({ parent: 'u1', kind: 'example', text: 'Car behind 2: host opens 3, switch wins. Car behind 3: host opens 2, switch wins.' })
+  await expect(page.locator(`.n[data-id="${idea}"]`)).toContainText('Car behind 2: host opens 3, switch wins.')
   await expect(page.locator('#fnow .thought')).toContainText('Warmer. Count each case once. Which case splits in two?')
   await expect(page.locator('#fnow .tone')).toHaveText('warmer')
   await expect.poll(async () => (await notes(page)).at(-1)).toEqual({ at: idea, text: 'Warmer. Count each case once. Which case splits in two?', tone: 'warmer' })
   await expect(page.locator('#fstate')).toHaveText('now')
   const settled = (await notes(page)).length
 
-  // undo while the Scribe reads a line: the card goes, the mark with it; his reply never lands, the coach is not asked
+  // undo while the Scribe reads a line: the card goes, the mark with it; his reply never lands, and the coach asked
+  // alongside him is cancelled before he says anything
   await write(page, 'so its still 50/50')
   const undone = await tidyingId(page)
   await menu(app, 'undo')
@@ -89,6 +92,7 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   expect(await card(page, undone)).toBeNull()
   expect(await page.locator('.n').filter({ hasText: '50/50' }).count()).toBe(0)
   expect((await notes(page)).length).toBe(settled)
+  await expect(page.locator('#notes')).not.toContainText('Count the cases again.')
   await expect(page.locator('#fstate')).not.toHaveText('thinking…')
 
   // undo while the coach's note streams: the sentence shown is taken back, and no note lands
@@ -124,6 +128,7 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   expect(kept?.text).toMatch(/^switching wins two times out of three$/i) // the Pen's text, not the Scribe's
   expect(kept?.text).not.toBe('Switching wins two times out of three.')
   expect((await notes(page)).length).toBe(settled)
+  await expect(page.locator('#notes')).not.toContainText('Why two out of three?')
 
   // the Scribe finds Claude unavailable: no tidying… left behind, the offline status once, the habits answer
   await write(page, 'e.g. car behind 1: host opens 2 or 3')
@@ -133,9 +138,10 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   await expect(page.locator('#fnow .thought')).toContainText('A concrete case. What do you notice in it?')
 
   expect(errors).toEqual([])
-  // the log: the undone and the switched Scribe calls were cancelled, and no coach call ran for them
+  // the log: the undone and the switched lines' Scribe and coach calls were cancelled, and so were the streamed note's
+  // (its line was undone as soon as the first sentence showed, before the Scribe's slow reply)
   const rows = readFileSync(path.join(profile, 'logs', 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { role: string; ok: boolean; code?: string })
-  expect(rows.filter((r) => r.role === 'scribe').map((r) => r.ok || r.code)).toEqual([true, true, 'cancelled', true, 'cancelled', 'unavailable'])
-  expect(rows.filter((r) => r.role === 'coach').map((r) => r.ok || r.code)).toEqual([true, true, true, 'cancelled'])
+  expect(rows.filter((r) => r.role === 'scribe').map((r) => r.ok || r.code)).toEqual([true, true, 'cancelled', 'cancelled', 'cancelled', 'unavailable'])
+  expect(rows.filter((r) => r.role === 'coach').map((r) => r.ok || r.code)).toEqual([true, true, true, 'cancelled', 'cancelled', 'cancelled', 'unavailable'])
   await close()
 })

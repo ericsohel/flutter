@@ -247,7 +247,7 @@ describe('Agents: the coach on the person\'s steps', () => {
   })
 })
 
-describe('Agents: the Scribe, then the coach', () => {
+describe('Agents: the Scribe and the coach, together', () => {
   /** a board with an open question the next line can be placed on */
   async function withQuestion() {
     const t = await setup(undefined, undefined, 'manual')
@@ -261,30 +261,46 @@ describe('Agents: the Scribe, then the coach', () => {
   const scribed = (on: string, text = 'Walk from both ends.') =>
     JSON.stringify({ text, kind: 'attempt', on: '#' + on, links: [], why: 'about the sorted list' })
 
-  it('a line runs Scribe then coach', async () => {
+  it('a line starts the Scribe and the coach together: the coach does not wait for the Scribe', async () => {
     const { s, brain, agents, write, q } = await withQuestion()
     const marks: string[][] = []
     agents.onTidying((ids) => marks.push([...ids]))
+    const seen: NoteStream[] = []
+    agents.onNoteStream((n) => seen.push(n))
     const e = await write('walk  from both ends', 'observation')
     const step = s.currentStep()
-    expect(brain.calls.slice(2).map((c) => c.role)).toEqual(['scribe']) // the coach waits for the Scribe
-    const c = brain.calls[2]
+    // both asked at once, the Scribe first (main's queue runs it ahead of the coach)
+    expect(brain.calls.slice(2).map((c) => c.role)).toEqual(['scribe', 'coach'])
+    const [c, k] = [brain.calls[2], brain.calls[3]]
     expect(c.opts).toEqual({ board: 'b1', step })
     expect(c.prompt).toContain('The line, exactly as sent: "walk  from both ends"') // as typed, not the Pen's tidy
     expect(c.prompt).toContain('They sent it while on #P. The page guessed kind: observation.')
     expect(agents.tidying).toEqual(new Set([e.id]))
+    // the coach reads the line as the Pen placed it
+    expect(k.opts.step).toBe(step)
+    expect(k.prompt).toContain('#' + e.id + ' observation on #P: Walk from both ends')
+    // Flutter's first sentence streams while the Scribe still reads the line
+    const note = JSON.stringify({ phase: null, moves: [{ do: 'note', about: '#' + e.id, text: 'Warmer. Which end moves when the sum is too big?', tone: 'warmer' }] })
+    brain.stream(k, note, note.indexOf('Which'))
+    await settle()
+    expect(c.done).toBe(false)
+    expect(seen.map((n) => [n.about, n.sentences, n.done])).toEqual([[e.id, ['Warmer.'], false]])
+    // the Scribe's whole reply lands on the line's step and moves the card under the question
     brain.reply(c, scribed(q))
     await settle()
-    // its whole reply landed on the line's step, then the coach was asked about the tidied, placed card
     const n = s.state.nodes.get(e.id!)!
     expect([n.text, n.kind, n.parent]).toEqual(['Walk from both ends.', 'attempt', q])
     expect(agents.tidying.size).toBe(0)
     expect(marks).toEqual([[e.id], []])
-    expect(brain.calls.slice(3).map((x) => x.role)).toEqual(['coach'])
-    expect(brain.calls[3].opts.step).toBe(step)
-    expect(brain.calls[3].prompt).toContain('#' + e.id + ' attempt on #' + q + ': Walk from both ends.')
-    s.undo() // the line's step takes the Scribe's ops with it
+    expect(brain.calls.slice(4).map((x) => x.role)).toEqual([]) // no second coach call
+    // the note ends on the same (moved) card; the stage's leader follows the card
+    brain.reply(k, note)
+    await settle()
+    expect(seen.at(-1)).toMatchObject({ about: e.id, done: true })
+    expect(s.state.notes.map((x) => [x.at, x.text])).toEqual([[e.id, 'Warmer. Which end moves when the sum is too big?']])
+    s.undo() // the line's step takes the Scribe's ops and the note with it
     expect(s.state.nodes.has(e.id!)).toBe(false)
+    expect(s.state.notes).toEqual([])
     expect(s.currentStep()).toBeLessThan(step)
     agents.dispose()
   })
@@ -303,7 +319,9 @@ describe('Agents: the Scribe, then the coach', () => {
     await settle()
     expect(s.state.nodes.get(e.id!)!.parent).toBe('P')
     expect(s.state.nodes.get(e.id!)!.text).toBe('Walk from both ends')
-    expect(brain.calls).toHaveLength(3) // and the coach is not asked about it
+    // the coach, asked alongside it, is cancelled with it, and nobody is asked again
+    expect(brain.calls.map((x) => [x.role, x.done]).slice(2)).toEqual([['scribe', true], ['coach', true]])
+    expect(s.state.notes).toEqual([])
     agents.dispose()
   })
 
@@ -319,7 +337,11 @@ describe('Agents: the Scribe, then the coach', () => {
     await settle()
     expect(s.state.nodes.get(e.id!)!.parent).toBe('P')
     expect(s.state.nodes.get(e.id!)!.kind).toBe('observation')
-    expect(brain.calls).toHaveLength(3)
+    // the coach asked alongside it is dropped the same way, and nobody is asked again
+    brain.reply(brain.calls[3], JSON.stringify({ phase: null, moves: [{ do: 'note', about: '#' + e.id, text: 'Which end moves?', tone: 'plain' }] }))
+    await settle()
+    expect(s.state.notes).toEqual([])
+    expect(brain.calls).toHaveLength(4)
     expect(agents.tidying.size).toBe(0)
     agents.dispose()
   })
@@ -391,11 +413,14 @@ describe('Agents: the Scribe, then the coach', () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'manual')
     const f = await write('nums = [2, 7, 11, 15]', 'example')
     expect(agents.tidying.size).toBe(1)
+    expect(brain.calls.map((x) => x.role)).toEqual(['scribe', 'coach']) // asked together
     brain.fail(brain.calls[0], 'unavailable')
     await settle()
     expect(agents.tidying.size).toBe(0)
     expect(agents.status.online).toBe(false)
-    expect(brain.calls).toHaveLength(1)
+    brain.fail(brain.calls[1], 'unavailable') // main answers the coach's ask the same way
+    await settle()
+    expect(brain.calls).toHaveLength(2)
     expect(s.state.notes.map((n) => [n.at, n.text])).toEqual([[f.id, 'A concrete case. What do you notice in it?']])
     agents.dispose()
   })
@@ -673,14 +698,14 @@ describe('Agents: the Visualizer and drawings', () => {
   const pics = () => setup(undefined, undefined, 'manual', 'auto', 'manual')
   const roles = (b: ReturnType<typeof fakeBrain>) => b.calls.map((c) => c.role)
 
-  it('a line runs Scribe then coach then Visualizer: not awaited, only for ideas', async () => {
+  it('a line runs the Scribe and the coach together, then the Visualizer: not awaited, only for ideas', async () => {
     const { s, brain, agents, write } = await pics()
     const e = await write(IDEA, 'observation')
     const step = s.currentStep()
-    expect(roles(brain)).toEqual(['scribe'])
+    expect(roles(brain)).toEqual(['scribe', 'coach'])
     brain.reply(brain.calls[0], '{}')
     await settle()
-    // the coach, then the Visualizer at once, on the line's step: neither waits for the other
+    // the Visualizer once the Scribe's reply applied, on the line's step: it and the coach do not wait for each other
     expect(roles(brain)).toEqual(['scribe', 'coach', 'visual'])
     const v = brain.calls[2]
     expect(v.opts).toEqual({ board: 'b1', step })

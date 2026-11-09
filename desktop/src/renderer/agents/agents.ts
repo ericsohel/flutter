@@ -4,8 +4,11 @@
  * place / respond / closeQ / poke (app/lantern/lantern.html L392-411, L715-722, L953-971, L985-989).
  *
  * Coach first (Plan 2's execution order): this wires Flutter, the Scribe/Placer (Task 4) and the local fallbacks.
- * After a line the Scribe runs first (its card shows `tidying…` until the reply applies or fails), then the coach;
- * the Shape agent (Task 5, below) arranges a question's ideas once the line's Scribe reply has applied; then, for an
+ * After a line the Scribe and the coach start together on the line as placed (Eric's decision, 2026-11-08: the
+ * prototype's coach waited for the Scribe; now Flutter's first words come a Scribe call sooner). The Scribe is asked
+ * first, so main's queue still runs it ahead of the coach; its card shows `tidying…` until the reply applies or
+ * fails, and if it moves or re-kinds the card, the streamed note re-anchors once when it ends (NoteStream
+ * `reanchored`). The Shape agent (Task 5, below) arranges a question's ideas once the line's Scribe reply has applied; then, for an
  * idea, the Visualizer (Task 7: not awaited, one picture call at a time, so it never holds up typing or the coach),
  * and for a "draw …" card the drawing (its card shows `drawing…` until the figure lands or fails).
  *
@@ -244,18 +247,21 @@ export class Agents {
     const card = ops.find((o): o is Extract<Op, { op: 'idea' | 'question' }> => o.op === 'idea' || o.op === 'question')
     if (card) {
       const ev: CoachEvent = card.op === 'idea' && card.kind === 'answer' ? { type: 'answered', id: card.id } : { type: 'placed', id: card.id }
-      // the Scribe first (an idea, question or answer that is not code, a diagram or a correction), then the coach,
-      // once its reply applied or failed (L959, L963, L970); then the pictures: the drawing for a `diagram` card
-      // (L969, alongside the coach), the Visualizer for any other idea (L971, not awaited)
+      // the Scribe (an idea, question or answer that is not code, a diagram or a correction) and the coach start
+      // together (the prototype's coach waited for the Scribe, L959/L963/L970; Eric's decision, 2026-11-08); the
+      // Scribe is asked first, so it keeps its place ahead of the coach in main's queue; once its reply applied or
+      // failed, the pictures: the drawing for a `diagram` card (L969), the Visualizer for any other idea (L971, not
+      // awaited)
       const pictures = () => {
         if (card.op !== 'idea' || card.kind === 'answer') return
         this.picture({ role: card.kind === 'diagram' ? 'draw' : 'visual', id: card.id, step })
       }
       if (this.online && scribeRuns(ops)) {
         const was = this.session.state.nodes.get(card.id)?.parent
-        void this.scribe(card, rawOf(sent, card), step).then((go) => {
+        const scribed = this.scribe(card, rawOf(sent, card), step)
+        this.coach(ev, step)
+        void scribed.then((go) => {
           if (!go) return
-          this.coach(ev, step)
           pictures()
           // the question it ended up under, and the one it left if the Scribe moved it
           this.shapeSoon(this.session.state.nodes.get(card.id)?.parent, step)
@@ -507,8 +513,8 @@ export class Agents {
   // ---------- the Scribe/Placer ----------
 
   /** ask the Scribe about the new card; its checked reply lands on the line's step, all of it or none of it.
-   *  Resolves true when the coach should speak next (the reply applied or failed), false when the step or the
-   *  board went away meanwhile (nothing landed; the coach is not asked either) */
+   *  Resolves true when the reply applied or failed (the pictures and Shape go next), false when the step or the
+   *  board went away meanwhile (nothing landed). The coach does not wait for it */
   private async scribe(card: Extract<Op, { op: 'idea' | 'question' }>, raw: string, step: number): Promise<boolean> {
     const s = this.session
     const board = s.boardId
@@ -528,7 +534,7 @@ export class Agents {
     if (!call.dead) this.unmarkTidying(card.id)
     if (!this.alive(call)) return false
     if (!r.ok) {
-      // Claude went away: the coach answers from the habits; a timeout or a failure just keeps the Pen's card
+      // Claude went away: the coach (already asked) answers from the habits; a timeout or a failure keeps the Pen's card
       if (r.code === 'unavailable') this.setOnline(false)
       return true
     }

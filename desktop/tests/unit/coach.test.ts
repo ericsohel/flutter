@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { coachRequest, coachOps, CoachStream, habits, mergeCoachEvent, COACH_WEIGHT, splitSentences, noteText } from '../../src/renderer/agents/coach'
+import { coachRequest, coachOps, CoachStream, habits, mergeCoachEvent, COACH_WEIGHT, splitSentences, noteText, NOTE_WORDS } from '../../src/renderer/agents/coach'
 import { eventText, type CoachEvent } from '../../src/renderer/agents/board'
 import { parseReply, noteGuard } from '../../src/renderer/agents/guards'
 import { OWN_WORDS, FIGFMT } from '../../src/renderer/agents/prompts'
@@ -86,7 +86,7 @@ describe('coachOps on the recorded replies', () => {
           expect(['warmer', 'colder', 'plain'], 'row ' + r.i).toContain(o.tone)
           if (o.text && !o.text.startsWith('That answers “')) {
             notes++
-            expect(words(o.text), 'row ' + r.i).toBeLessThanOrEqual(18)
+            expect(words(o.text), 'row ' + r.i).toBeLessThanOrEqual(NOTE_WORDS)
             for (const s of splitSentences(o.text, true).done) expect(noteGuard(s, st), 'row ' + r.i + ': ' + s).toBe(true)
           }
         }
@@ -143,17 +143,29 @@ describe('coachOps', () => {
     expect(at('#u99', ev)).toBe('u2')
     expect(at(undefined, { type: 'hint', id: 'u77' })).toBe('P')
   })
-  it('cuts a note to 18 words at a word boundary and coerces an unknown tone to plain', () => {
-    const long = 'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.'
-    const o = coachOps({ moves: [{ do: 'note', text: long, tone: 'loud' }] }, ev, st)[0] as { text: string; tone: string }
-    expect(o.text).toBe('One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen')
+  it('the cap is 25 words (Eric\'s decision, 2026-11-08; the prototype said 18), and the prompt says so', () => {
+    expect(NOTE_WORDS).toBe(25)
+    const p = coachRequest({ type: 'problem' }, st, [])
+    expect(p).toContain('"text":"<=25 words, may use $latex$"')
+    expect(p).not.toContain('<=18 words')
+  })
+  it('cuts a note to 25 words at a word boundary and coerces an unknown tone to plain', () => {
+    const w = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone twentytwo twentythree twentyfour twentyfive twentysix twentyseven'.split(' ')
+    const o = coachOps({ moves: [{ do: 'note', text: w.join(' ') + '.', tone: 'loud' }] }, ev, st)[0] as { text: string; tone: string }
+    expect(o.text).toBe(w.slice(0, 25).join(' '))
     expect(o.tone).toBe('plain')
   })
-  it('ends the note before a later sentence that would pass 18 words, instead of cutting it in half', () => {
-    expect(noteText('Warmer. Your first pick keeps its share. Where does the other share go once the host opens all the other doors?', st)).toBe('Warmer. Your first pick keeps its share.')
+  it('keeps a 25-word note whole, which 18 words would have cut', () => {
+    const t = 'Warmer. Your first pick keeps its share. Where does the other share go once the host opens all the other doors?'
+    expect(t.split(/\s+/).length).toBe(21)
+    expect(noteText(t, st)).toBe(t)
+  })
+  it('ends the note before a later sentence that would pass 25 words, instead of cutting it in half', () => {
+    expect(noteText('Warmer. Your first pick keeps its share. Where does the other share go once the host opens all the other doors? And what if there were a hundred?', st))
+      .toBe('Warmer. Your first pick keeps its share. Where does the other share go once the host opens all the other doors?')
   })
   it('never cuts inside $…$ maths', () => {
-    expect(noteText('a b c d e f g h i j k l m n o p q $x + y = z$ now.', st)).toBe('a b c d e f g h i j k l m n o p q')
+    expect(noteText('a b c d e f g h i j k l m n o p q r s t u v w x $y + z = w$ now.', st)).toBe('a b c d e f g h i j k l m n o p q r s t u v w x')
   })
   it('attaches the card picture only with picture:true and only when the card has one', () => {
     const fig = { w: 100, h: 50, els: [{ t: 'dot' as const, cx: 5, cy: 5 }] }

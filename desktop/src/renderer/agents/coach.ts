@@ -14,8 +14,9 @@ type Think = Extract<Op, { op: 'think' }>
 
 const PHASES: readonly string[] = ['gathering', 'exploring', 'building', 'resting', 'back']
 const TONES: readonly string[] = ['warmer', 'colder', 'plain']
-/** L713: "<=18 words" */
-const NOTE_WORDS = 18
+/** L713 says "<=18 words"; a deliberate deviation from the prototype, Eric's decision (2026-11-08): Flutter's notes
+ *  may run to 25 words (the prompt says so too) */
+export const NOTE_WORDS = 25
 
 const byId = (st: BoardState, id: unknown): BoardNode | undefined => st.nodes.get(String(id ?? '').replace(/^#/, ''))
 const kidsOf = (st: BoardState, id: string): BoardNode[] =>
@@ -30,7 +31,7 @@ export function coachRequest(ev: CoachEvent, st: BoardState, lastNotes: string[]
     'Phase now: ' + st.phase + '. gathering: ask for the unknown and examples, no red pen. exploring: warmer/colder on attempts. building: the red pen is awake for real errors (give a failing test, not the fix). back: what was key, where else it works.\n' +
     'The board (questions organise ideas; each idea serves a question):\n' + boardText(st) + '\n\nFlutter already said: ' + (said || 'nothing') + '\n\nEvent: ' + eventText(ev, st) + '\n\n' +
     'Reply with only JSON {"phase":null,"moves":[]}. "phase": a new phase name only if the work has clearly moved on. "moves": 0 to 2 of:\n' +
-    '{"do":"note","about":"#id","text":"<=18 words, may use $latex$","tone":"warmer"|"colder"|"plain","picture":false} (set picture true only when seeing that card picture beside your words really helps)\n{"do":"redpen","about":"#id","line":"the exact wrong line","text":"<=16 words: a test or counterexample that breaks it"}\n' +
+    '{"do":"note","about":"#id","text":"<=25 words, may use $latex$","tone":"warmer"|"colder"|"plain","picture":false} (set picture true only when seeing that card picture beside your words really helps)\n{"do":"redpen","about":"#id","line":"the exact wrong line","text":"<=16 words: a test or counterexample that breaks it"}\n' +
     '{"do":"sketch","about":"#id","figure":FIG} (a picture of what they already wrote, never a reveal)\n{"do":"insight","about":"#id"} (they just had a key idea)\n{"do":"suggest_close","q":"#id","claim":"their answer in <=14 words, in their own words"} (only when they have effectively answered that question; #id must be an open question, never #P; also write a note)\n' + FIGFMT
 }
 
@@ -79,8 +80,8 @@ function cutWords(s: string, k: number): string {
 }
 
 /**
- * Builds a note sentence by sentence: a sentence that fails noteGuard is left out, and the note stops at 18 words.
- * A first sentence over 18 words is cut at a word boundary; a later one that would pass 18 words ends the note
+ * Builds a note sentence by sentence: a sentence that fails noteGuard is left out, and the note stops at 25 words.
+ * A first sentence over 25 words is cut at a word boundary; a later one that would pass 25 words ends the note
  * instead, so the note never ends in half a sentence after a whole one.
  */
 class NoteBuilder {
@@ -105,7 +106,7 @@ class NoteBuilder {
   }
 }
 
-/** A note's text as it may be shown: guarded sentence by sentence and cut to 18 words ('' when nothing is left). */
+/** A note's text as it may be shown: guarded sentence by sentence and cut to 25 words ('' when nothing is left). */
 export function noteText(text: string, st: BoardState): string {
   const b = new NoteBuilder(st)
   for (const s of splitSentences(String(text ?? ''), true).done) b.add(s)
@@ -137,7 +138,7 @@ const isFig = (f: unknown): f is Fig => isObj(f) && typeof f.w === 'number' && t
 
 /**
  * The coach's reply as ops (L718-719, applyMove L723-726). Everything is checked: unknown phases and moves are ignored,
- * "back" needs a non-struck answer card, note text passes noteGuard sentence by sentence and is cut to 18 words,
+ * "back" needs a non-struck answer card, note text passes noteGuard sentence by sentence and is cut to 25 words,
  * a red pen lands only on a code card that has the line, sketches lose labels with numbers the board does not have.
  * A reply that is not an object yields no ops (the caller then falls back to `habits`).
  */
@@ -312,7 +313,7 @@ class PartialJson {
 
 /**
  * Flutter's reply as it streams. Push the text deltas; each finished sentence of the FIRST note move that passes
- * noteGuard (and fits the 18 words) is given to `onSentence` once, before the reply ends. Later notes appear when the
+ * noteGuard (and fits the 25 words) is given to `onSentence` once, before the reply ends. Later notes appear when the
  * final reply validates. `finish` runs the whole reply through `coachOps`: its first note's text is exactly the shown
  * sentences (plus any the stream had not finished), so the margin completes the streamed note instead of repeating it.
  * If the final reply does not validate, the sentences already shown are kept as a plain note.
