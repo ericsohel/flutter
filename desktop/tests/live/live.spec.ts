@@ -5,7 +5,7 @@
  * from run-3, then one that says an earlier idea was wrong AND gives the fix (the Scribe should answer `corrects`).
  *
  * It asserts (soft, so one run reports everything): every reply validates by its role's checks; no sentence of
- * Flutter's was withheld by noteGuard; Scribe and coach latency are logged. It writes test-results/live/summary.json
+ * Flutter's was withheld by noteGuard; Scribe and coach latency are logged. It writes review/live/summary.json
  * (the call-log summary, the notes, the withheld sentences and why, the corrects answer) and a copy of calls.jsonl.
  */
 import { test, expect, type Page } from '@playwright/test'
@@ -23,7 +23,8 @@ import type { CoachEvent } from '../../src/renderer/agents/board'
 const LIVE = process.env.FLUTTER_LIVE === '1'
 /** FLUTTER_LIVE_DRY=1: the same walk and checks on the fake Brain's quiet replies (no plan usage), to try the script */
 const DRY = process.env.FLUTTER_LIVE_DRY === '1'
-const OUT = path.join(__dirname, '../../test-results/' + (LIVE ? 'live' : 'live-dry'))
+// not under test-results/, which the next Playwright run empties
+const OUT = path.join(__dirname, '../../review/' + (LIVE ? 'live' : 'live-dry'))
 
 const PROBLEM = 'monty hall: 3 doors, car behind one. i pick a door, host opens another one with a goat. should i switch?'
 /** run-3's first five lines (u1–u5, as Eric typed them), then the corrects line (it fixes u4, on u5) */
@@ -202,6 +203,8 @@ test.describe('live', () => {
       withheld,
       notes,
       screenNotes,
+      // what landed, by op (the agents' livefig, shape, suggest, text, kind, move, rel, from among them)
+      opCounts: ops.reduce<Record<string, number>>((m, o) => ((m[o.op] = (m[o.op] ?? 0) + 1), m), {}),
       corrects: { reply: correctsReply, landed: corrected, card: cards[CORRECTS_LINE] ? final.nodes.get(cards[CORRECTS_LINE].id) : null },
       cards: cards.map((k) => { const n = final.nodes.get(k.id); return { id: k.id, parent: n?.parent, kind: n?.kind, text: n?.text, corrected: n?.corrected ?? false, refuted: n?.refuted ?? false } }),
       consoleErrors: errors
