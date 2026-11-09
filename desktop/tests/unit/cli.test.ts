@@ -182,7 +182,7 @@ describe('classifyCli: the CLI\'s failures in three classes', () => {
       'Repeated 529 Overloaded errors', 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
       'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}',
       'Opus is experiencing high load, please use /model to switch to Sonnet', 'Request timed out',
-      'Connection lost', 'fetch failed', 'connect ECONNREFUSED 127.0.0.1:443']) {
+      'Connection lost', 'fetch failed', 'connect ECONNREFUSED 127.0.0.1:443', 'Rate limit reached for requests']) {
       expect(classifyCli(m, NOW)).toMatchObject({ code: 'failed', kind: 'transient' })
     }
     expect(classifyCli('Error: something broke', NOW)).toMatchObject({ code: 'failed', kind: 'other' })

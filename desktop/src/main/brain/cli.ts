@@ -30,7 +30,7 @@ const LIMIT_MAX_MS = 8 * 24 * 3_600_000
 const NOT_LIMIT = /not your usage limit/i
 /** the plan's quota: "You've hit your session limit · resets 3pm", "Claude AI usage limit reached|1762000000",
  *  "You're out of extra usage", "Credit balance is too low", "monthly spend limit" */
-const LIMIT = /usage limit|limit reached|you['’]ve hit your|you['’]ve reached your|out of (?:extra )?usage|out of usage credits|credit balance|spend limit|limit will reset|\|\d{10,13}\b/i
+const LIMIT = /usage limit|(?:usage|session|weekly|opus) limit reached|you['’]ve hit your|you['’]ve reached your|out of (?:extra )?usage|out of usage credits|credit balance|spend limit|limit will reset|\|\d{10,13}\b/i
 /** a login the CLI cannot use */
 const LOGIN = /not logged in|\/login|invalid api key|oauth token|authenticat/i
 /** a call that may work next time: throttling, overload, a server error, the network */
