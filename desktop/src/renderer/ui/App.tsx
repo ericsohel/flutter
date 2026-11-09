@@ -97,6 +97,11 @@ export function App() {
           session.beginStep()
           for (const op of ops) session.apply(op)
         },
+        card(id: string) {
+          const n = session.state.nodes.get(id)
+          return n ? { parent: n.parent ?? null, text: n.text, kind: n.kind ?? null, vis: n.vis } : null
+        },
+        notes: () => session.state.notes.map((n) => ({ at: n.at, text: n.text, tone: n.tone ?? null })),
         camera: () => stage.cameraState(),
         overview: (on: boolean) => stage.overview(on),
         perf: {

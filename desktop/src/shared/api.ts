@@ -96,6 +96,10 @@ export interface FlutterTestApi {
   play(ops: import('./types').Op[], speed: number, title?: string): Promise<void>
   /** apply `ops` to the open board as one step of the person's (as the Pen's writes are) */
   apply(ops: import('./types').Op[]): void
+  /** a card on the open board as the session derives it (null when it is not there) */
+  card(id: string): { parent: string | null; text: string; kind: string | null; vis: boolean } | null
+  /** the open board's notes (Flutter's `think` ops that landed), oldest first */
+  notes(): Array<{ at: string; text: string; tone: string | null }>
   /** the camera: where it is and is heading, whether the person holds it, overview, the card it frames (the
    *  subject) and the visible area (screen px: the window less the chrome) */
   camera(): CameraState

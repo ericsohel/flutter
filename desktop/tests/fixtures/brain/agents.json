@@ -1,0 +1,53 @@
+{
+ "//": "agents.spec (Task 10): replies in turn per role. Ids: P, u1 (the question), u2 (the idea the Scribe tidies and moves to u1). Scribe 1: the question, left as it is. Scribe 2: tidies u2 and moves it onto u1 (slow, so tidying… is seen). Scribe 3: slow, undone while it reads (never lands). Scribe 4: quick, so the coach's stream starts; that stream is undone mid-note. Scribe 5: slow, the board is switched while it reads (never lands on either board). Scribe 6: Claude unavailable (the tidying mark clears, the offline status shows once, the habits answer). Coach 1: the problem. Coach 2: the question. Coach 3: the tidied idea, streamed sentence by sentence. Coach 4: streamed slowly, undone after its first sentence.",
+ "delayMs": 40,
+ "scribe": [
+  "{\"skip\":true}",
+  {
+   "text": "{\"text\":\"Car behind 2: host opens 3, switch wins. Car behind 3: host opens 2, switch wins.\",\"kind\":\"example\",\"on\":\"#u1\",\"links\":[],\"why\":\"it counts the outcomes\"}",
+   "delayMs": 2500
+  },
+  {
+   "text": "{\"text\":\"So it's still 50/50.\",\"kind\":\"conjecture\",\"on\":\"#P\",\"links\":[],\"why\":\"the whole problem\"}",
+   "delayMs": 5000
+  },
+  "{\"skip\":true}",
+  {
+   "text": "{\"text\":\"Switching wins two times out of three.\",\"kind\":\"conjecture\",\"on\":\"#P\",\"links\":[],\"why\":\"the whole problem\"}",
+   "delayMs": 4000
+  },
+  {
+   "error": "unavailable",
+   "delayMs": 300
+  }
+ ],
+ "shape": ["{\"skip\":true}"],
+ "visual": ["{\"skip\":true}"],
+ "draw": ["{\"skip\":true}"],
+ "coach": [
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#P\",\"tone\":\"plain\",\"text\":\"What is the unknown here? ",
+    "Try it with the doors in front of you.\"}]}"
+   ],
+   "gapMs": 400
+  },
+  "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u1\",\"tone\":\"plain\",\"text\":\"Good question. How would you check it?\"}]}",
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u2\",\"tone\":\"warmer\",\"text\":\"Warmer. ",
+    "Count each case once. ",
+    "Which case splits in two?\"}]}"
+   ],
+   "gapMs": 900
+  },
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u4\",\"tone\":\"plain\",\"text\":\"Is that so? ",
+    "Look at which door he may open. ",
+    "Does your pick limit him?\"}]}"
+   ],
+   "gapMs": 2500
+  }
+ ]
+}
