@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { builtinOps, checkFig, diagramDesc, drawOps, drawRequest, mayLead, nextPictureId, pictureCards, pictureOf, proposeOps, samePicture, SKIP_CLAUSE, TASTE_CLAUSE, visualLead, visualOps, visualRequest } from '../../src/renderer/agents/visual'
-import { figOf, justData, placedFig } from '../../src/renderer/render/figof'
+import { figOf, guardBuiltin, justData, placedFig } from '../../src/renderer/render/figof'
 import { boardText } from '../../src/renderer/agents/board'
 import { boardNumbers, figIssues, parseReply, worthDrawing } from '../../src/renderer/agents/guards'
 import { DRAW_RULES, FIGFMT } from '../../src/renderer/agents/prompts'
@@ -426,6 +426,30 @@ describe('drawings are cards (Plan 3 Task 2)', () => {
     deriveFrom(st, [{ t: t(), op: 'idea', id: 'u5', on: 'P', kind: 'answer', text: '2 and 8 add up to 10' }])
     expect(figOf(st, st.nodes.get('u3'))!.els.some((e) => e.t === 'rect' && e.hl)).toBe(true)
     expect(figOf(st, st.nodes.get('u4'))!.els.some((e) => e.t === 'path' && e.hl)).toBe(true)
+  })
+
+  it('no reveal: a mirror with no answer written draws no dashed rings either (which partners are missing names the pair)', () => {
+    const st = derive([P('Find two numbers that add up to a target.'), Q(), ex('u2', 'nums = [3, 5, 2, 8], target = 10')])
+    deriveFrom(st, [line('u4', 'every number has a partner, the complement')])
+    const mirror = figOf(st, st.nodes.get('u4'))!
+    expect(mirror.kind).toBe('mirror')
+    expect(mirror.els.some((e) => e.t === 'circle')).toBe(false)
+    expect(mirror.caption ?? '').not.toMatch(/[Rr]ings/)
+    deriveFrom(st, [{ t: t(), op: 'idea', id: 'u5', on: 'P', kind: 'answer', text: '2 and 8 add up to 10' }])
+    expect(figOf(st, st.nodes.get('u4'))!.els.some((e) => e.t === 'circle' && e.dash)).toBe(true)
+  })
+
+  it('guardBuiltin allows an index into the array cells only: a table box is not a cell', () => {
+    const st = derive([P('Find two numbers that add up to a target.'), Q(), ex('u2', 'nums = [1, 1], target = 9')])
+    const cell = (x: number) => ({ t: 'rect' as const, x, y: 6, w: 30, h: 26 })
+    const f: Fig = {
+      w: 120, h: 80,
+      els: [cell(6), cell(36), { t: 'rect', x: 10, y: 50, w: 70, h: 22 }, { t: 'text', x: 20, y: 46, s: 1, mono: 1 }, { t: 'text', x: 60, y: 66, s: '2 → 0', mono: 1 }]
+    }
+    const g = guardBuiltin(f, st)!
+    const texts = g.els.filter((e) => e.t === 'text').map((e) => String((e as { s: unknown }).s))
+    // 1 is an index into the two cells; 2 is not (the box would have made it one)
+    expect(texts).toEqual(['1'])
   })
 
   it('a built-in caption sentence with a number the board does not have goes (memo: "asks the table for 9")', () => {

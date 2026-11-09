@@ -98,12 +98,22 @@ function withoutAnswer(st: BoardState, f: Fig, d: ExampleData): Fig {
     return { ...m, caption: 'One walk, remembering where each value was.' }
   }
   if (f.kind === 'mirror') {
-    // no arcs joining partners, no "Here x and y meet"
-    const els = f.els.filter((e) => !(e.t === 'path' && e.hl))
-    const caption = (f.caption ?? '').replace(/\s*Here [^.]* meet\./, '')
+    // no arcs joining partners, no "Here x and y meet", and no dashed rings for missing partners either: which
+    // numbers lack a ring would name the pair
+    const els = f.els.filter((e) => !(e.t === 'path' && e.hl) && !(e.t === 'circle' && e.dash))
+    const caption = (f.caption ?? '').replace(/\s*Here [^.]* meet\./, '').replace(/\s*Dashed rings are [^.]*\./, '')
     return { ...f, els, caption }
   }
   return f
+}
+
+/** how many cells the figure's array has: the most boxes on one row (a highlighted cell is inset by 1.6 px, so a row
+ *  is boxes whose tops are within 2 px) */
+function arrayCells(f: Fig): number {
+  const ys = f.els.flatMap((e) => (e.t === 'rect' ? [e.y] : []))
+  let best = 0
+  for (const y of ys) best = Math.max(best, ys.filter((v) => Math.abs(v - y) <= 2).length)
+  return best
 }
 
 /**
@@ -115,8 +125,9 @@ function withoutAnswer(st: BoardState, f: Fig, d: ExampleData): Fig {
 export function guardBuiltin(f: Fig, st: BoardState, also = ''): Fig | null {
   const have = boardNumbers(st)
   for (const x of also.match(/\d+/g) ?? []) have.add(x)
-  // an index into the figure's own cells (0 … cells − 1: the array's index labels, the memo table's `value → index`)
-  const cells = f.els.filter((e) => e.t === 'rect').length
+  // an index into the figure's own array cells (0 … cells − 1: the array's index labels, the memo table's
+  // `value → index`): the longest row of boxes, so a table box or a second row never counts as more cells
+  const cells = arrayCells(f)
   const ok = (x: string) => have.has(x) || +x < cells
   const els = f.els.filter((e) => e.t !== 'text' || (String(e.s).match(/\d+/g) || []).every(ok))
   let g: Fig = { ...f, els }
