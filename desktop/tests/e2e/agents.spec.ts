@@ -93,7 +93,9 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
 
   // undo while the coach's note streams: the sentence shown is taken back, and no note lands
   await write(page, 'host always shows a goat, so nothing new')
-  const streamed = await page.evaluate(() => [...document.querySelectorAll('.n')].map((e) => (e as HTMLElement).dataset.id!).at(-1)!)
+  // a new id after the undone one (the fixture's note is about it)
+  const streamed = (await page.locator('.n').filter({ hasText: 'nothing new' }).getAttribute('data-id'))!
+  expect(streamed).toBe('u4')
   await expect(page.locator('#fnow .thought .s').first()).toHaveText('Is that so?', { timeout: 10000 })
   await expect(page.locator('#fstate')).toHaveText('thinking…')
   await menu(app, 'undo')
