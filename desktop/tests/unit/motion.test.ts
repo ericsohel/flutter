@@ -525,8 +525,8 @@ describe('Camera: review fixes', () => {
     c.userZoom(1.01, 400, 300)
     expect(c.s / s0).toBeCloseTo(1.01, 9)
     const s1 = c.s
-    c.userZoom(0.5, 400, 300) // further out than the user range allows: held where it is, never jumps
-    expect(c.s).toBeCloseTo(s1, 9)
+    c.userZoom(0.5, 400, 300) // further out than the user range allows: back out to the whole board, never past it
+    expect(c.s).toBeCloseTo(s0, 9)
     c.userZoom(100, 400, 300) // and the top end still clamps to the user maximum
     expect(c.s).toBeCloseTo(1.6, 9)
   })
