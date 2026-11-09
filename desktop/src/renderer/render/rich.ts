@@ -14,10 +14,14 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 /** HTML-escape (text and attribute values); a missing value is empty */
 export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c])
 
+/** a one-letter Latin identifier, which MathML would turn into a Mathematical Italic code point (𝑛, from a math font):
+ *  marked to stay the letter itself, set in the board's serif italic (styles.css `.katex mi.it`) */
+const LETTER = /<mi>([A-Za-z])<\/mi>/g
+
 export function tex(t: string, display: boolean): string {
   try {
     const h = katex.renderToString(t, { output: 'mathml', displayMode: display, throwOnError: false, strict: false })
-    if (!h.includes('katex-error')) return h
+    if (!h.includes('katex-error')) return h.replace(LETTER, '<mi class="it">$1</mi>')
   } catch {
     // fall through to the plain fallback
   }

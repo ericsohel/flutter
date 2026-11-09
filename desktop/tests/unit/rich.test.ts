@@ -5,6 +5,13 @@ describe('rich', () => {
   it('renders $…$ maths with KaTeX (MathML)', () => {
     expect(rich('$O(n)$')).toContain('<math')
   })
+  it('one-letter identifiers stay the letter, marked for the serif italic (never a Mathematical Italic code point)', () => {
+    const h = rich('$n^2 + k$ and $\\alpha + \\sin x$')
+    expect(h).toContain('<mi class="it">n</mi>')
+    expect(h).toContain('<mi class="it">k</mi>')
+    expect(h).toContain('<mi class="it">x</mi>')
+    expect(h).not.toMatch(/<mi class="it">(α|sin)<\/mi>/)
+  })
   it('renders $$…$$ as display maths', () => {
     expect(rich('$$x^2$$')).toContain('display="block"')
   })

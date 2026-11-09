@@ -68,6 +68,9 @@
   --serif: 'Newsreader', Georgia, 'Lucida Grande', 'Apple Symbols', serif;
   --sans: 'Instrument Sans', system-ui, 'Lucida Grande', 'Apple Symbols', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'Lucida Grande', 'Apple Symbols', monospace;
+  /* maths in the board's own serif: letters, digits and + = ( ) from Newsreader; the symbols it lacks (∑, ⋅, ≥, Greek)
+     from STIX Two Math, the macOS maths face, never a silent fallback to Times (the UA's `math` family) */
+  --math: 'Newsreader', 'STIX Two Math', Georgia, 'Lucida Grande', 'Apple Symbols', math;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -203,7 +206,9 @@ body {
 .card.refuted .tx { opacity: 0.6; text-decoration: line-through 1px var(--ink3); }
 .card.refuted .k::after { content: ' · refuted'; color: var(--ink3); }
 .card.struck .tx, .card.struck pre, .card.struck .dg { opacity: 0.42; }
-.card math, .problem math { font-size: 1.05em; }
+.card math, .problem math { font-size: 1em; }
+.katex math { font-family: var(--math); font-weight: inherit; }
+.katex mi.it { text-transform: none; font-style: italic; }
 /* KaTeX writes MathML here: keep the board's own type around it (its stylesheet would set 1.21em KaTeX_Main) */
 .n .katex { font: inherit; line-height: inherit; text-rendering: inherit; }
 .sig { position: absolute; left: -21px; top: -2px; font: 500 18px var(--serif); font-style: normal; color: var(--ink); }
@@ -374,7 +379,7 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .thought { font: italic 15px/1.4 var(--serif); color: var(--ink2); }
 .thought .tone { display: block; font: 500 10px var(--sans); font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 2px; }
 .thought.red, .thought.red .tone { color: var(--red); }
-.thought math { font-size: 1.05em; }
+.thought math { font-size: 1em; }
 .thought .katex { font: inherit; line-height: inherit; }
 .thought .s { animation: notein 0.8s ease both; }
 .thought .meta { display: block; font: 400 10.5px var(--sans); font-style: normal; color: var(--ink3); margin-top: 4px; }
