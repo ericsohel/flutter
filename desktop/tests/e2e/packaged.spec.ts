@@ -82,6 +82,7 @@ test.describe('packaged Flutter.app', () => {
     await page.evaluate(() => { window.__test!.demoSpeed = 20 })
     await app.evaluate(({ Menu }) => { Menu.getApplicationMenu()!.getMenuItemById('open-demo')!.click() })
     await expect(page.locator('#bPlay')).toHaveText('Pause')
+    await page.waitForSelector('#bPlay', { timeout: 20000 }) // started (the menu reaches the page over IPC)
     await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
     await waitForRest(page)
     const want = [...derive(replayOps(twoSum.ops as unknown as Op[])).nodes.values()].filter((n) => n.vis).length

@@ -47,6 +47,7 @@ test('Replay demo at speed 20 finishes with no console errors, on the same board
   })
   await menuClick(app, 'open-demo')
   await expect(page.locator('#bPlay')).toHaveText('Pause')
+  await page.waitForSelector('#bPlay', { timeout: 20000 }) // started (the menu reaches the page over IPC)
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   await page.waitForFunction((n) => document.querySelectorAll('.n').length === n, visible(replayOps(rec)), { timeout: 5000 })
@@ -65,6 +66,7 @@ test('Replay demo at speed 20 finishes with no console errors, on the same board
 test('Undo works on a replayed board once it has finished (a step at a time)', async () => {
   const { app, page, close } = await launch(40)
   await menuClick(app, 'open-demo')
+  await page.waitForSelector('#bPlay', { timeout: 20000 }) // started (the menu reaches the page over IPC)
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   const n0 = await page.locator('.n').count()
@@ -96,6 +98,8 @@ async function motion(speed: number, ops?: number) {
     requestAnimationFrame(frame)
   })
   await menuClick(app, 'open-demo')
+  // the menu's command reaches the page over IPC: wait for the demo to start before waiting for its end
+  await page.waitForSelector('#bPlay', { timeout: 20000 })
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 140000 })
   await waitForRest(page)
   const { samples, retargets } = await page.evaluate(() => {
@@ -184,6 +188,7 @@ test('the whole Two Sum demo at speed 2: cards move smoothly: bounded velocity c
 test('a card that changes size does not move: the centre stays put', async () => {
   const { app, page, close } = await launch(40)
   await menuClick(app, 'open-demo')
+  await page.waitForSelector('#bPlay', { timeout: 20000 }) // started (the menu reaches the page over IPC)
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   const hop = await page.evaluate(async () => {
@@ -214,6 +219,7 @@ test('pressing Replay demo twice quickly: undo stays blocked while the second ru
   await page.waitForTimeout(100)
   // nothing was undone: the board only grows while it plays
   expect(await count()).toBeGreaterThanOrEqual(n0)
+  await page.waitForSelector('#bPlay', { timeout: 20000 }) // started (the menu reaches the page over IPC)
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   // the newest card of the second run is in view (the stage forgot the first run)
