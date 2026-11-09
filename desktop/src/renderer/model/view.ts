@@ -352,7 +352,7 @@ export class BoardStage {
     c.setTransform(d * s, 0, 0, d * s, d * x, d * y)
     c.lineCap = 'round'
     const st = this.session.state
-    drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()), this.hover)
+    drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()), this.hover, { px: d * s, ox: d * x, oy: d * y })
   }
 
   private requestLayout(now: number): void {

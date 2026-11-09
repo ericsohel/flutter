@@ -74,11 +74,33 @@ function edge(n: Placed, tx: number, ty: number): [number, number] {
   return [n.x + dx * s, n.y + dy * s]
 }
 
-function style(ctx: LinkCtx, col: LinkColors, s: Style): void {
+/** where the lines land on the screen: device pixels per world px (devicePixelRatio x the camera's scale), and the
+ *  world origin in device pixels */
+export interface DevicePx { px: number; ox: number; oy: number }
+
+/** A line never thinner than one device pixel: below that a stroke breaks into a faint, crawling dotted trail (a
+ *  zoomed-out board, a 1x display), so it is drawn one device pixel wide and keeps its weight as lighter ink */
+export function strokeOf(w: number, a: number, px: number): { w: number; a: number } {
+  const d = w * px
+  return d >= 1 ? { w, a } : { w: 1 / px, a: a * d }
+}
+
+function style(ctx: LinkCtx, col: LinkColors, s: Style, dev?: DevicePx): void {
+  const k = dev ? strokeOf(s.w, s.a ?? 1, dev.px) : { w: s.w, a: s.a ?? 1 }
   ctx.strokeStyle = col[s.c]
-  ctx.lineWidth = s.w
-  ctx.globalAlpha = s.a ?? 1
+  ctx.lineWidth = k.w
+  ctx.globalAlpha = k.a
   ctx.setLineDash(s.dash ?? NO_DASH)
+}
+
+/** a horizontal line's world y and width placed on the device pixel grid: a whole number of device pixels wide, its
+ *  edges on pixel edges (an odd width centred on a pixel's centre, an even one on a pixel edge), so it is drawn in
+ *  full rows of ink, never smeared over a row more */
+export function onGrid(y: number, w: number, dev: DevicePx): { y: number; w: number } {
+  const dw = Math.max(1, Math.round(w * dev.px))
+  const Y = y * dev.px + dev.oy
+  const Ys = dw % 2 ? Math.floor(Y) + 0.5 : Math.round(Y)
+  return { y: (Ys - dev.oy) / dev.px, w: dw / dev.px }
 }
 
 /** the idea a question grew from, if shown; else its parent */
@@ -337,9 +359,10 @@ export class LinkRouter {
   }
 }
 
-/** `hover`: the card under the pointer (its side links show at full weight) */
+/** `hover`: the card under the pointer (its side links show at full weight); `dev`: where the world lands in device
+ *  pixels (hairlines are kept at least a device pixel wide, the split line on the pixel grid) */
 export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string, Placed>, col: LinkColors = LIGHT,
-  plan?: { lines: readonly Line[]; routes: ReadonlyMap<string, Route> }, hover: string | null = null): void {
+  plan?: { lines: readonly Line[]; routes: ReadonlyMap<string, Route> }, hover: string | null = null, dev?: DevicePx): void {
   const ideas = ideasByQuestion(st)
   const lines = plan ? plan.lines : boardLines(st)
   // without a cached plan (a test, a one-off draw), routes come from the drawn places themselves
@@ -350,7 +373,7 @@ export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string,
     if (!a || !b) continue
     const r = routes.get(l.a + '>' + l.b) ?? { k: 0.08 }
     const lit = hover !== null && (l.a === hover || l.b === hover)
-    style(ctx, col, (lit ? undefined : faint.get(l.t)) ?? LST[l.t] ?? LST.serves)
+    style(ctx, col, (lit ? undefined : faint.get(l.t)) ?? LST[l.t] ?? LST.serves, dev)
     ctx.beginPath()
     if ('k' in r) {
       const [x1, y1, mx, my, x2, y2] = quad(a, b, r.k)
@@ -374,7 +397,7 @@ export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string,
     // the frontier: a dashed trail leading on, away from where the question came from
     const a = Math.atan2(q.y - p.y, q.x - p.x)
     const [x, y] = edge(q, q.x + Math.cos(a) * 999, q.y + Math.sin(a) * 999)
-    style(ctx, col, { c: 'ink3', w: 0.8, dash: [2, 6] })
+    style(ctx, col, { c: 'ink3', w: 0.8, dash: [2, 6] }, dev)
     ctx.beginPath()
     ctx.moveTo(x, y)
     ctx.quadraticCurveTo(x + Math.cos(a + 0.3) * 60, y + Math.sin(a + 0.3) * 60, x + Math.cos(a) * 130, y + Math.sin(a) * 130)
@@ -393,10 +416,11 @@ export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string,
     const e0 = q.w / 2 + 36
     let far = e0
     for (const k of placed) far = Math.max(far, side * (k.x - q.x) + k.w / 2 + GAP)
-    style(ctx, col, { c: 'rule', w: 1, dash: [1, 5] })
+    const g = dev ? onGrid(q.y, 1, dev) : { y: q.y, w: 1 }
+    style(ctx, col, { c: 'rule', w: g.w, dash: [1, 5] }, dev)
     ctx.beginPath()
-    ctx.moveTo(q.x + side * e0, q.y)
-    ctx.lineTo(q.x + side * far, q.y)
+    ctx.moveTo(q.x + side * e0, g.y)
+    ctx.lineTo(q.x + side * far, g.y)
     ctx.stroke()
   }
   ctx.globalAlpha = 1

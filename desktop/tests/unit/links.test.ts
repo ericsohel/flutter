@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { drawLinks, LinkRouter, planRoutes, SIDE_ALPHA, type LinkCtx, type Placed } from '../../src/renderer/render/links'
+import { drawLinks, LinkRouter, onGrid, planRoutes, SIDE_ALPHA, strokeOf, type LinkCtx, type Placed } from '../../src/renderer/render/links'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
 
@@ -301,5 +301,42 @@ describe('lines in two weights', () => {
     }
     // and red is only for refutations: no other line is red, hovered or not
     for (const h of [null, 'a', 'b', 'c', 'e']) expect(draw(h).filter((p) => p.style === 'RED').length).toBe(1)
+  })
+})
+
+describe('lines on the device pixels', () => {
+  it('a hairline is never thinner than one device pixel; thinner, it keeps its weight as lighter ink', () => {
+    expect(strokeOf(0.7, 0.7, 2)).toEqual({ w: 0.7, a: 0.7 }) // 1.4 device px: as drawn
+    const k = strokeOf(0.7, 0.7, 0.8) // 0.56 device px (a board zoomed out to 0.4 on a 2x display)
+    expect(k.w * 0.8).toBeCloseTo(1)
+    expect(k.a).toBeCloseTo(0.7 * 0.56)
+    expect(strokeOf(1, 1, 1)).toEqual({ w: 1, a: 1 })
+  })
+  it('the split line sits on whole device pixel rows', () => {
+    for (const dev of [{ px: 2, ox: 0, oy: 0.37 }, { px: 1, ox: 0, oy: 13.6 }, { px: 1.78, ox: 0, oy: 401.2 }, { px: 0.8, ox: 0, oy: 3.3 }]) {
+      for (const y of [0, 10.3, -55.71, 123.5]) {
+        const g = onGrid(y, 1, dev)
+        const dw = g.w * dev.px
+        expect(Math.abs(dw - Math.round(dw))).toBeLessThan(1e-9)
+        const top = (g.y * dev.px + dev.oy) - dw / 2
+        expect(Math.abs(top - Math.round(top))).toBeLessThan(1e-9)
+        expect(Math.abs(g.y - y) * dev.px).toBeLessThanOrEqual(0.5 + 1e-9)
+      }
+    }
+  })
+  it('drawLinks draws at least a device pixel at any scale', () => {
+    const widths: number[] = []
+    const ctx: LinkCtx = {
+      strokeStyle: '', lineWidth: 1, globalAlpha: 1, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {}, setLineDash() {},
+      stroke() { widths.push(ctx.lineWidth) }
+    }
+    const st = derive([
+      { t: 0, op: 'problem', text: 'p' }, { t: 1, op: 'question', id: 'q', parent: 'P', text: 'q?' },
+      { t: 2, op: 'idea', id: 'a', on: 'q', kind: 'example', text: 'a' }
+    ] as Op[])
+    const pos = new Map<string, Placed>([['P', { x: 0, y: 0, w: 100, h: 40 }], ['q', { x: 0, y: 120, w: 100, h: 30 }], ['a', { x: 0, y: 220, w: 80, h: 30 }]])
+    drawLinks(ctx, st, pos, undefined, undefined, null, { px: 0.5, ox: 0, oy: 0 })
+    expect(widths.length).toBeGreaterThan(0)
+    for (const w of widths) expect(w * 0.5).toBeGreaterThanOrEqual(1 - 1e-9)
   })
 })
