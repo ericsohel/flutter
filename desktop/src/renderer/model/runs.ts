@@ -17,6 +17,8 @@
 import type { FlutterRunApi, RunResult } from '../../shared/api'
 import { langOf } from '../../shared/derive'
 import type { BoardSession, Rewind } from './session'
+import { harness, parseRun, runOut } from '../pen/runcode'
+import { redpenOps, testsFor } from '../agents/redtest'
 
 export const RUNNING = 'running…'
 export const NO_OUTPUT = '(no output)'
@@ -74,12 +76,16 @@ export class CodeRuns {
     const n = s.state.nodes.get(id)
     if (!n || n.type !== 'i' || !n.vis || n.src == null) return false
     const src = source ? source(n.src) : n.src
+    const lang = langOf(src)
+    // the learner's own checks on this card's functions run with it (the red pen, agents/redtest.ts); with none, the
+    // source runs as it is
+    const tests = testsFor(n.src, s.state)
     s.beginStep()
     s.apply({ t: this.now(), op: 'run', id })
     const step = s.currentStep()
     this.going.set(id, { board, step })
     this.changed()
-    void this.api.run(id, src, langOf(src), board).catch((e): RunResult => ({ out: '', err: String(e?.message ?? e) })).then((r) => {
+    void this.api.run(id, tests.length ? harness(src, lang, tests) : src, lang, board).catch((e): RunResult => ({ out: '', err: String(e?.message ?? e) })).then((r) => {
       const g = this.going.get(id)
       // a newer run of the card (after an undo and a run again) owns its mark
       if (g && g.board === board && g.step === step) {
@@ -87,7 +93,10 @@ export class CodeRuns {
         this.changed()
       }
       if (r.cancelled || s.boardId !== board || !s.isLive(step) || !s.state.nodes.get(id)) return
-      s.apply({ t: this.now(), op: 'out', id, ...outOf(r) }, step)
+      const run = tests.length ? parseRun(r, tests) : null
+      const t = this.now()
+      s.apply({ t, op: 'out', id, ...(run ? runOut(run) : outOf(r)) }, step)
+      if (run && !run.err) for (const o of redpenOps(s.state, id, run.checks, t)) s.apply(o, step)
     })
     return true
   }

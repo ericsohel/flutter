@@ -33,7 +33,10 @@ export type Op =
   | ({ op: 'close'; id: string; claim: string } & T)
   | ({ op: 'suggest'; id: string; claim: string } & T)
   | ({ op: 'think'; at: string; text: string; tone?: string | null; red?: boolean; fig?: Fig | null } & T)
-  | ({ op: 'redpen'; id: string; line: string; text: string } & T)
+  /** a red pen: the coach's (Plan 2: `line` and `text` only), or one of the learner's own checks that failed on their
+   *  code (Plan 3 Task 3: `from` the check card, the `test` that ran and the `result` it gave, stored so a replay never
+   *  runs it; `ok`: a later version passes it now, a plain note) */
+  | ({ op: 'redpen'; id: string; line: string; text: string; from?: string; test?: string; result?: string; want?: string; ok?: boolean } & T)
   | ({ op: 'run'; id: string } & T)
   | ({ op: 'out'; id: string; out: string; err?: boolean } & T)
   | ({ op: 'text'; id: string; text: string } & T)
@@ -62,6 +65,10 @@ export interface BoardNode {
   /** a later line said it was wrong and gave the fixed version (`rel corrects`): a quiet mark, not red */
   corrected?: boolean
   redpen?: boolean
+  /** the lines the coach's red pens underline (the op's `line`) */
+  redl?: string[]
+  /** the learner's own checks the red pen ran on this card, in time order (agents/redtest.ts says which are live) */
+  reds?: Red[]
   shape?: Shape
   order?: string[]
   against?: string[]
@@ -81,6 +88,10 @@ export interface BoardNode {
   ranAt?: number
   vis: boolean
 }
+
+/** a red pen from one of the learner's checks (Plan 3 Task 3): the check card, the call, what it gave, what the card
+ *  says, the line underlined, when; `ok`: it passed (a red pen taken back) */
+export interface Red { from: string; test: string; result: string; want?: string; line: string; t: number; ok?: boolean }
 
 export interface Link { a: string; b: string; t: LinkType }
 export interface Note { at: string; text: string; tone?: string; red?: boolean; fig?: Fig; t: number }

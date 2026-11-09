@@ -1,4 +1,4 @@
-import type { BoardNode, BoardState, Kind, Link, LinkType, Op, Shape } from './types'
+import type { BoardNode, BoardState, Kind, Link, LinkType, Op, Red, Shape } from './types'
 
 // enum-like fields come from the coach model and from disk: only known values reach the state
 const KINDS: readonly string[] = ['answer', 'example', 'observation', 'conjecture', 'attempt', 'check', 'counter', 'reframing', 'diagram']
@@ -37,6 +37,16 @@ export function deriveFrom(s: BoardState, ops: Op[]): BoardState {
     }
   }
   return s
+}
+
+/** a card's own check red pens that still fail (a later pass on the same card takes one back) */
+function ownFails(reds: Red[]): boolean {
+  const live = new Set<string>()
+  for (const r of reds) {
+    if (r.ok) live.delete(r.from)
+    else live.add(r.from)
+  }
+  return live.size > 0
 }
 
 function add(s: BoardState, n: BoardNode): BoardNode {
@@ -161,8 +171,24 @@ function apply(s: BoardState, o: Op): void {
     case 'redpen': {
       const n = get(o.id)
       if (!n) return
+      const text = typeof o.text === 'string' ? o.text : ''
+      if (typeof o.from === 'string') {
+        // one of the learner's own checks, run on their code (Plan 3 Task 3): what ran and what it gave are in the op
+        const r: Red = { from: o.from, test: String(o.test ?? ''), result: String(o.result ?? ''), line: String(o.line ?? ''), t: o.t }
+        if (typeof o.want === 'string') r.want = o.want
+        if (o.ok) r.ok = true
+        n.reds = [...(n.reds ?? []), r]
+        if (o.ok) {
+          // a later version passes it: a plain note, and this card is red only for what still fails on it
+          n.redpen = !!n.redl?.length || ownFails(n.reds)
+          if (text) s.notes.push({ at: n.id, text, t: o.t })
+          return
+        }
+      } else if (typeof o.line === 'string' && o.line.trim()) {
+        n.redl = [...(n.redl ?? []), o.line]
+      }
       n.redpen = true
-      s.notes.push({ at: n.id, text: o.text, tone: 'red pen', red: true, t: o.t })
+      s.notes.push({ at: n.id, text, tone: 'red pen', red: true, t: o.t })
       return
     }
     case 'out': {

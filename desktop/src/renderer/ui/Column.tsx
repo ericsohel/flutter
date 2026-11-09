@@ -30,6 +30,8 @@ import { onLabel } from '../pen/label'
 import { pieceName, placedSource } from '../pen/editor'
 import { runOut, type EditorRun } from '../pen/runcode'
 import { hlLine } from '../render/cards'
+import { liveReds, redIndexes, redLines, redText } from '../agents/redtest'
+import type { BoardState, Red } from '../../shared/types'
 import { shownOut } from '../model/runs'
 import { CodeBox, type CodeBoxHandle, type PlaceMode } from './CodeBox'
 import { penEditorOpen, setColumnControl } from './columnControl'
@@ -86,10 +88,16 @@ function Grid({ rows }: { rows: Array<{ word: string; marks: string }> }) {
   )
 }
 
-function Code({ src, old }: { src: string; old?: boolean }) {
+/** a live red pen, as its note says it */
+const redNote = (st: BoardState, r: Red): string => redText(st.nodes.get(r.from)?.kind ?? 'check', r.test, r.result, r.want ?? '')
+
+/** a piece's code, read-only; the red pen's lines underlined (as on its card) */
+function Code({ src, old, red = [] }: { src: string; old?: boolean; red?: string[] }) {
+  const lines = src.split('\n')
+  const at = redIndexes(lines, red)
   return (
     <pre className={'code' + (old ? ' old' : '')}>
-      {src.split('\n').map((l, i) => <span key={i} dangerouslySetInnerHTML={{ __html: hlLine(l) || ' ' }} />)}
+      {lines.map((l, i) => <span key={i} className={at.has(i) ? 'redl' : undefined} dangerouslySetInnerHTML={{ __html: hlLine(l) || ' ' }} />)}
     </pre>
   )
 }
@@ -243,7 +251,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     const w = writingRef.current
     if (!w || !session.boardId) return
     if (session.ephemeral || session.playing) return setSay('This demo board is not saved. Go back to your board to write.')
-    const out = run ? runOut(run) : null
+    const out = run ? { ...runOut(run), checks: run.checks } : null
     const old = w.editing ? session.state.nodes.get(w.editing) : undefined
     if (old && old.vis && old.src != null) {
       if (mode === 'fix') placeFix(session, src, old.id, out)
@@ -291,6 +299,9 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     const open = p.name === openNow
     const showV = older && older.name === p.name ? older.v : p.v
     const ver = p.versions[showV - 1]
+    // the red pens still live on the version shown: underlined, each naming the card its check came from
+    const vnode = st.nodes.get(ver.id)
+    const reds = vnode ? [...liveReds(st, vnode).values()] : []
     const lines = p.versions[p.v - 1].src.split('\n').length
     const first = p.versions[p.v - 1].src.split('\n').find((l) => l.trim()) ?? ''
     const toggle = () => { setOpenName(open ? '' : p.name); setOlder(null) }
@@ -319,7 +330,8 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
         </div>
         {isEditing ? editor(writing!, p.v) : open ? (
           <>
-            <Code src={ver.src} old={showV !== p.v} />
+            <Code src={ver.src} old={showV !== p.v} red={vnode ? redLines(st, vnode) : []} />
+            {reds.map((r) => <div key={r.from} className="redn">{redNote(st, r)}</div>)}
             {showV !== p.v && <div className="note">v{showV} · v{p.v} is the newest</div>}
           </>
         ) : (

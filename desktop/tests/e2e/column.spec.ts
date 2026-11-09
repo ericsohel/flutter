@@ -211,6 +211,38 @@ test('code typed in the Pen hands off to the column at half the screen; Esc and 
   await close()
 })
 
+test('the red pen in the column: a check from the learner\'s counter fails on a piece; its line is underlined and the card named', async () => {
+  const { page, errors, close } = await launch()
+  await twoPieces(page)
+  await piece(page, PLAY)
+  await page.keyboard.press('Meta+Shift+Enter')
+  await widthIs(page, 320)
+  // their own counter writes a check of score (real Wordle marks the second E and the D yellow)
+  await write(page, "but score('SPEED', 'ABIDE') = '..Y.Y' surely")
+  await expect(page.locator('.n.card.counter, .n.card.example')).toHaveCount(1)
+  // edit score in the column and run it: the check fails in the panel
+  await page.locator('#column .pc[data-piece="score"] .ed').click()
+  await expect(page.locator('#column .codebox')).toBeVisible()
+  await page.keyboard.press('Meta+Enter')
+  await expect(page.locator('#runp .chk.no')).toContainText("score('SPEED', 'ABIDE')", { timeout: 10000 })
+  // placed as it is (a real attempt): the red pen underlines the line that defines score and names the card
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect(page.locator('#column .codebox')).toHaveCount(0)
+  const open = page.locator('#column .pc[data-piece="score"]')
+  await expect(open).toHaveClass(/open/)
+  await expect(open.locator('pre.code span.redl')).toHaveText('def score(guess, secret):')
+  await expect(open.locator('.redn')).toHaveText(/^your (counter|example): score\('SPEED', 'ABIDE'\) gives '\.\.\.\.\.', not '\.\.Y\.Y'$/)
+  await expect(page.locator('#fnow .thought.red')).toContainText("score('SPEED', 'ABIDE') gives '.....'")
+  const reds = await page.evaluate(async () => {
+    const [b] = await window.flutter.store.listBoards()
+    return (await window.flutter.store.loadBoard(b.id)).filter((x) => x.op.op === 'redpen').map((x) => x.op)
+  })
+  expect(reds).toHaveLength(1)
+  expect(reds[0]).toMatchObject({ test: "score('SPEED', 'ABIDE')", result: "'.....'", line: 'def score(guess, secret):' })
+  expect(errors).toEqual([])
+  await close()
+})
+
 test('closing the column makes the rail of piece names; a click reopens it at that piece; a board with no code has no rail', async () => {
   const { page, errors, close } = await launch()
   await twoPieces(page)

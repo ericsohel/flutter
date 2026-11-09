@@ -19,6 +19,15 @@
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
 import { diagramDesc, placedFig } from '../render/figof'
 import { isCode, localPlace, tidy, type PenKind } from './sniff'
+import { redpenOps } from '../agents/redtest'
+import { codeName } from '../model/program'
+import type { CheckResult } from './runcode'
+
+/** `n` is code of another named piece than `name` */
+const otherPiece = (n: BoardNode, name: string | null): boolean => {
+  const m = n.src != null ? codeName(n.src) : null
+  return !!(name && m && m !== name)
+}
 
 /** a question this soon after a counter on its question grows out of it */
 const GROW_MS = 120000
@@ -106,7 +115,10 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
   // the PenKind union has narrowed to the card kinds here
   const k = kind as Exclude<PenKind, 'question' | 'problem' | 'claim' | 'restate'>
   if (k === 'attempt') {
-    const old = kidsOf(st0, q.id).filter((n) => n.kind === 'attempt' && n.redpen && !n.struck).pop()
+    // a red-penned attempt there is corrected by this one: never code of another piece (a check's red pen on `score`
+    // is not corrected by `def valid`)
+    const name = isCode(text) ? codeName(text) : null
+    const old = kidsOf(st0, q.id).filter((n) => n.kind === 'attempt' && n.redpen && !n.struck && !otherPiece(n, name)).pop()
     if (old) {
       s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig: null })
       s.apply({ t, op: 'rel', a: id, b: old.id, t2: 'corrects' })
@@ -132,7 +144,15 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
 }
 
 /** a run's result as the card's `out` op holds it (null: placed without a run) */
-export type PlacedRun = { out: string; err: boolean } | null
+export type PlacedRun = { out: string; err: boolean; checks?: readonly CheckResult[] } | null
+
+/** a run's `run` and `out` on card `id`, then the red pen for the learner's own checks that failed (agents/redtest.ts) */
+function ranOps(s: PlaceSession, id: string, run: NonNullable<PlacedRun>, now: number): void {
+  s.apply({ t: now, op: 'run', id })
+  s.apply({ t: now, op: 'out', id, out: run.out, err: run.err })
+  if (run.err || !run.checks?.length) return
+  for (const o of redpenOps(s.state, id, run.checks, now)) s.apply(o)
+}
 
 /**
  * Code from the editor (Plan 3 Task 4a): one step that places the attempt on `on` as `place` does (a red-penned
@@ -142,10 +162,7 @@ export type PlacedRun = { out: string; err: boolean } | null
 export function placeCode(s: PlaceSession, src: string, on: string, run: PlacedRun, now: number = Date.now()): Placed {
   const code = src.replace(/\s+$/, '')
   const r = place(s, code, 'attempt', on, now)
-  if (r.id && run) {
-    s.apply({ t: now, op: 'run', id: r.id })
-    s.apply({ t: now, op: 'out', id: r.id, out: run.out, err: run.err })
-  }
+  if (r.id && run) ranOps(s, r.id, run, now)
   return r
 }
 
@@ -164,10 +181,7 @@ export function placeVersion(s: PlaceSession, src: string, old: string, run: Pla
   s.beginStep()
   s.apply({ t: now, op: 'idea', id, on, kind: 'attempt', text: code, fig: null })
   s.apply({ t: now, op: 'rel', a: id, b: old, t2: 'corrects' })
-  if (run) {
-    s.apply({ t: now, op: 'run', id })
-    s.apply({ t: now, op: 'out', id, out: run.out, err: run.err })
-  }
+  if (run) ranOps(s, id, run, now)
   return { target: on, id }
 }
 
@@ -182,9 +196,6 @@ export function placeFix(s: PlaceSession, src: string, id: string, run: PlacedRu
   const code = src.replace(/\s+$/, '')
   s.beginStep()
   s.apply({ t: now, op: 'text', id, text: code })
-  if (run) {
-    s.apply({ t: now, op: 'run', id })
-    s.apply({ t: now, op: 'out', id, out: run.out, err: run.err })
-  }
+  if (run) ranOps(s, id, run, now)
   return { target: n.parent ?? 'P', id }
 }

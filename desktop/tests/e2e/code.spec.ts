@@ -207,14 +207,20 @@ test('a clean run places one card with its output; its checks come from the lear
   await expect(page.locator('.n.card.code')).toHaveCount(1)
   await expect(page.locator('.n.card.code .out')).toHaveText('0\n1\n4')
   await expect(page.locator('.n.card.code pre b.c-kw').first()).toHaveText('def')
-  // stored: idea, run, out on one step
+  // their counter's check failed on their code: the red pen (Plan 3 Task 3) underlines the line that defines sq and
+  // names the card it came from
+  await expect(page.locator('.n.card.code pre span.redl')).toHaveCount(1)
+  await expect(page.locator('.n.card.code pre span.redl')).toHaveText('def sq(x):')
+  await expect(page.locator('#fnow .thought.red')).toContainText('your counter: sq(4) gives 16, not 15')
+  // stored: idea, run, out and the red pen on one step, with what ran and what it gave
   const ops = await page.evaluate(async () => {
     const [b] = await window.flutter.store.listBoards()
-    return (await window.flutter.store.loadBoard(b.id)).map((s) => ({ step: s.step, op: s.op.op }))
+    return (await window.flutter.store.loadBoard(b.id)).map((s) => ({ step: s.step, op: s.op }))
   })
-  const last = ops.slice(-3)
-  expect(last.map((o) => o.op)).toEqual(['idea', 'run', 'out'])
+  const last = ops.slice(-4)
+  expect(last.map((o) => o.op.op)).toEqual(['idea', 'run', 'out', 'redpen'])
   expect(new Set(last.map((o) => o.step)).size).toBe(1)
+  expect(last[3].op).toMatchObject({ test: 'sq(4)', result: '16', want: '15', line: 'def sq(x):' })
   expect(errors).toEqual([])
   await close()
 })

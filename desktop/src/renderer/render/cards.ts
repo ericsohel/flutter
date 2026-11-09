@@ -20,6 +20,7 @@ import { esc, figHTML, rich } from './rich'
 import { RUNNING, shownOut } from '../model/runs'
 import { GLYPH } from './glyphs'
 import { cardLine, programOf, type CardLine } from '../model/program'
+import { redIndexes, redLines } from '../agents/redtest'
 
 export { GLYPH }
 const SHAPE_GLYPH = { fan: '⌒', chain: '⋯', stack: '≡', split: '∣' } as const
@@ -65,7 +66,8 @@ function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: b
   const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
   return JSON.stringify([
     n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.corrected, n.fig,
-    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running, n.versions, versOpen && n.versions?.length, line
+    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running, n.versions, versOpen && n.versions?.length, line,
+    n.src != null ? redLines(st, n) : null
   ])
 }
 
@@ -120,6 +122,13 @@ function versionsHTML(n: BoardNode, st: BoardState): string {
   }).join('') + '</div>'
 }
 
+/** a code card's lines, one span each; the red pen's lines underlined in red (`redl`, the prototype's L512) */
+function codePre(src: string, red: string[]): string {
+  const lines = src.split('\n')
+  const at = redIndexes(lines, red)
+  return '<pre>' + lines.map((l, i) => '<span' + (at.has(i) ? ' class="redl"' : '') + '>' + (hlLine(l) || ' ') + '</span>').join('') + '</pre>'
+}
+
 function sigHTML(ch: string | undefined): string {
   return ch ? '<i class="sig">' + esc(ch) + '</i>' : ''
 }
@@ -161,7 +170,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running
     ? '<button type="button" class="piece"><code>' + esc(line.name) + '</code> <i class="pv">v' + line.v + '</i>: <span class="st' +
       (line.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : line.status) + '</span></button>'
     : code
-    ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (hlLine(l) || ' ') + '</span>').join('') + '</pre>' +
+    ? codePre(n.src!, redLines(st, n)) +
       '<div class="acts"><button type="button" class="run"' + (running ? ' disabled' : '') + '>▶ run</button>' +
       '<button type="button" class="edit">edit</button>' +
       (n.versions?.length ? '<button type="button" class="vers' + (versOpen ? ' open' : '') + '">' + versionsLabel(n.versions.length) + '</button>' : '') +

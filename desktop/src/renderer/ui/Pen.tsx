@@ -272,7 +272,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   const placeFromEditor = (src: string, run: EditorRun | null, mode: PlaceMode) => {
     if (!session.boardId) return
     if (session.ephemeral || session.playing) return setFlash('This demo board is not saved. Go back to your board to write.')
-    const out = run ? runOut(run) : null
+    const out = run ? { ...runOut(run), checks: run.checks } : null
     const ed = draftRef.current.editing
     const old = ed ? session.state.nodes.get(ed) : undefined
     setFlash(null)
