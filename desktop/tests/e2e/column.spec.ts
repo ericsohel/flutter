@@ -85,7 +85,7 @@ test('the flag before placing; the column slides in with every piece; board card
   expect(await areaX(page)).toBe(0)
   // the third piece calls the others: flagged before it is placed
   await piece(page, PLAY)
-  await expect(page.locator('#flag')).toHaveText('placing it makes a program, and its code moves to the left')
+  await expect(page.locator('#flag')).toHaveText('play uses score and valid: placing it makes a program; its code moves to the left')
   await expect(page.locator('#column')).toHaveCount(0)
   await page.keyboard.press('Meta+Shift+Enter')
   // the column slides in carrying every piece; the Pen goes back to its one line

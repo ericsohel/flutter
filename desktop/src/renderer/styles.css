@@ -188,6 +188,11 @@ body {
 .c-num { font-weight: 400; color: var(--c-num); }
 .c-cm { font-style: normal; color: var(--c-cm); }
 .card .acts button.vers { text-decoration-style: dotted; }
+/* the call rule's override (app/living/trigger/trigger-rule.png row 4): a quiet "move code to the left" under a piece's
+   card, shown on hover; it sits just below the card (absolute), so the card's size and the layout never change */
+.card .toleft { all: unset; position: absolute; left: 0; top: calc(100% + 3px); white-space: nowrap; cursor: pointer; font: 400 11.5px var(--sans); color: var(--ink3); text-decoration: underline 1px var(--rule); text-underline-offset: 3px; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.card.code:hover .toleft, .card .toleft:focus-visible { opacity: 1; pointer-events: auto; }
+.card .toleft:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .card .vlist { margin-top: 6px; border-left: 1px dotted var(--rule); padding-left: 10px; }
 .card .vlist .v { display: flex; gap: 8px; align-items: baseline; font: 400 12px/1.6 var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; }
 .card .vlist .vn { font: italic 12px var(--serif); }
@@ -436,7 +441,12 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .column .hd i { font: italic 400 12.5px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); }
 .column .hd .play { all: unset; cursor: pointer; margin-left: auto; letter-spacing: 0; text-transform: none; font: 500 12px var(--sans); color: var(--ink); border: 1px solid var(--ink); border-radius: 3px; padding: 1px 8px; }
 .column .hd .play:disabled { cursor: default; color: var(--ink3); border-color: var(--rule); }
-.column .hd .play + .close { margin-left: 4px; }
+.column .hd .play + .close, .column .hd .play + .toboard, .column .hd .toboard + .close { margin-left: 4px; }
+.column .hd { gap: 6px; }
+.column .hd .play { white-space: nowrap; padding: 1px 6px; }
+.column .hd i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column .hd .toboard { all: unset; cursor: pointer; margin-left: auto; letter-spacing: 0; text-transform: none; white-space: nowrap; font: 400 10.5px var(--sans); color: var(--ink3); text-decoration: underline 1px var(--rule); text-underline-offset: 3px; }
+.column .hd .toboard:hover, .column .hd .toboard:focus-visible { color: var(--ink); text-decoration-color: var(--ink); }
 .column .hd .close { all: unset; cursor: pointer; margin-left: auto; font: 400 15px var(--sans); color: var(--ink3); padding: 0 4px; }
 .column .hd .close:hover, .column .ed:hover, .column .tg:hover { color: var(--ink); }
 .column .pc { border-top: 1px solid var(--rule); padding: 8px 0 9px; }
@@ -485,6 +495,9 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .column .rail .rn:hover { text-decoration: underline 1px; }
 /* the editor: the piece that makes a program is flagged before it is placed; a clean edit asks "small fix or new idea?" */
 .codebox .flag { margin-top: 10px; padding-left: 8px; border-left: 2px solid var(--ink); font: italic 13px/1.4 var(--serif); color: var(--ink2); }
+.codebox .flag code { font: normal 400 12px var(--mono); color: var(--ink); }
+.codebox .mkprog { all: unset; display: block; width: max-content; margin-top: 10px; cursor: pointer; font: 400 11.5px var(--sans); color: var(--ink3); text-decoration: underline 1px var(--rule); text-underline-offset: 3px; }
+.codebox .mkprog:hover, .codebox .mkprog:focus-visible { color: var(--ink); text-decoration-color: var(--ink); }
 .codebox .choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .codebox .choice .put { margin-top: 0; }
 .codebox .put.sm { font-size: 11px; padding: 3px 8px; }

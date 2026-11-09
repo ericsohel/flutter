@@ -116,12 +116,13 @@ export class BoardStage {
     this.sizeCanvas()
     this.off.push(session.onChange((s) => {
       if (session.boardId !== this.boardId) this.switchBoard(session.boardId)
-      this.view.render(s)
+      this.view.noLeft = session.ephemeral || session.playing
+      this.view.render(s, session.programMode)
       this.linksDirty = true
       this.needLayout = true
     }))
     this.boardId = session.boardId
-    this.view.render(session.state)
+    this.view.render(session.state, session.programMode)
     this.needLayout = true
     this.bindInput()
     this.stop = startLoop((dt, now) => {
@@ -238,6 +239,8 @@ export class BoardStage {
   onEdit: ((id: string) => void) | null = null
   /** a piece's one-line card was clicked (the program column opens that piece) */
   onPiece: ((id: string) => void) | null = null
+  /** a code card's "move code to the left" was clicked (the column opens anyway) */
+  onToLeft: ((id: string) => void) | null = null
 
   /** ring the Pen's target */
   select(id: string | null): void {
@@ -512,6 +515,7 @@ export class BoardStage {
       }
       if (id && t.closest?.('button.edit')) return void this.onEdit?.(id)
       if (id && t.closest?.('button.piece')) return void this.onPiece?.(id)
+      if (id && t.closest?.('button.toleft')) return void this.onToLeft?.(id)
       // `N earlier versions` opens the earlier versions inside the card, or folds them again
       if (id && t.closest?.('button.vers')) {
         this.view.toggleVersions(id)

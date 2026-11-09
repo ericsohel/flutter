@@ -31,7 +31,7 @@ import type { BoardSession } from '../model/session'
 import type { Agents } from '../agents/agents'
 import { place, placeCode, placeFix, placeVersion } from '../pen/place'
 import { programOf } from '../model/program'
-import { columnEditor, columnEnd, columnKeep, columnTuck, setPenEditorOpen } from './columnControl'
+import { columnEditor, columnEnd, columnKeep, columnTuck, setPenEditorOpen, setPenShelve } from './columnControl'
 import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
 import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
@@ -188,13 +188,22 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   // the column opens no editor while this one is open
   useEffect(() => { setPenEditorOpen(draft.open) }, [draft])
   useEffect(() => () => setPenEditorOpen(false), [])
+  // the column's tucked drafts come here when its code goes back to the board ("back to the board"): kept, tucked
+  useEffect(() => {
+    const fn = (l: Array<Pick<Draft, 'src' | 'editing' | 'run'>>) => {
+      if (!l.length) return
+      setShelf([...l.map((t) => ({ ...t, open: false, key: -++keyN.current })), ...shelfRef.current])
+    }
+    setPenShelve(fn)
+    return () => setPenShelve(null)
+  }, [])
   /** the editor opens (`src`: its code; `editing`: the card it edits), in one widening of the Pen; on a board whose
    *  code is a program it opens in the column instead (the Pen keeps nothing: never an editor in both places) */
   const openEditor = (src: string, editing: string | null = null, run: Draft['run'] = null, sync_ = false) => {
     // the draft there now, with the code in its editor (when open)
     const cur = draftRef.current.open ? { ...draftRef.current, src: box.current?.editor.value ?? draftRef.current.src } : draftRef.current
     const same = cur.editing === editing && placedSource(cur.src) === placedSource(src)
-    if (handOff.current && programOf(session.state)) {
+    if (handOff.current && programOf(session.state, session.programMode)) {
       if (cur.open || cur.src) {
         // the draft goes with the hand-off when it is the one asked for; any other code is kept in the column
         if (!same && placedSource(cur.src)) columnKeep(cur.src, cur.editing, cur.run)
@@ -303,7 +312,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
       boardSeen.current = session.boardId
       followRef.current()
       if (session.boardId) ta.current?.focus()
-    } else if (draftRef.current.open && !placing.current && handOff.current && programOf(session.state)) {
+    } else if (draftRef.current.open && !placing.current && handOff.current && programOf(session.state, session.programMode)) {
       // the board's code became a program while this editor was open (an undo or a redo, an agent's step): its draft
       // goes to the column at once, the same code with the caret where it was. Never an editor in both places
       const d = draftRef.current

@@ -15,6 +15,7 @@ import { cutUnits } from '../../shared/text'
 import { History } from './history'
 import { isAgentOp, opSubject, type Subject, type SubjectCause } from './subject'
 export { isAgentOp, opSubject, type Subject, type SubjectCause } from './subject'
+import type { ProgramMode } from './program'
 import { WriteQueue, type SaveIssue, type SaveState } from './persist'
 export { isPermanent, type SaveIssue, type SaveState } from './persist'
 export { BoardStage, keepOut } from './view'
@@ -61,6 +62,10 @@ export class BoardSession {
   /** the open board's own theme (null: follows the system); a demo's and an unborn board's is in memory until stored */
   private themeNow: Theme | null = null
   private themeFns = new Set<(t: Theme | null) => void>()
+  /** the person's choice of where the open board's code lives (model/program.ts `ProgramMode`): 'auto' follows the rule */
+  private modeNow: ProgramMode = 'auto'
+  /** where each board's choice is kept (the app gives ui/drafts.ts): read when a board opens, written when it changes */
+  programPrefs: { get(id: string): ProgramMode; set(id: string, m: ProgramMode): void } | null = null
   /** the title the store holds for the open board */
   private title: string | null = null
   /** the restore's snapshot: the derived state of the live ops up to `seq`, valid until a flag at or before it flips */
@@ -187,6 +192,18 @@ export class BoardSession {
     if (id && !this.ephemeral && !this.unborn) this.writes.enqueue({ kind: 'theme', id, theme: t })
   }
 
+  /** where the open board's code lives: the rule ('auto'), the column anyway ('left') or the board ('board') */
+  get programMode(): ProgramMode { return this.modeNow }
+
+  /** the person's choice for this board ("move code to the left", "back to the board", "make this a program"). Not
+   *  an edit (no step, no undo): kept with the board at once, never for the demo. Listeners hear of it as a change */
+  setProgramMode(m: ProgramMode): void {
+    if (m === this.modeNow || !this.boardId) return
+    this.modeNow = m
+    if (!this.ephemeral) this.programPrefs?.set(this.boardId, m)
+    this.changed(false)
+  }
+
   private putTheme(t: Theme | null): void {
     if (t === this.themeNow) return
     this.themeNow = t
@@ -206,6 +223,7 @@ export class BoardSession {
     this.unborn = false
     this.title = null
     this.base = null
+    this.modeNow = id && !ephemeral && this.programPrefs ? this.programPrefs.get(id) : 'auto'
     if (id && !ephemeral) this.unsub = h.onChange((e) => this.persist(e))
     this.steps.clear()
     for (const o of h.all()) this.note(o.step, o.op)
@@ -356,8 +374,9 @@ export class BoardSession {
     }
   }
 
-  private changed(): void {
-    this.stale = true
+  /** `stale`: the ops changed (the state is derived again); false: only how it is shown changed */
+  private changed(stale = true): void {
+    if (stale) this.stale = true
     if (this.notifyQueued) return
     this.notifyQueued = true
     queueMicrotask(() => {

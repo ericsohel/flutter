@@ -6,8 +6,14 @@
  *    name, and the earlier versions folded behind them, are its versions, oldest first. Code with no name (a loose
  *    `for` loop, a `print`) is not a piece: it stays a code card on the board.
  *  - Pieces run together: code that calls other pieces runs with their newest definitions before it (`withPieces`).
- *  - `makesProgram` is Eric's open question (a): "a third piece, or one piece calling another". It is the one place
- *    that rule lives.
+ *  - `makesProgram` is the rule Eric approved (app/living/trigger/trigger-rule.png): a program is pieces working
+ *    together, and a call is the signal. One of the board's own named pieces calling another makes one; tries of the
+ *    same function (versions of one piece) and several independent pieces do not; a call to a built-in or to a name
+ *    that is not a piece on the board does not. It is the one place that rule lives.
+ *  - The person can override it per board (`ProgramMode`, kept with the board's drafts: ui/drafts.ts): "move code to
+ *    the left" on a code card opens the column anyway ('left'); "back to the board" in the column's header returns
+ *    the code to cards and keeps the rule off for that board ('board') until they choose "make this a program" or
+ *    "move code to the left" again.
  */
 import type { BoardNode, BoardState } from '../../shared/types'
 import { langOf } from '../../shared/derive'
@@ -32,6 +38,11 @@ export interface Program {
   /** the latest run on the board among the pieces' cards */
   last: { id: string; name: string; v: number; out: string; err: boolean } | null
 }
+/** the person's choice for a board: 'auto' follows the rule, 'left' opens the column for any piece, 'board' keeps
+ *  the code on the board (the rule stays off) */
+export type ProgramMode = 'auto' | 'left' | 'board'
+export const isProgramMode = (m: unknown): m is ProgramMode => m === 'auto' || m === 'left' || m === 'board'
+
 /** code about to be placed: its source, and the card it edits (null: a new card) */
 export interface Pending { src: string; editing: string | null }
 
@@ -70,9 +81,10 @@ export function callsIn(src: string, self: string | null, names: Iterable<string
   return out
 }
 
-/** the rule (open question (a)): three pieces, or one calling another */
-function isProgram(ps: ReadonlyArray<{ name: string; src: string }>): boolean {
-  if (ps.length >= 3) return true
+/** the rule: one of the pieces calls another (tries of one piece are one piece; independent pieces are not a program) */
+function isProgram(ps: ReadonlyArray<{ name: string; src: string }>, mode: ProgramMode = 'auto'): boolean {
+  if (mode === 'board') return false
+  if (mode === 'left') return ps.length > 0
   const names = ps.map((p) => p.name)
   return ps.some((p) => callsIn(p.src, p.name, names).length > 0)
 }
@@ -112,9 +124,9 @@ export function piecesOf(st: BoardState): Piece[] {
 }
 
 /** the board's program, or null while its code is still small (no column, no rail) */
-export function programOf(st: BoardState): Program | null {
+export function programOf(st: BoardState, mode: ProgramMode = 'auto'): Program | null {
   const pieces = piecesOf(st)
-  if (!isProgram(pieces.map((p) => ({ name: p.name, src: p.versions[p.v - 1].src })))) return null
+  if (!isProgram(pieces.map((p) => ({ name: p.name, src: p.versions[p.v - 1].src })), mode)) return null
   const called = new Set(pieces.flatMap((p) => p.calls))
   const top = pieces.filter((p) => p.calls.length && !called.has(p.name)).pop()
   let last: Program['last'] = null
@@ -136,20 +148,35 @@ export function programOf(st: BoardState): Program | null {
 /**
  * Placing `pending` turns the board's code into a program (it has none yet): the editor says so before it is placed,
  * and placing it slides the column in. A new name is a new piece; the same name is another try at that piece; an
- * edit replaces the card it edits.
+ * edit replaces the card it edits. Only the rule ('auto') flags: on a board where the person chose, nothing is.
+ * Gives the call that makes it (`play` uses `score` and `valid`), else null.
  */
-export function makesProgram(st: BoardState, pending: Pending): boolean {
+export function programCall(st: BoardState, pending: Pending, mode: ProgramMode = 'auto'): { by: string; uses: string[] } | null {
+  if (mode !== 'auto') return null
   const pieces = piecesOf(st)
   const now = pieces.map((p) => ({ name: p.name, src: p.versions[p.v - 1].src }))
-  if (isProgram(now)) return false
+  if (isProgram(now)) return null
   const name = codeName(pending.src)
-  if (!name) return false
+  if (!name) return null
   const ed = pending.editing ? st.nodes.get(pending.editing) : undefined
   const edName = ed?.src != null ? codeName(ed.src) : null
   const after = now.filter((p) => p.name !== name && p.name !== edName)
   after.push({ name, src: pending.src })
-  return isProgram(after)
+  if (!isProgram(after)) return null
+  const names = after.map((p) => p.name)
+  // the new piece calls others; else the pieces that call it (the call it completes)
+  const uses = callsIn(pending.src, name, names)
+  if (uses.length) return { by: name, uses }
+  const by = after.find((p) => callsIn(p.src, p.name, [name]).length)
+  return by ? { by: by.name, uses: [name] } : { by: name, uses: [] }
 }
+
+export function makesProgram(st: BoardState, pending: Pending, mode: ProgramMode = 'auto'): boolean {
+  return programCall(st, pending, mode) !== null
+}
+
+/** names said as a list: `a`, `a and b`, `a, b and c` */
+export const andList = (l: string[]): string => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1])
 
 /** the piece a code card belongs to, and its version there */
 export function pieceOf(prog: Program, id: string): { piece: Piece; v: number } | null {

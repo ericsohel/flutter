@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
-import { cardLine, makesProgram, programOf, withPieces } from '../../src/renderer/model/program'
+import { andList, cardLine, makesProgram, programCall, programOf, withPieces } from '../../src/renderer/model/program'
 import { placeCode, placeFix, placeVersion, type PlaceSession } from '../../src/renderer/pen/place'
 import { markup } from '../../src/renderer/render/cards'
 
@@ -25,17 +25,59 @@ const SCORE = "def score(guess, secret):\n    return ''.join('G' if g == s else 
 const VALID = 'def valid(word):\n    return len(word) == 5'
 const PLAY = "def play(secret, guesses):\n    for g in guesses:\n        if score(g, secret) == 'GGGGG':\n            return True"
 const PLAY_ALONE = 'def play(secret, guesses):\n    return len(guesses)'
+const PLAY_BOTH = "def play(secret, guesses):\n    for turn, g in enumerate(guesses, 1):\n        if not valid(g):\n            continue\n        if score(g, secret) == 'GGGGG':\n            return turn"
+const TWO_SUM_1 = 'def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]'
+const TWO_SUM_2 = TWO_SUM_1.replace('range(len(nums)):\n            if', 'range(i + 1, len(nums)):\n            if')
+const TWO_SUM_3 = 'def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i'
 const base: Op[] = [
   { t: 0, op: 'problem', text: 'Build Wordle' },
   { t: 1, op: 'question', id: 'u1', parent: 'P', text: 'How do I score a guess?' }
 ]
 const idea = (id: string, text: string, t = 2): Op => ({ t, op: 'idea', id, on: 'u1', kind: 'attempt', text, fig: null })
 
-describe('makesProgram (open question (a): a third piece, or one piece calling another)', () => {
-  it('a third piece makes a program', () => {
+describe('makesProgram (the call rule, app/living/trigger/trigger-rule.png: a call is the signal)', () => {
+  it('row 1: three tries at one function are one piece: no program', () => {
+    const two = derive([...base, idea('u2', TWO_SUM_1), idea('u3', TWO_SUM_2)])
+    expect(programOf(two)).toBeNull()
+    expect(makesProgram(two, { src: TWO_SUM_3, editing: null })).toBe(false)
+    expect(programOf(derive([...base, idea('u2', TWO_SUM_1), idea('u3', TWO_SUM_2), idea('u4', TWO_SUM_3)]))).toBeNull()
+  })
+
+  it('row 2: two independent pieces are not a program, and neither is a third that calls none (no "third piece" rule)', () => {
     const st = derive([...base, idea('u2', SCORE), idea('u3', VALID)])
     expect(programOf(st)).toBeNull()
-    expect(makesProgram(st, { src: PLAY_ALONE, editing: null })).toBe(true)
+    expect(makesProgram(st, { src: PLAY_ALONE, editing: null })).toBe(false)
+    expect(programOf(derive([...base, idea('u2', SCORE), idea('u3', VALID), idea('u4', PLAY_ALONE)]))).toBeNull()
+  })
+
+  it('row 3: a piece calling another makes a program, and the flag names the call', () => {
+    const st = derive([...base, idea('u2', SCORE), idea('u3', VALID)])
+    expect(makesProgram(st, { src: PLAY_BOTH, editing: null })).toBe(true)
+    expect(programCall(st, { src: PLAY_BOTH, editing: null })).toEqual({ by: 'play', uses: ['score', 'valid'] })
+    // the piece placed second completes a call already on the board: the caller is named
+    const caller = derive([...base, idea('u2', PLAY)])
+    expect(programCall(caller, { src: SCORE, editing: null })).toEqual({ by: 'play', uses: ['score'] })
+    expect(andList(['a'])).toBe('a')
+    expect(andList(['a', 'b', 'c'])).toBe('a, b and c')
+  })
+
+  it('a call to a built-in or to a name that is not a piece on the board is not a call', () => {
+    const st = derive([...base, idea('u2', VALID)])
+    expect(makesProgram(st, { src: 'def play(ws):\n    print(len(ws), sorted(ws), max(ws))\n    return helper(ws)', editing: null })).toBe(false)
+    // a call to the piece's own name (recursion) is not another piece
+    expect(makesProgram(st, { src: 'def fact(n):\n    return 1 if n < 2 else n * fact(n - 1)', editing: null })).toBe(false)
+  })
+
+  it('the overrides: "move code to the left" opens the column for any piece; "back to the board" keeps the rule off', () => {
+    const indep = derive([...base, idea('u2', SCORE), idea('u3', VALID)])
+    expect(programOf(indep, 'left')!.pieces.map((p) => p.name)).toEqual(['score', 'valid'])
+    expect(programOf(derive(base), 'left')).toBeNull()
+    const calls = derive([...base, idea('u2', SCORE), idea('u3', VALID), idea('u4', PLAY_BOTH)])
+    expect(programOf(calls)).not.toBeNull()
+    expect(programOf(calls, 'board')).toBeNull()
+    // the board stays quiet: nothing is flagged while the person chose
+    expect(makesProgram(indep, { src: PLAY_BOTH, editing: null }, 'board')).toBe(false)
+    expect(makesProgram(indep, { src: PLAY_BOTH, editing: null }, 'left')).toBe(false)
   })
 
   it('one piece calling another makes a program', () => {
@@ -95,7 +137,7 @@ describe('the column is derived from the board\'s code cards and versions', () =
   })
 
   it('undo of the piece that made the program takes the column away', () => {
-    const ops = [...base, idea('u2', SCORE), idea('u3', VALID), idea('u4', PLAY_ALONE)]
+    const ops = [...base, idea('u2', SCORE), idea('u3', VALID), idea('u4', PLAY_BOTH)]
     expect(programOf(derive(ops))).not.toBeNull()
     expect(programOf(derive(ops.slice(0, -1)))).toBeNull()
   })
@@ -130,6 +172,9 @@ describe('a board code card folds to one line once there is a program', () => {
     expect(markup(st.nodes.get('u3')!, st, [], false, false, cardLine(p, st.nodes.get('u3')!)).html).toContain('class="st err"')
     // without a program the card is the full code card
     expect(markup(st.nodes.get('u2')!, st, []).html).toContain('<pre>')
+    // with no program a piece's card offers "move code to the left" (shown on hover); without, it does not
+    expect(markup(st.nodes.get('u2')!, st, []).html).not.toContain('toleft')
+    expect(markup(st.nodes.get('u2')!, st, [], false, false, null, true).html).toContain('<button type="button" class="toleft">move code to the left</button>')
   })
 })
 

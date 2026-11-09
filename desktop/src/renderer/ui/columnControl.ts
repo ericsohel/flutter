@@ -26,6 +26,14 @@ export interface ColumnControl {
 }
 
 let control: ColumnControl | null = null
+/** the Pen keeps drafts on its shelf (the column's tucked drafts, when the code goes back to the board) */
+let shelve: ((l: Array<{ src: string; editing: string | null; run: { src: string; r: EditorRun } | null }>) => void) | null = null
+export function setPenShelve(fn: typeof shelve): void {
+  shelve = fn
+}
+export function penShelve(l: Array<{ src: string; editing: string | null; run: { src: string; r: EditorRun } | null }>): void {
+  shelve?.(l)
+}
 /** the Pen's own editor is open (the column then opens none: never an editor in both places) */
 let penOpen = false
 

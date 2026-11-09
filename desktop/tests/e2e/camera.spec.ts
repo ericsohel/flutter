@@ -576,6 +576,31 @@ test('the camera after every change: every row of the transition table, then Eri
     await colW(320)
   })
 
+  // the call rule's overrides (app/living/trigger/trigger-rule.png rows 4 and 5): chrome too. "back to the board"
+  // returns the code to cards (the column goes); "move code to the left" brings it back. One glide at most each way,
+  // the subject in view and never under the column
+  const clearOfColumn = () => page.evaluate(() => {
+    const c = window.__test!.camera()
+    const el = c.subject ? document.querySelector(`.n[data-id="${c.subject}"]`) : null
+    const col = document.getElementById('column')?.getBoundingClientRect().right ?? 0
+    return !!el && el.getBoundingClientRect().left >= col - 1
+  })
+  await row('back to the board (the column\'s header): the code returns to cards, the column goes; one glide at most', 'any', async () => {
+    await page.locator('#toboard').click()
+    await expect(page.locator('#column')).toHaveCount(0)
+    await expect(page.locator('.n.card.code.line')).toHaveCount(0)
+  })
+  expect.soft(await left(), 'back to the board: nothing kept out on the left').toBe(0)
+  await row('move code to the left (a code card, on hover): the column opens anyway; one glide at most, the subject clear of it', 'any', async () => {
+    const card = page.locator('.n.card.code').last()
+    await card.hover()
+    await card.locator('button.toleft').click()
+    await expect(page.locator('#column')).toBeVisible()
+    await colW(320)
+  })
+  expect.soft(await left(), 'move code to the left: the column keeps out 320 px').toBe(320)
+  expect.soft(await clearOfColumn(), 'move code to the left: the subject is never under the column').toBe(true)
+
   // a new problem, and undo back to an empty board
   await row('new problem: as open (an empty board)', 'any', async () => {
     await menuClick(app, 'new-problem')

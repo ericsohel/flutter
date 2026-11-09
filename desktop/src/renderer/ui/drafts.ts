@@ -5,9 +5,14 @@
  * (`keptDrafts`); each part is kept in memory for the app's life and stored with the board (`store.setDrafts`, schema
  * 5), so a quit keeps them too. The demo keeps none. While a board is open its Pen and column report what they hold
  * (`liveDrafts`), so a quit stores that as well.
+ *
+ * The same row keeps where the board's code lives when the person chose (model/program.ts `ProgramMode`: 'left' after
+ * "move code to the left", 'board' after "back to the board"); 'auto', the rule, is kept as nothing. A row from an
+ * earlier version has no `program`: the rule.
  */
 import type { FlutterStoreApi } from '../../shared/api'
 import type { EditorRun } from '../pen/runcode'
+import type { ProgramMode } from '../model/program'
 
 /** a tucked draft: its code, the card it edits, its last run */
 export interface KeptDraft { src: string; editing: string | null; run: { src: string; r: EditorRun } | null }
@@ -18,6 +23,8 @@ export interface BoardDrafts {
   pen: KeptDraft[]
   /** drafts tucked in the program column, newest first */
   column: KeptDraft[]
+  /** where the board's code lives, when the person chose (absent: the rule) */
+  program?: 'left' | 'board'
 }
 export type DraftPart = 'pen' | 'column'
 
@@ -47,9 +54,11 @@ export function sanitizeDrafts(o: unknown): BoardDrafts {
   if (!o || typeof o !== 'object') return { ...EMPTY }
   const r = o as Record<string, unknown>
   const list = (l: unknown) => (Array.isArray(l) ? l.map(draftOf).filter((x): x is KeptDraft => !!x).slice(0, MAX_DRAFTS) : [])
-  return { words: typeof r.words === 'string' && r.words.length <= SRC_MAX ? r.words : '', pen: list(r.pen), column: list(r.column) }
+  const d: BoardDrafts = { words: typeof r.words === 'string' && r.words.length <= SRC_MAX ? r.words : '', pen: list(r.pen), column: list(r.column) }
+  if (r.program === 'left' || r.program === 'board') d.program = r.program
+  return d
 }
-export const draftsEmpty = (d: BoardDrafts): boolean => !d.words.trim() && !d.pen.length && !d.column.length
+export const draftsEmpty = (d: BoardDrafts): boolean => !d.words.trim() && !d.pen.length && !d.column.length && !d.program
 
 /** read every stored board's drafts once (the app's start); later calls wait for the same read */
 export function loadDrafts(api: Pick<FlutterStoreApi, 'listDrafts' | 'setDrafts'>): Promise<void> {
@@ -73,6 +82,16 @@ export function loadDrafts(api: Pick<FlutterStoreApi, 'listDrafts' | 'setDrafts'
 export function keptDrafts(id: string | null): BoardDrafts {
   const d = id ? mem.get(id) : undefined
   return d ? { words: d.words, pen: [...d.pen], column: [...d.column] } : { ...EMPTY, pen: [], column: [] }
+}
+
+/** where board `id`'s code lives: the person's choice, else the rule ('auto') */
+export function programModeOf(id: string | null): ProgramMode {
+  return (id && mem.get(id)?.program) || 'auto'
+}
+
+/** keep the person's choice for board `id` (in memory and in the store); 'auto' forgets it */
+export function keepProgramMode(id: string | null, m: ProgramMode): void {
+  keepDrafts(id, { program: m === 'auto' ? undefined : m })
 }
 
 /** keep `part` of board `id`'s drafts (the Pen's: words and pen; the column's: column), in memory and in the store */

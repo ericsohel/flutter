@@ -14,8 +14,9 @@
  * run and then right or wrong. A version that runs but fails a check still places: it is a real attempt.
  *
  * Plan 3 Task 4b:
- *  - the piece that would make the board's code a program (`makesProgram`) is flagged before it is placed: "placing it
- *    makes a program, and its code moves to the left";
+ *  - the piece that would make the board's code a program (the call rule, model/program.ts `programCall`) is flagged
+ *    before it is placed: "play uses score and valid: placing it makes a program; its code moves to the left". On a
+ *    board where the person sent the code back to the board, the rule is off: a small "make this a program" instead;
  *  - an edit of a card already on the board that runs clean asks once, when placed, whether it is a small fix (that
  *    version updates in place) or a new idea (a new version; the older one folds): sheet pen-states row 6. Enter (or
  *    Enter on an empty last line again) takes the new idea; ⌘⇧↵ (placing anyway) is always a new version;
@@ -29,12 +30,14 @@ import { langOf } from '../../shared/derive'
 import { createEditor, pieceName, placedSource, type CodeEditor } from '../pen/editor'
 import { checksFrom, errorText, runEditor, type EditorRun } from '../pen/runcode'
 import { shownOut } from '../model/runs'
-import { makesProgram, withPieces } from '../model/program'
+import { andList, programCall, withPieces } from '../model/program'
 
 /** how an edit of a card on the board lands: a new version (the older one folds) or a small fix in place */
 export type PlaceMode = 'version' | 'fix'
-/** the flag before placing the piece that makes a program */
-export const PROGRAM_FLAG = 'placing it makes a program, and its code moves to the left'
+/** the flag before placing the piece that makes a program: `play uses score and valid: placing it makes …` */
+export const PROGRAM_FLAG = 'placing it makes a program; its code moves to the left'
+export const programFlag = (c: { by: string; uses: string[] }): string =>
+  (c.uses.length ? c.by + ' uses ' + andList(c.uses) + ': ' : '') + PROGRAM_FLAG
 
 /** the Runner's card id for the editor's runs (one at a time: a new run stops the last) */
 export const PEN_RUN = 'pen'
@@ -169,7 +172,9 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
   const checks = fresh ? fresh.checks : checksFrom(code, session.state)
   const ask = asking != null && asking === code && fresh && !fresh.err && !busy
   // the piece that makes a program: said before it is placed
-  const flag = !busy && code.trim() && makesProgram(session.state, { src: code, editing })
+  const call = !busy && code.trim() ? programCall(session.state, { src: code, editing }, session.programMode) : null
+  // the person sent this board's code back to the board: the rule stays off, and a small way back to a program
+  const offer = !busy && session.programMode === 'board' && !inColumn && !session.ephemeral
 
   let state: React.ReactNode
   if (busy) state = <div className="st">running…</div>
@@ -218,7 +223,17 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
             })}
           </div>
         )}
-        {flag && <div className="flag" id="flag">{PROGRAM_FLAG}</div>}
+        {call && (
+          <div className="flag" id="flag">
+            {call.uses.length > 0 && <><code>{call.by}</code> uses {call.uses.map((u, i) => <span key={u}>{i ? (i === call.uses.length - 1 ? ' and ' : ', ') : ''}<code>{u}</code></span>)}: </>}
+            {PROGRAM_FLAG}
+          </div>
+        )}
+        {offer && (
+          <button type="button" className="mkprog" id="mkprog" onMouseDown={(e) => e.preventDefault()} onClick={() => session.setProgramMode('left')}>
+            make this a program
+          </button>
+        )}
         {ask ? (
           <div className="choice" id="choice">
             <button type="button" className="put sm" id="fix" onMouseDown={(e) => e.preventDefault()} onClick={() => props.current.onPlace(code, fresh!, 'fix')}>

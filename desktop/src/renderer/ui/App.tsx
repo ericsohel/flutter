@@ -16,7 +16,7 @@ import { Dock } from './Dock'
 import { Column } from './Column'
 import { columnShow, columnTuck, columnWrite, columnWriting, penEditorOpen } from './columnControl'
 import { ESC_BLUR, ESC_WORDS, closeClaim, escAction, escClaimed } from './esc'
-import { keepLiveDrafts, loadDrafts } from './drafts'
+import { keepLiveDrafts, keepProgramMode, loadDrafts, programModeOf } from './drafts'
 import type { MenuCommand } from '../../shared/api'
 import { withPieces } from '../model/program'
 import { prewarmEditor } from '../pen/editor'
@@ -80,6 +80,8 @@ export function App() {
   useEffect(() => {
     const store = window.flutter.store
     const session = new BoardSession(store)
+    // where each board's code lives, when the person chose (the call rule's overrides): kept with its drafts
+    session.programPrefs = { get: programModeOf, set: keepProgramMode }
     const stage = new BoardStage(host.current!, session)
     stageRef.current = stage
     setSession(session)
@@ -97,6 +99,11 @@ export function App() {
     stage.onEdit = (id) => editCode(id)
     // a piece's one-line card: the program column opens that piece
     stage.onPiece = (id) => columnShow(id)
+    // "move code to the left" on a code card: the column opens anyway (the person's call), at that piece
+    stage.onToLeft = (id) => {
+      session.setProgramMode('left')
+      columnShow(id)
+    }
     // the board's own theme shows while it is open (the list and a new board follow the system)
     const offTheme = session.onTheme(applyTheme)
     // File › Export Recording…: the open board's live ops as {title, ops} (nothing on the list or an empty board)

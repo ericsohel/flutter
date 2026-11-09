@@ -19,7 +19,7 @@ import type { Placed } from './links'
 import { esc, figHTML, rich } from './rich'
 import { RUNNING, shownOut } from '../model/runs'
 import { GLYPH } from './glyphs'
-import { cardLine, programOf, type CardLine } from '../model/program'
+import { cardLine, codeName, programOf, type CardLine, type ProgramMode } from '../model/program'
 import { redIndexes, redLines } from '../agents/redtest'
 
 export { GLYPH }
@@ -76,12 +76,12 @@ function ideasOf(st: BoardState): Map<string, BoardNode[]> {
 }
 
 /** everything markup() reads from a node (and its question's ideas) */
-function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean, versOpen: boolean, line: CardLine | null): string {
+function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean, versOpen: boolean, line: CardLine | null, toLeft: boolean): string {
   const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
   return JSON.stringify([
     n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.corrected, n.fig,
     n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running, n.versions, versOpen && n.versions?.length, line,
-    n.src != null ? redLines(st, n) : null
+    n.src != null ? redLines(st, n) : null, toLeft
   ])
 }
 
@@ -150,8 +150,9 @@ function sigHTML(ch: string | undefined): string {
 /** the element's markup and classes (a port of the prototype's problem / question / idea). A code card has its
  *  `▶ run` link and its output line (empty until it ran; `running…` while it runs, the link waiting). Once the board's
  *  code is a program (Plan 3 Task 4b) a piece's card folds to one line (`line`): its name, its version and how its
- *  run ended; a click opens it in the program column */
-export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false, versOpen = false, line: CardLine | null = null): { cls: string; html: string } {
+ *  run ended; a click opens it in the program column. With no program, a piece's card has a quiet "move code to the
+ *  left" (`toLeft`, shown on hover): the column opens anyway, the person's call */
+export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false, versOpen = false, line: CardLine | null = null, toLeft = false): { cls: string; html: string } {
   if (n.type === 'P') {
     return {
       cls: 'problem',
@@ -189,7 +190,8 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running
       '<button type="button" class="edit">edit</button>' +
       (n.versions?.length ? '<button type="button" class="vers' + (versOpen ? ' open' : '') + '">' + versionsLabel(n.versions.length) + '</button>' : '') +
       '</div>' + (versOpen && n.versions?.length ? versionsHTML(n, st) : '') +
-      '<div class="out' + (n.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : n.out != null ? shownOut(n.out) : '') + '</div>'
+      '<div class="out' + (n.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : n.out != null ? shownOut(n.out) : '') + '</div>' +
+      (toLeft ? '<button type="button" class="toleft">move code to the left</button>' : '')
     : kind === 'diagram' ? '' : '<div class="tx" dir="auto">' + rich(text) + '</div>'
   const fig = n.fig
     ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter', true)
@@ -228,6 +230,10 @@ export class BoardView {
   private runningIds: ReadonlySet<string> = new Set()
   /** the state last rendered (a run's mark re-renders from it) */
   private last: BoardState | null = null
+  /** cards offer no "move code to the left" (the demo) */
+  noLeft = false
+  /** where the board's code lives (the person's choice, else the rule) */
+  private mode: ProgramMode = 'auto'
   /** the code cards whose earlier versions are open */
   private versOpen = new Set<string>()
 
@@ -248,11 +254,12 @@ export class BoardView {
     })
   }
 
-  render(st: BoardState): void {
+  render(st: BoardState, mode: ProgramMode = this.mode): void {
     this.last = st
+    this.mode = mode
     const ideas = ideasOf(st)
     // the board's code is a program: its pieces' cards fold to one line each (their code is in the column)
-    const prog = programOf(st)
+    const prog = programOf(st, mode)
     const seen = new Set<string>()
     const touched: Card[] = []
     for (const id of st.order) {
@@ -276,11 +283,13 @@ export class BoardView {
       const run = this.runningIds.has(id)
       const vo = this.versOpen.has(id)
       const line = prog && n.src != null ? cardLine(prog, n) : null
-      const key = contentKey(n, st, ks, run, vo, line)
+      // no program: a piece's card can send its code to the left anyway (not on the demo or while a replay plays)
+      const toLeft = !prog && !this.noLeft && n.src != null && !n.struck && codeName(n.src) !== null
+      const key = contentKey(n, st, ks, run, vo, line, toLeft)
       if (key !== c.key) {
         c.key = key
         touched.push(c)
-        const m = markup(n, st, ks, run, vo, line)
+        const m = markup(n, st, ks, run, vo, line, toLeft)
         c.mcls = m.cls
         if (m.html !== c.html) {
           c.el.innerHTML = m.html

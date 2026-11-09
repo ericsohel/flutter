@@ -479,3 +479,36 @@ describe('BoardSession theme (Plan 3 Task 6)', () => {
     expect(s.theme).toBeNull()
   })
 })
+
+describe('BoardSession: where the board\'s code lives (the call rule\'s overrides)', () => {
+  it('each board opens with its kept choice; a choice is kept at once, notifies, and is never an op; the demo keeps none', async () => {
+    const { store, log } = fakeStore()
+    const kept = new Map<string, 'auto' | 'left' | 'board'>([['b', 'board']])
+    const s = new BoardSession(store)
+    s.programPrefs = { get: (id) => kept.get(id) ?? 'auto', set: (id, m) => { kept.set(id, m) } }
+    await s.open('b')
+    expect(s.programMode).toBe('board')
+    let heard = 0
+    s.onChange(() => { heard++ })
+    s.setProgramMode('left')
+    expect(s.programMode).toBe('left')
+    expect(kept.get('b')).toBe('left')
+    await Promise.resolve()
+    expect(heard).toBe(1)
+    await s.flush()
+    expect(log).toEqual([]) // not an op: nothing written to the board's log, no undo step
+    expect(s.canUndo).toBe(false)
+    await s.open('c')
+    expect(s.programMode).toBe('auto')
+    await s.open('b')
+    expect(s.programMode).toBe('left')
+    s.openEphemeral()
+    expect(s.programMode).toBe('auto')
+    s.setProgramMode('board')
+    expect(s.programMode).toBe('board')
+    expect([...kept.keys()].some((k) => k.startsWith('(demo)'))).toBe(false)
+    s.close()
+    s.setProgramMode('left') // no board open: nothing to choose for
+    expect(s.programMode).toBe('auto')
+  })
+})

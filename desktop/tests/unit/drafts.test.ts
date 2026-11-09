@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { draftsEmpty, keepDrafts, keepLiveDrafts, keptDrafts, liveDrafts, loadDrafts, resetDrafts, sanitizeDrafts } from '../../src/renderer/ui/drafts'
+import { draftsEmpty, keepDrafts, keepLiveDrafts, keepProgramMode, keptDrafts, liveDrafts, loadDrafts, programModeOf, resetDrafts, sanitizeDrafts } from '../../src/renderer/ui/drafts'
 
 /** a fake of the store's drafts table: boards it knows keep their JSON */
 function fakeStore(rows: Record<string, string> = {}, known = new Set(['a', 'b'])) {
@@ -85,5 +85,52 @@ describe('kept drafts (per board: the Pen\'s words, its tucked code, the column\
     await tick()
     expect(st.rows['new-1']).toBeUndefined()
     expect(keptDrafts('new-1').words).toBe('first line')
+  })
+})
+
+describe('where a board\'s code lives, when the person chose (the call rule\'s overrides), kept with its drafts', () => {
+  it('a choice is kept with the board and comes back after a quit; another board follows the rule', async () => {
+    const st = fakeStore()
+    await loadDrafts(st)
+    expect(programModeOf('a')).toBe('auto')
+    keepProgramMode('a', 'board')
+    keepDrafts('a', { words: 'still here' })
+    expect(programModeOf('a')).toBe('board')
+    expect(programModeOf('b')).toBe('auto')
+    await tick()
+    expect(JSON.parse(st.rows.a)).toMatchObject({ program: 'board', words: 'still here' })
+    // a quit: memory is gone, the store's row brings the choice back
+    resetDrafts()
+    await loadDrafts(st)
+    expect(programModeOf('a')).toBe('board')
+    expect(keptDrafts('a').words).toBe('still here')
+    keepProgramMode('a', 'left')
+    resetDrafts()
+    await loadDrafts(st)
+    expect(programModeOf('a')).toBe('left')
+  })
+  it('the Pen and the column keeping their parts never drop the choice; a choice alone keeps the row', async () => {
+    const st = fakeStore()
+    await loadDrafts(st)
+    keepProgramMode('a', 'left')
+    keepDrafts('a', { words: 'x' })
+    keepDrafts('a', { words: '', pen: [], column: [] })
+    expect(programModeOf('a')).toBe('left')
+    expect(draftsEmpty(sanitizeDrafts({ program: 'left' }))).toBe(false)
+    await tick()
+    expect(JSON.parse(st.rows.a)).toEqual({ words: '', pen: [], column: [], program: 'left' })
+    // back to the rule: nothing is kept for it, and an empty row is forgotten
+    keepProgramMode('a', 'auto')
+    await tick()
+    expect(st.rows.a).toBeUndefined()
+    expect(programModeOf('a')).toBe('auto')
+  })
+  it('migration-safe: a row from before has no choice (the rule); a value it does not know is the rule', async () => {
+    const st = fakeStore({ a: JSON.stringify({ words: 'old', pen: [], column: [] }), b: JSON.stringify({ words: 'w', program: 'sideways' }) })
+    await loadDrafts(st)
+    expect(programModeOf('a')).toBe('auto')
+    expect(programModeOf('b')).toBe('auto')
+    expect(programModeOf(null)).toBe('auto')
+    expect(sanitizeDrafts({ program: 'board' }).program).toBe('board')
   })
 })

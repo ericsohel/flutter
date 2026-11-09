@@ -21,6 +21,11 @@
  * the next frame, so CodeMirror's mount never lands on the glide's first frame. The column's contents sit in a box of
  * fixed width (`.colin`): the column's own width glides over it, and nothing inside re-lays out frame by frame.
  * "▶ play it" runs the program: the piece that calls the others, with their newest versions (`onPlay`).
+ *
+ * The call rule (app/living/trigger/trigger-rule.png): the column comes when one piece calls another. A quiet "back to
+ * the board" in the header returns the code to cards on the board, and the rule stays off for that board
+ * (`session.setProgramMode('board')`) until the person chooses "make this a program" or "move code to the left". Drafts
+ * tucked here go to the Pen's shelf then (nothing typed is lost).
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -36,7 +41,7 @@ import { liveReds, redIndexes, redLines, redText } from '../agents/redtest'
 import type { BoardState, Red } from '../../shared/types'
 import { shownOut } from '../model/runs'
 import { CodeBox, type CodeBoxHandle, type PlaceMode } from './CodeBox'
-import { penEditorOpen, setColumnControl } from './columnControl'
+import { penEditorOpen, penShelve, setColumnControl } from './columnControl'
 import { penWords, validTarget } from './Pen'
 import { keepDrafts, keptDrafts, liveDrafts, type KeptDraft } from './drafts'
 
@@ -111,7 +116,7 @@ function Code({ src, old, red = [] }: { src: string; old?: boolean; red?: string
 export function Column({ session, agents, target, onTarget, onWidth, onWriting, onPlay, running }: Props) {
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const board = session.boardId
-  const prog: Program | null = board ? programOf(session.state) : null
+  const prog: Program | null = board ? programOf(session.state, session.programMode) : null
   const [writing, setWritingState] = useState<Writing | null>(null)
   const writingRef = useRef(writing)
   const setWriting = (w: Writing | null) => { writingRef.current = w; setWritingState(w); if (!w) setWide(false) }
@@ -262,14 +267,14 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
           const [t, ...rest] = tuckedRef.current
           setTucked(rest)
           if (t.editing) {
-            const p = pieceOf(programOf(session.state)!, t.editing)
+            const p = pieceOf(programOf(session.state, session.programMode)!, t.editing)
             if (p) setOpenName(p.piece.name)
           }
           flushSync(() => setWriting({ ...t, key: ++keyRef.current }))
           return
         }
         if (editing) {
-          const p = pieceOf(programOf(session.state)!, editing)
+          const p = pieceOf(programOf(session.state, session.programMode)!, editing)
           if (p) setOpenName(p.piece.name)
         }
         flushSync(() => setWriting({ key: ++keyRef.current, src, editing, run, cursor }))
@@ -293,7 +298,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
         setDiscarded(null)
       },
       show: (id) => {
-        const p = programOf(session.state)
+        const p = programOf(session.state, session.programMode)
         const at = p ? pieceOf(p, id) : null
         if (!at) return
         setClosed(false)
@@ -436,7 +441,9 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
 
   const last = prog?.last ?? null
   const grid = last && !last.err ? runGrid(last.out) : null
-  const top = prog ? prog.pieces.find((p) => p.name === prog.name) ?? null : null
+  // the program's top piece, when it calls others ("▶ play it" runs it); pieces the person sent left side by side,
+  // calling none, have nothing to play
+  const top = prog ? prog.pieces.find((p) => p.name === prog.name && p.calls.length > 0) ?? null : null
   const playing = !!(top && running?.has(top.id))
   return (
     <aside
@@ -451,6 +458,17 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
           <button type="button" className="play" id="play" disabled={playing || !!writing} onClick={() => onPlay(top.id)}>
             {playing ? 'running…' : '▶ play it'}
           </button>
+        )}
+        {!writing && (
+          <button type="button" className="toboard" id="toboard" title="Return the code to cards on the board (the column stays away on this board until you choose)" onClick={() => {
+            // drafts tucked here are kept under the Pen (the column goes)
+            if (tuckedRef.current.length) {
+              penShelve(tuckedRef.current.map((t) => ({ src: t.src, editing: t.editing, run: t.run })))
+              setTucked([])
+            }
+            setDiscarded(null)
+            session.setProgramMode('board')
+          }}>back to the board</button>
         )}
         <button type="button" className="close" aria-label="Close the program column" title="Close (the rail keeps the pieces' names)" onClick={() => setClosed(true)}>‹</button>
       </div>
