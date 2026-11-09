@@ -34,7 +34,10 @@ const SUBPX = 1
  * drawn at one camera scale went soft at another (Eric: "the code is a little blurry"). Without it a resting card is
  * drawn afresh at its final scale and place. Changing the hint repaints the card, so it changes a few cards a frame
  * (nearest the centre of the view first), never the whole board in one frame: with 101 cards, all at once cost a
- * dropped frame at the start of a glide (tests/e2e/crisp.spec.ts).
+ * dropped frame at the start of a glide (tests/e2e/crisp.spec.ts). At rest the cards in view lose it together, in
+ * the first frame at rest: a few a frame, the text re-sharpened in a ripple from the centre out over up to 8 frames
+ * (101 cards in the overview); together it is one quiet focus, and nothing moves in that frame
+ * (tests/e2e/graphics.spec.ts). The cards out of view follow a few a frame.
  */
 const HINTS_PER_FRAME = 12
 
@@ -211,6 +214,8 @@ export class BoardView {
   private hintsOn = true
   private hintQueue: Card[] = []
   private hintAt = 0
+  /** cards to change in the next step regardless of HINTS_PER_FRAME (the cards in view, at rest) */
+  private hintBurst = 0
   private ro: ResizeObserver
   private byEl = new WeakMap<Element, Card>()
   /** the Pen's target question (drawn with a ring) */
@@ -445,27 +450,33 @@ export class BoardView {
 
   /**
    * The hint the cards should have: on while the board moves, off at rest. Changed a few cards a frame by `stepHints`,
-   * those nearest world (cx, cy) (the centre of the view) first.
+   * those nearest world (cx, cy) (the centre of the view) first; at rest (off) the cards within (hw, hh) of it (the
+   * view, in world px) all in the first step.
    */
-  wantHints(on: boolean, cx: number, cy: number): void {
+  wantHints(on: boolean, cx: number, cy: number, hw = 0, hh = 0): void {
     if (on === this.hintsOn) return
     this.hintsOn = on
     const q: Array<[number, Card]> = []
+    let burst = 0
     for (const c of this.cards.values()) {
       if (c.hinted === on) continue
       const d = c.spring ? Math.hypot(c.spring.x - cx, c.spring.y - cy) : Infinity
+      if (!on && c.spring && Math.abs(c.spring.x - cx) < hw + c.w / 2 && Math.abs(c.spring.y - cy) < hh + c.h / 2) burst++
       q.push([d, c])
     }
     q.sort((a, b) => a[0] - b[0])
     this.hintQueue = q.map((e) => e[1])
     this.hintAt = 0
+    this.hintBurst = burst
   }
 
   /** change the hint on up to HINTS_PER_FRAME cards; true while some are still waiting */
   stepHints(): boolean {
     const q = this.hintQueue
     let n = 0
-    while (this.hintAt < q.length && n < HINTS_PER_FRAME) {
+    const most = Math.max(HINTS_PER_FRAME, this.hintBurst)
+    this.hintBurst = 0
+    while (this.hintAt < q.length && n < most) {
       const c = q[this.hintAt++]
       // gone since, or already right (a card made while the hints were off starts with the hint)
       if (this.cards.get(c.id) !== c || c.hinted === this.hintsOn) continue
