@@ -340,3 +340,44 @@ test('typeInto still types into the editor during replays', async () => {
   expect(errors).toEqual([])
   await close()
 })
+
+test('opening the editor on a card low in the view: one glide brings it clear above the grown editor', async () => {
+  const { page, errors, close } = await launch()
+  await write(page, 'Square numbers')
+  await pen(page).click()
+  await page.keyboard.type('def sq(x):')
+  await typeCode(page, ['', 'return x * x', '<print(sq(3))'])
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect(page.locator('.n.card.code')).toHaveCount(1)
+  const id = (await page.locator('.n.card.code').getAttribute('data-id'))!
+  const rest = async () => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await page.waitForFunction(() => document.querySelector('#stage')?.getAttribute('data-rest') === '1', null, { timeout: 15000 })
+  }
+  const where = () => page.evaluate((id) => {
+    const c = document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
+    return { top: c.top, bottom: c.bottom, pen: document.querySelector('.penwrap')!.getBoundingClientRect().top }
+  }, id)
+  await rest()
+  // the person pans the card down until it sits just above the (one-line) Pen: in view now, but the editor would cover it
+  const a = await where()
+  await page.evaluate((dy) => {
+    document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }))
+  }, -(a.pen - 12 - a.bottom))
+  await rest()
+  const b = await where()
+  expect(b.bottom).toBeLessThanOrEqual(b.pen)
+  expect(b.bottom).toBeGreaterThan(b.pen - 60)
+  // edit: the editor grows the Pen; the camera glides once so the card is whole and clear above it
+  await page.locator(`.n[data-id="${id}"] button.edit`).click()
+  await expect(page.locator('.codebox')).toBeVisible()
+  await page.waitForTimeout(500)
+  await rest()
+  const c = await where()
+  expect(c.pen).toBeLessThan(b.pen - 60) // the editor is taller than the Pen was
+  expect(c.bottom).toBeLessThanOrEqual(c.pen)
+  expect(c.top).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => window.__test!.camera().subject)).toBe(id)
+  expect(errors).toEqual([])
+  await close()
+})

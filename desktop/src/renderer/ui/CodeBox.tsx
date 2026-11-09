@@ -159,6 +159,10 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
             {!fresh && <div className="lb">checks from your cards</div>}
             {checks.map((c, i) => {
               const res = fresh ? fresh.checks[i] : undefined
+              // a check that is not valid in the code's language: said quietly, never red, never against the code
+              if (res?.skipped) return (
+                <div key={i} className="chk skip">· {c.call} → {c.want}<span className="from">couldn't read this check</span></div>
+              )
               return (
                 <div key={i} className={'chk' + (res ? (res.ok ? ' ok' : ' no') : '')}>
                   {res ? (res.ok ? '✓ ' : '✗ ') : '· '}{c.call} → {res && !res.ok ? res.got : c.want}

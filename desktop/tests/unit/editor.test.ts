@@ -10,7 +10,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { Runner, type JsChild } from '../../src/main/runner'
 import { makeResolveBin } from '../../src/main/brain/path'
 import { atEmptyLastLine, insertTab, newlineIndent, nextIndent, pieceName } from '../../src/renderer/pen/editor'
-import { checksFrom, definedNames, errorText, harness, parseRun, runOut, type Check } from '../../src/renderer/pen/runcode'
+import { checksFrom, definedNames, errorText, forLang, harness, parseRun, runOut, type Check } from '../../src/renderer/pen/runcode'
 import { derive } from '../../src/shared/derive'
 import { nextId, placeCode, placeVersion, type PlaceSession } from '../../src/renderer/pen/place'
 import { boardText } from '../../src/renderer/agents/board'
@@ -160,6 +160,36 @@ describe('running the editor code', () => {
     expect(e.out).toBe('1')
     expect(e.err).toBe('ReferenceError: b is not defined')
     expect(e.line).toBe(3)
+  }, 20000)
+
+  it('a check in the other language\'s spelling, or one that cannot be read, never makes correct code fail', async () => {
+    // JavaScript code, a check written with Python's True: spelled the code's way, and it passes
+    const js = 'function ok(x) {\n  return x > 0\n}\nconsole.log(ok(2))'
+    const a = await run(js, 'js', [
+      { call: 'ok(1)', want: 'True', from: 'u2', kind: 'example' },
+      { call: 'ok(1 2)', want: 'true', from: 'u3', kind: 'check' },
+      { call: 'ok(-1)', want: 'None', from: 'u4', kind: 'counter' }
+    ])
+    expect(a.err).toBeUndefined()
+    expect(a.out).toBe('true')
+    expect(a.checks.map((c) => [c.from, c.ok, !!c.skipped, c.got])).toEqual([
+      ['u2', true, false, 'true'],
+      ['u3', false, true, ''],
+      ['u4', false, false, 'false']
+    ])
+    // the same in Python: true / null are Python's True / None, a malformed call is skipped
+    const py = 'def ok(x):\n    return x > 0\nprint(ok(2))'
+    const b = await run(py, 'py', [
+      { call: 'ok(1)', want: 'true', from: 'u2', kind: 'example' },
+      { call: 'ok(1 2)', want: 'True', from: 'u3', kind: 'check' },
+      { call: "ok(-1) or 'null'", want: "'null'", from: 'u4', kind: 'check' }
+    ])
+    expect(b.err).toBeUndefined()
+    expect(b.out).toBe('True')
+    expect(b.checks.map((c) => [c.from, c.ok, !!c.skipped])).toEqual([['u2', true, false], ['u3', false, true], ['u4', true, false]])
+    // the translation leaves strings and attributes alone
+    expect(forLang("f(True, 'True', x.None) == None", 'js')).toBe("f(true, 'True', x.None) == null")
+    expect(forLang('g(true, "null", null)', 'py')).toBe('g(True, "null", None)')
   }, 20000)
 
   it('a run stopped by the Runner keeps its message', () => {

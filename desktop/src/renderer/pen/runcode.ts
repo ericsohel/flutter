@@ -31,6 +31,9 @@ export interface CheckResult extends Check {
   ok: boolean
   /** what the code gave (repr / JSON), or `!Error: …` */
   got: string
+  /** the check could not be read in the code's language (a malformed call): it is shown as such, never as wrong,
+   *  and never counts against the code */
+  skipped?: boolean
 }
 
 export interface EditorRun {
@@ -158,7 +161,12 @@ function pyHarness(src: string, checks: Check[]): string {
     'if _fok:',
     '    for _fi, (_fc, _fw) in enumerate([' + cs + ']):',
     '        try:',
-    '            _fr = repr(eval(_fc, _fg))',
+    "            _fk = compile(_fc, '<check>', 'eval')",
+    '        except BaseException:',
+    "            _fm('S', _fi)",
+    '            continue',
+    '        try:',
+    '            _fr = repr(eval(_fk, _fg))',
     '        except BaseException as _fe:',
     "            _fr = '!' + type(_fe).__name__ + (': ' + str(_fe) if str(_fe) else '')",
     '        try:',
@@ -175,9 +183,14 @@ const JS_PRE = 3
 /** the JavaScript harness: the code, then each check, inside one try (its functions stay in scope) */
 function jsHarness(src: string, checks: Check[]): string {
   const show = '(v) => { if (typeof v === "string") return JSON.stringify(v); try { const j = JSON.stringify(v); return j === undefined ? String(v) : j } catch { return String(v) } }'
+  // each check runs from a string through a direct eval (it sees the code's functions), each in its own try: a check
+  // that is not valid JavaScript is skipped, and nothing in a check can break the code's own run
   const cs = checks.map((c, i) => [
-    '  try { __fm("C", ' + i + ', __show(await (' + c.call + ')), __show(' + c.want + ')) }',
-    '  catch (__e) { __fm("C", ' + i + ', "!" + String(__e), __show(' + c.want + ')) }'
+    '  {',
+    '    let __w; try { __w = __show(eval(' + JSON.stringify('(' + c.want + ')') + ')) } catch { __w = ' + JSON.stringify(c.want) + ' }',
+    '    let __c = null; try { __c = new Function("return async () => (" + ' + JSON.stringify(c.call) + ' + ")") } catch { __fm("S", ' + i + ') }',
+    '    if (__c) { try { __fm("C", ' + i + ', __show(await eval(' + JSON.stringify('(' + c.call + ')') + ')), __w) } catch (__e) { __fm("C", ' + i + ', "!" + String(__e), __w) } }',
+    '  }'
   ].join('\n')).join('\n')
   return [
     'const __fm = (...p) => console.log("' + '\\x1e' + '" + p.join("' + '\\x1f' + '"))',
@@ -193,9 +206,41 @@ function jsHarness(src: string, checks: Check[]): string {
   ].join('\n')
 }
 
-/** the source the Runner gets for the editor's code and its checks */
+const TO_JS: Record<string, string> = { True: 'true', False: 'false', None: 'null' }
+const TO_PY: Record<string, string> = { true: 'True', false: 'False', null: 'None' }
+
+/** a check's text in the code's language: True / False / None and true / false / null are the same constants, so
+ *  they are spelled the code's way (outside quoted strings only); nothing else is changed */
+export function forLang(expr: string, lang: 'py' | 'js'): string {
+  const map = lang === 'js' ? TO_JS : TO_PY
+  let out = ''
+  let i = 0
+  while (i < expr.length) {
+    const c = expr[i]
+    if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1
+      while (j < expr.length && expr[j] !== c) j += expr[j] === '\\' ? 2 : 1
+      out += expr.slice(i, j + 1)
+      i = j + 1
+      continue
+    }
+    const m = /^[A-Za-z_$][\w$]*/.exec(expr.slice(i))
+    if (m) {
+      const prev = out.trimEnd().slice(-1)
+      out += prev === '.' ? m[0] : map[m[0]] ?? m[0]
+      i += m[0].length
+      continue
+    }
+    out += c
+    i++
+  }
+  return out
+}
+
+/** the source the Runner gets for the editor's code and its checks (each check spelled in the code's language) */
 export function harness(src: string, lang: 'py' | 'js', checks: Check[] = []): string {
-  return lang === 'js' ? jsHarness(src, checks) : pyHarness(src, checks)
+  const cs = checks.map((c) => ({ ...c, call: forLang(c.call, lang), want: forLang(c.want, lang) }))
+  return lang === 'js' ? jsHarness(src, cs) : pyHarness(src, cs)
 }
 
 /** the Runner's result for a harness run: the program's output, its error and line, and the checks */
@@ -214,6 +259,11 @@ export function parseRun(r: RunResult, checks: Check[] = []): EditorRun {
     if (n > 0) run.line = n
   } else if (r.err) run.err = r.err
   for (const m of marks) {
+    if (m[0] === 'S') {
+      const c = checks[Number(m[1])]
+      if (c) run.checks.push({ ...c, got: '', ok: false, skipped: true })
+      continue
+    }
     if (m[0] !== 'C') continue
     const c = checks[Number(m[1])]
     if (!c) continue

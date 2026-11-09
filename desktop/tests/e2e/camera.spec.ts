@@ -371,10 +371,21 @@ test('the camera after every change: every row of the transition table, then Eri
 
   // the editor (Plan 3 Task 4a): opening it grows the Pen (the dock's keep-out), which never moves the camera by
   // itself; a code version is a new card where the old one was (the old one folds behind it): the subject, in view
-  await row('open the editor on a code card (edit): the Pen grows, no camera move', 'still', async () => {
+  await row('open the editor on a code card (edit): the card stays clear above the grown editor (one glide if the editor would cover it)', 'any', async () => {
     await page.locator(`.n[data-id="${ran}"] button.edit`).click()
     await expect(page.locator('.codebox')).toBeVisible()
-  }, false)
+  })
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject), 'the edited card is the subject').toBe(ran)
+  {
+    // the edited card is fully visible, above the editor (its box against the Pen's top, on screen)
+    const clear = await page.evaluate((id) => {
+      const c = document.querySelector(`.n[data-id="${id}"]`)!.getBoundingClientRect()
+      const top = document.querySelector('.penwrap')!.getBoundingClientRect().top
+      return { bottom: Math.round(c.bottom), penTop: Math.round(top), top: Math.round(c.top) }
+    }, ran)
+    expect.soft(clear.bottom, 'the edited card ends above the editor').toBeLessThanOrEqual(clear.penTop)
+    expect.soft(clear.top, 'the edited card is below the top bar').toBeGreaterThanOrEqual(48)
+  }
   await row('a code version: a clean run places it and the old one folds behind it (a new card)', 'any', async () => {
     await page.keyboard.press('Meta+End')
     await page.keyboard.press('Enter')

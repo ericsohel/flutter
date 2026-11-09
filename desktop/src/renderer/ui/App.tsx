@@ -238,6 +238,7 @@ export function App() {
         <Pen
           session={session} ready={ready} target={target} onTarget={setTarget} agents={agents}
           dock={ready ? <Dock session={session} agents={agents} stage={stage} /> : null}
+          onEditing={(id) => stage?.focusCard(id)}
         />
       )}
       <PerfOverlay solveMs={solveMs} />

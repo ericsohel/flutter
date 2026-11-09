@@ -85,6 +85,8 @@ interface Props {
   agents?: Agents | null
   /** Flutter's dock: his note line, just above the Pen and as wide (Plan 3 Task 0) */
   dock?: React.ReactNode
+  /** the editor opened on a code card (its id), or closed (null): the camera frames that card clear of the editor */
+  onEditing?(id: string | null): void
 }
 
 /** the editor's draft: its code, the card it edits, and its last run; `open` while the editor shows */
@@ -93,7 +95,7 @@ const NO_DRAFT: Draft = { src: '', editing: null, run: null, open: false, key: 0
 
 const partsHTML = (ps: Part[]) => ps.map((p, i) => <span key={i} className={p.c ?? undefined}>{p.t}</span>)
 
-export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
+export function Pen({ session, ready, target, onTarget, agents, dock, onEditing }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   /** a kind set by the replay (typeInto), never by the person: the line is read afresh as they type */
   const kindManual = useRef<PenKind | null>(null)
@@ -137,6 +139,22 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
     setDraft(keep && placedSource(keep.src) ? { ...keep, open: false } : { ...NO_DRAFT, key: draftRef.current.key + 1 })
     refocus.current = true
   }
+  // the editor opened on a card (or closed): once the grown Pen is measured (the dock's ResizeObserver, before the
+  // next frame), the camera frames that card clear above it
+  const editingRef = useRef(onEditing)
+  editingRef.current = onEditing
+  const framedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const id = draft.open ? draft.editing : null
+    if (id === framedFor.current) return
+    let h = requestAnimationFrame(() => {
+      h = requestAnimationFrame(() => {
+        framedFor.current = id
+        editingRef.current?.(id)
+      })
+    })
+    return () => cancelAnimationFrame(h)
+  }, [draft])
   // the editor closed: the caret goes back to the words (once the text box is shown again)
   const refocus = useRef(false)
   useLayoutEffect(() => {

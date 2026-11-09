@@ -82,6 +82,8 @@ export class BoardStage {
   private subjectV = -1
   /** the card the camera frames (the subject, or the nearest shown card standing for it) */
   private subjectId: string | null = null
+  /** the code card open in the editor (Plan 3 Task 4a): the camera's subject until the next change or the editor closes */
+  private editing: string | null = null
   /** a change was framed and the board has not come to rest since: later results may correct it once */
   private settling = false
   /** the window changed size since the last result */
@@ -202,6 +204,37 @@ export class BoardStage {
     const b = this.view.cardBox(id)
     if (!b) return
     this.camera.lookAt(b, keepOut(innerWidth, this.dock), this.session.state.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE)
+  }
+
+  /**
+   * The editor opened on code card `id` (Plan 3 Task 4a; null: it closed). Opening it is a change of meaning with
+   * that card as the subject: the Pen has grown into the editor (the dock's keep-out, measured), so the card is framed
+   * clear above it: no move when it already is, else one glide. It stays the subject until the next change.
+   */
+  focusCard(id: string | null): void {
+    this.editing = id
+    if (!id) return
+    const st = this.session.state
+    const t = this.view.targetPlaces()
+    if (!st.nodes.get(id)?.vis || !t.has(id)) return
+    const vis = st.order.filter((x) => st.nodes.get(x)?.vis && t.has(x))
+    const boxOf = (x: string) => this.view.cardBox(x)
+    const boxes = (ids: readonly string[]) => ids.map(boxOf).filter((b): b is Box => !!b)
+    const cards = boxes(vis)
+    const group = focusGroup(st, id, vis)
+    const sub = boxOf(id)!
+    this.subjectId = id
+    this.settling = false
+    this.camera.focus(sub, {
+      minScale: st.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE,
+      keepOut: keepOut(innerWidth, this.dock),
+      board: union(cards) ?? sub,
+      subject: sub,
+      group: boxes(group),
+      around: boxes(surroundings(st, id, vis)),
+      cards,
+      cause: 'person'
+    })
   }
 
   /** Flutter's dock was measured (null: not drawn). Only stored: the camera reads it at the next change, so the dock
@@ -361,7 +394,8 @@ export class BoardStage {
       if (fresh) this.camera.home(ko)
       return
     }
-    const at = subjectCard(st, sub.id, vis)
+    if (fresh) this.editing = null
+    const at = this.editing && vis.includes(this.editing) ? this.editing : subjectCard(st, sub.id, vis)
     this.subjectId = at
     const cause: FocusCause = fresh
       ? (sub.cause === 'agent' ? 'auto' : 'person')
