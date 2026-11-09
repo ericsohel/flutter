@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Brain, DEFAULT_MODELS, TIMEOUT_MS, checkClaude, type Runner } from '../../src/main/brain/brain'
-import { CliError } from '../../src/main/brain/cli'
+import { CliError, LIMIT_FLOOR_MS, classifyCli } from '../../src/main/brain/cli'
 import type { AskResult, BrainStatus, Role } from '../../src/shared/api'
 
 /** a runner the test answers by hand: every run is recorded with its signal */
@@ -219,7 +219,7 @@ describe('Brain', () => {
     const rows = readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>)
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ role: 'scribe', model: 'claude-haiku-5-5', ok: true, prompt: 'the prompt', text: 'reply' })
-    expect(rows[1]).toMatchObject({ role: 'coach', model: 'claude-sonnet-5-5', ok: false, prompt: 'second', text: '', code: 'failed' })
+    expect(rows[1]).toMatchObject({ role: 'coach', model: 'claude-sonnet-5-5', ok: false, prompt: 'second', text: '', code: 'failed', reason: 'boom' })
     for (const r of rows) {
       expect(typeof r.ts).toBe('string')
       expect(Number.isNaN(Date.parse(r.ts as string))).toBe(false)
@@ -265,6 +265,78 @@ describe('Brain', () => {
       { available: false, reason: 'Not logged in · Please run /login' }
     ])
     expect(checks).toBe(2)
+  })
+
+  it('logs the failure\'s reason and class, and for a usage limit when it resets', async () => {
+    const logFile = join(dir, 'logs', 'calls.jsonl')
+    const until = Date.UTC(2026, 10, 8, 15, 0, 0)
+    let i = 0
+    const run: Runner = async () => {
+      if (i++ === 0) throw classifyCli('API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')
+      throw new CliError('unavailable', 'Claude AI usage limit reached|' + until / 1000, 'limit', until)
+    }
+    const brain = new Brain({ run, check: up, settings: memSettings(), logFile, now: () => until - 3_600_000 })
+    await brain.ask('a', 'scribe', 'one', opts())
+    await brain.ask('b', 'coach', 'two', opts())
+    await brain.logged()
+    const rows = readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>)
+    expect(rows[0]).toMatchObject({ code: 'failed', class: 'transient', reason: expect.stringContaining('overloaded_error') })
+    expect(rows[0].until).toBeUndefined()
+    expect(rows[1]).toMatchObject({ code: 'unavailable', class: 'limit', reason: 'Claude AI usage limit reached|' + until / 1000, until: new Date(until).toISOString() })
+  })
+
+  it('a usage limit: offline once, held through the renderer\'s polls (auth status still says logged in) until it resets', async () => {
+    let t = 1_000_000
+    let checks = 0
+    const check = async (): Promise<BrainStatus> => { checks++; return { available: true } }
+    const { run, runs } = manualRunner()
+    const brain = new Brain({ run, check, settings: memSettings(), logFile: null, now: () => t })
+    const seen: boolean[] = []
+    brain.onStatus((s) => seen.push(s.available))
+    await brain.status()
+    const a = brain.ask('a', 'coach', 'p', opts()); await flush()
+    const until = t + 2 * 3_600_000
+    runs[0].fail(new CliError('unavailable', 'You\'ve hit your session limit · resets 3pm', 'limit', until))
+    expect(await a).toEqual({ ok: false, code: 'unavailable' })
+    expect(await brain.status()).toMatchObject({ available: false })
+    // two hours of polls every 60 s and lines written meanwhile: no check, no process, still offline
+    for (let k = 0; k < 119; k++) {
+      t += 60_000
+      expect((await brain.status()).available).toBe(false)
+      expect(await brain.ask('x' + k, 'scribe', 'line ' + k, opts())).toEqual({ ok: false, code: 'unavailable' })
+    }
+    expect(checks).toBe(1)
+    expect(runs).toHaveLength(1)
+    // once the reset time passes, the next poll checks again and Flutter is back
+    t = until + 1
+    expect(await brain.status()).toEqual({ available: true })
+    expect(checks).toBe(2)
+    expect(seen).toEqual([true, false, true])
+  })
+
+  it('a usage limit with no reset time holds at least 15 minutes; a transient failure stays online', async () => {
+    let t = 0
+    let checks = 0
+    const check = async (): Promise<BrainStatus> => { checks++; return { available: true } }
+    const { run, runs } = manualRunner()
+    const brain = new Brain({ run, check, settings: memSettings(), logFile: null, now: () => t })
+    const seen: boolean[] = []
+    brain.onStatus((s) => seen.push(s.available))
+    await brain.status()
+    // a 429 or an overload: that call failed, Claude is still online
+    const a = brain.ask('a', 'coach', 'p', opts()); await flush()
+    runs[0].fail(classifyCli('API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"Rate limit exceeded"}}', t))
+    expect(await a).toEqual({ ok: false, code: 'failed' })
+    expect(await brain.status()).toEqual({ available: true })
+    const b = brain.ask('b', 'coach', 'q', opts()); await flush()
+    expect(runs).toHaveLength(2)
+    runs[1].fail(classifyCli('Usage limit reached', t))
+    expect(await b).toEqual({ ok: false, code: 'unavailable' })
+    t = LIMIT_FLOOR_MS - 1
+    expect((await brain.status()).available).toBe(false)
+    t = LIMIT_FLOOR_MS
+    expect((await brain.status()).available).toBe(true)
+    expect(seen).toEqual([true, false, true])
   })
 
   it('status() while unavailable re-checks once 60 s have passed (the renderer polls it), never sooner', async () => {

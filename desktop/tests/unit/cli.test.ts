@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CLAUDE_ARGS, CliError, runClaude, type CliDeps } from '../../src/main/brain/cli'
+import { CLAUDE_ARGS, CliError, LIMIT_FLOOR_MS, classifyCli, limitReset, runClaude, type CliDeps } from '../../src/main/brain/cli'
 import { makeResolveBin } from '../../src/main/brain/path'
 
 /** recorded once from `claude -p --output-format stream-json --verbose --include-partial-messages` on "say hi"
@@ -142,6 +142,65 @@ describe('runClaude', () => {
     child.emit('error', Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }))
     await expect(p).rejects.toBeInstanceOf(CliError)
     await expect(p).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
+
+describe('classifyCli: the CLI\'s failures in three classes', () => {
+  // the wording is the claude CLI's own (2.1.304: strings in its binary), plus the older `…|<epoch>` usage-limit form
+  const NOW = new Date(2026, 10, 8, 13, 0, 0).getTime() // 1 pm local
+
+  it('logged out or a bad key: unavailable, class login', () => {
+    for (const m of ['Not logged in · Please run /login', 'Invalid API key · Please run /login',
+      'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired"}}',
+      'OAuth token revoked · Please run /login']) {
+      expect(classifyCli(m, NOW)).toMatchObject({ code: 'unavailable', kind: 'login', until: undefined })
+    }
+  })
+
+  it('a usage limit: unavailable, class limit, until the printed reset time', () => {
+    const epoch = 1_762_650_000
+    expect(classifyCli(`Claude AI usage limit reached|${epoch}`, epoch * 1000 - 3_600_000)).toMatchObject({ code: 'unavailable', kind: 'limit', until: epoch * 1000 })
+    const at3 = new Date(2026, 10, 8, 15, 0, 0).getTime()
+    expect(classifyCli('You\'ve hit your session limit · resets 3pm (Europe/London)', NOW)).toMatchObject({ code: 'unavailable', kind: 'limit', until: at3 })
+    expect(classifyCli('You\'ve hit your weekly limit · resets Nov 10, 9:30am', NOW).until).toBe(new Date(2026, 10, 10, 9, 30, 0).getTime())
+    expect(classifyCli('Your limit will reset at 5pm', NOW).until).toBe(new Date(2026, 10, 8, 17, 0, 0).getTime())
+    // a clock time already past today is tomorrow's
+    expect(classifyCli('Usage limit reached · resets 11am', NOW).until).toBe(new Date(2026, 10, 9, 11, 0, 0).getTime())
+  })
+
+  it('a usage limit with no reset time it can read: at least 15 minutes', () => {
+    for (const m of ['Usage limit reached', 'You\'re out of extra usage', 'Credit balance is too low',
+      'You\'ve hit your monthly spend limit.', 'Claude AI usage limit reached']) {
+      expect(classifyCli(m, NOW)).toMatchObject({ code: 'unavailable', kind: 'limit', until: NOW + LIMIT_FLOOR_MS })
+    }
+    expect(LIMIT_FLOOR_MS).toBe(15 * 60_000)
+  })
+
+  it('throttling, overload, a server error or the network: failed for this call only, class transient', () => {
+    for (const m of ['Server is temporarily limiting requests (not your usage limit)',
+      'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"Rate limit exceeded"}}',
+      'Repeated 529 Overloaded errors', 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+      'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}',
+      'Opus is experiencing high load, please use /model to switch to Sonnet', 'Request timed out',
+      'Connection lost', 'fetch failed', 'connect ECONNREFUSED 127.0.0.1:443']) {
+      expect(classifyCli(m, NOW)).toMatchObject({ code: 'failed', kind: 'transient' })
+    }
+    expect(classifyCli('Error: something broke', NOW)).toMatchObject({ code: 'failed', kind: 'other' })
+  })
+
+  it('reads "resets in 2h 30m" and rejects a nonsense time', () => {
+    expect(limitReset('Usage limit reached · resets in 2h 30m', NOW)).toBe(NOW + 150 * 60_000)
+    expect(limitReset('Usage limit reached · resets 25:99', NOW)).toBeNull()
+    expect(limitReset('Usage limit reached', NOW)).toBeNull()
+  })
+
+  it('a usage limit in a run\'s error result throws unavailable with its until', async () => {
+    const child = new FakeChild()
+    const p = runClaude('x', 'm', never, () => {}, deps(child).d)
+    await new Promise((r) => setImmediate(r))
+    const at = Math.floor(Date.now() / 1000) + 7200
+    await child.play(`{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached|${at}"}\n`, 1)
+    await expect(p).rejects.toMatchObject({ code: 'unavailable', kind: 'limit', until: at * 1000 })
   })
 })
 

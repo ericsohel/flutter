@@ -30,7 +30,7 @@ import { isAgentOp } from '../model/subject'
 import type { CoachEvent } from './board'
 import { CoachStream, coachRequest, habits, mergeCoachEvent } from './coach'
 import { parseReply } from './guards'
-import { scribeOps, scribeRequest, scribeRuns } from './scribe'
+import { scribeAsked, scribeOps, scribeRequest, scribeRuns } from './scribe'
 import { shapeEligible, shapeOps, shapeRequest } from './shape'
 import { diagramDesc, drawOps, drawRequest, liveKey, mayLead, visualLead, visualOps, visualRequest } from './visual'
 import { tidy } from '../pen/sniff'
@@ -101,6 +101,8 @@ export class Agents {
   /** pictures: one call at a time (the lowest priority in main too), the drawings first, then the newest idea's */
   private picQueue: PicJob[] = []
   private picRun: Call | null = null
+  /** the job `picRun` is running */
+  private picJob: PicJob | null = null
   /** the ideas (by live-picture key) the Visualizer already answered on this board, a skip included: never asked twice */
   private picAnswered = new Set<string>()
   /** the diagram cards waiting on their drawing (they show `drawing…`), and the step each was asked on */
@@ -339,7 +341,7 @@ export class Agents {
       this.clearTimers(() => true)
       this.picQueue = []
       this.picAnswered = new Set()
-      if (this.picRun && this.picRun.board === e.board) this.picRun = null
+      if (this.picRun && this.picRun.board === e.board) { this.picRun = null; this.picJob = null }
       this.setDrawing(() => true)
       this.once = new Set()
       this.prevPhase = null
@@ -522,6 +524,8 @@ export class Agents {
     const id = 'scribe:' + ++this.seq
     const call = this.track(id, board, step)
     const prompt = scribeRequest(s.state, card.id, raw, card.op === 'question' ? 'question' : card.kind)
+    // the card as asked about: what the person changes meanwhile ("put it back", say) is theirs, not the Scribe's
+    const asked = scribeAsked(s.state.nodes.get(card.id)!)
     this.markTidying(card.id, step)
     let r: AskResult
     try {
@@ -538,7 +542,7 @@ export class Agents {
       if (r.code === 'unavailable') this.setOnline(false)
       return true
     }
-    this.applyOps(scribeOps(parseReply(r.text), s.state, card.id, raw, this.now()), step)
+    this.applyOps(scribeOps(parseReply(r.text), s.state, card.id, raw, this.now(), asked), step)
     return true
   }
 
@@ -599,7 +603,9 @@ export class Agents {
 
   // ---------- the Visualizer and drawings ----------
 
-  /** queue a picture: a drawing goes before the ideas' pictures (the person asked for it). An idea's picture is
+  /** queue a picture: a drawing goes before the ideas' pictures (the person asked for it), and a Visualizer call
+   *  running when it comes is cancelled so the drawing starts at once; that idea is queued again behind it (unless a
+   *  newer idea's picture already is), and asked about only if it still leads then. An idea's picture is
    *  queued only for a card that may lead (`mayLead`), and replaces one still queued (only the newest idea can lead,
    *  L889); a counterexample, check or short line written meanwhile leaves the queued one alone. Online only:
    *  offline the Pen's own figure stays */
@@ -609,6 +615,14 @@ export class Agents {
       const at = this.picQueue.findIndex((p) => p.role === 'visual')
       this.picQueue.splice(at < 0 ? this.picQueue.length : at, 0, job)
       this.markDrawing(job.id, job.step)
+      const run = this.picRun, was = this.picJob
+      if (run && was?.role === 'visual') {
+        run.dead = true
+        this.picRun = null
+        this.picJob = null
+        this.brain.cancel({ board: run.board, id: run.id })
+        if (!this.picQueue.some((p) => p.role === 'visual')) this.picQueue.push(was)
+      }
     } else {
       if (!mayLead(this.session.state.nodes.get(job.id))) return
       this.picQueue = [...this.picQueue.filter((p) => p.role !== 'visual'), job]
@@ -643,9 +657,10 @@ export class Agents {
     const id = job.role + ':' + ++this.seq
     const call = this.track(id, board, job.step)
     this.picRun = call
+    this.picJob = job
     void this.brain.ask(id, job.role, prompt, { board, step: job.step }).catch((): AskResult => ({ ok: false, code: 'failed' })).then((r) => {
       this.calls.delete(call)
-      if (this.picRun === call) this.picRun = null
+      if (this.picRun === call) { this.picRun = null; this.picJob = null }
       if (this.disposed) return
       // a rewound call's mark is already gone (and its card's id may be another board's card now)
       if (job.role === 'draw' && !call.dead) this.unmarkDrawing(job.id)

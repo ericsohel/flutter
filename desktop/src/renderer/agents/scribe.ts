@@ -59,6 +59,10 @@ export function scribeRequest(st: BoardState, cardId: string, raw: string, local
 
 interface Reply { text?: string; kind?: string; on?: string; links?: Array<{ to: string; rel: string }> }
 
+/** the card as it was when the Scribe was asked: a field the person changed since is theirs (`scribeOps`) */
+export interface ScribeAsked { parent: string | undefined; text: string; kind: Kind | undefined }
+export const scribeAsked = (n: BoardNode): ScribeAsked => ({ parent: n.parent, text: n.text, kind: n.kind })
+
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const optStr = (x: unknown): boolean => x === undefined || x === null || typeof x === 'string'
 
@@ -104,19 +108,23 @@ function under(st: BoardState, id: string, anc: string): boolean {
  *    was wrong and gives the fixed version) as `refutes`, and it wins over a `refutes` to the same idea; a counter
  *    that corrects becomes a conjecture (an attempt, for code): a correction is ink, not red (LOG L101, trial 7).
  *    A link already drawn is not given again.
+ * `asked`, the card when the Scribe was asked (`scribeAsked`): a field the person changed since wins over the reply,
+ * so its op is left out (a "put it back" after the Pen's move keeps the card where they put it; a card they reworded
+ * or re-kinded keeps their words or kind).
  * `st` is not changed.
  */
-export function scribeOps(reply: unknown, st: BoardState, cardId: string, raw: string, t: number = Date.now()): Op[] {
+export function scribeOps(reply: unknown, st: BoardState, cardId: string, raw: string, t: number = Date.now(), asked?: ScribeAsked): Op[] {
   const r = shaped(reply)
   const n = st.nodes.get(cardId)
   if (!r || !n || n.type === 'P') return []
   const out: Op[] = []
+  const theirs = (f: keyof ScribeAsked): boolean => !!asked && asked[f] !== n[f]
 
-  if (r.text !== undefined && keepsMeaning(raw, r.text) && r.text.trim() !== n.text) out.push({ t, op: 'text', id: n.id, text: r.text.trim() })
+  if (r.text !== undefined && !theirs('text') && keepsMeaning(raw, r.text) && r.text.trim() !== n.text) out.push({ t, op: 'text', id: n.id, text: r.text.trim() })
 
   let parent = n.parent
   let move: Op | null = null
-  if (r.on !== undefined) {
+  if (r.on !== undefined && !theirs('parent')) {
     const on = bare(r.on)
     const q = st.nodes.get(on)
     if (q && q.vis && n.kind !== 'answer' && (q.type === 'P' || (q.type === 'q' && q.open)) && on !== n.parent && !under(st, on, n.id)) {
@@ -153,7 +161,7 @@ export function scribeOps(reply: unknown, st: BoardState, cardId: string, raw: s
     if (!(KINDS as readonly string[]).includes(k)) k = n.kind ?? ''
     // a correction is not a red counterexample: it keeps the kind of a line of its own (LOG L101)
     if (corrects && k === 'counter') k = isCode(n.text) ? 'attempt' : 'conjecture'
-    if (k && k !== n.kind && (KINDS as readonly string[]).includes(k)) out.push({ t, op: 'kind', id: n.id, kind: k as Kind })
+    if (k && k !== n.kind && !theirs('kind') && (KINDS as readonly string[]).includes(k)) out.push({ t, op: 'kind', id: n.id, kind: k as Kind })
   }
   if (move) out.push(move)
   out.push(...rels)

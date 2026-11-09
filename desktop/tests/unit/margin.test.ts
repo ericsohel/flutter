@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { derive } from '../../src/shared/derive'
 import type { BoardState, Fig, Op } from '../../src/shared/types'
-import { MarginView, ago, headerState, marginNotes, noteMeta, pictureOf, type LiveStream, type ShownNote } from '../../src/renderer/ui/Margin'
+import { MarginView, ago, headerState, liveStream, marginNotes, noteMeta, pictureOf, type LiveStream, type MarginStream, type ShownNote } from '../../src/renderer/ui/Margin'
 
 const NOW = 1_800_000_000_000
 const P: Op = { t: NOW - 60_000, op: 'problem', text: 'Count the ways to climb n stairs, 1 or 2 at a time.' }
@@ -93,6 +93,20 @@ describe('Flutter\'s margin', () => {
     expect(b.earlier).toHaveLength(1)
     // a stream with no sentence yet shows nothing new
     expect(marginNotes(st.notes, { ...s1, sentences: [] }).current?.sentences).toEqual(['Note number 1.'])
+  })
+
+  it('a board switch clears the streamed note: an old board\'s sentence never shows on the new board', () => {
+    const old: MarginStream = { id: 'coach:7', board: 'b1', base: 1, at: 'u3', tone: 'warmer', sentences: ['On the old board.'], since: NOW }
+    // on its own board, for the slot it fills
+    expect(liveStream(old, 'b1', 1)).toBe(old)
+    expect(liveStream(old, 'b1', 2)).toBeNull() // its reply landed
+    // the new board happens to have as many notes as the old stream's base: still not shown
+    expect(liveStream(old, 'b2', 1)).toBeNull()
+    expect(liveStream(old, null, 1)).toBeNull()
+    const st = derive([P, think(1)])
+    const html = view(st, { stream: liveStream(old, 'b2', st.notes.length) })
+    expect(html).not.toContain('On the old board.')
+    expect(texts(html, 's')).toEqual(['Note number 1.'])
   })
 
   it('ago() wording at 30 s, 60 s, 5 min, 2 h', () => {

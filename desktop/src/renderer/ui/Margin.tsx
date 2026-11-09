@@ -51,6 +51,15 @@ export function noteMeta(st: BoardState, at: string, t: number, now: number = Da
  *  (the slot it fills), `since` when it began */
 export interface LiveStream { base: number; at: string; tone: string | null; sentences: string[]; since: number }
 
+/** the margin's stream state: a LiveStream, its call and the board it began on */
+export type MarginStream = LiveStream & { id: string; board: string | null }
+
+/** the stream to show on `board` with `count` notes: only one that began on this board, for the slot it fills (a
+ *  board switch clears it; until then an old board's sentence must never show as the new board's note) */
+export function liveStream(stream: MarginStream | null, board: string | null, count: number): MarginStream | null {
+  return stream && stream.board === board && stream.base === count ? stream : null
+}
+
 /** a note as the margin shows it. `key`: its slot (a streamed note keeps it when its reply lands); `since`: when the
  *  margin first showed it; `t`: when it was written */
 export interface ShownNote {
@@ -189,7 +198,7 @@ interface Props { session: BoardSession; agents: Agents | null; stage: BoardStag
  *  leader line and frame loop */
 export function Margin({ session, agents, stage }: Props) {
   const [, bump] = useReducer((v: number) => v + 1, 0)
-  const [stream, setStream] = useState<(LiveStream & { id: string }) | null>(null)
+  const [stream, setStream] = useState<MarginStream | null>(null)
   const [status, setStatus] = useState<AgentsStatus>(() => agents?.status ?? { online: true, thinking: false })
   const [showOld, setShowOld] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -214,10 +223,13 @@ export function Margin({ session, agents, stage }: Props) {
       if (ns.done || ns.dropped) return setStream((p) => (p && p.id === ns.id ? null : p))
       setStream((p) => p && p.id === ns.id
         ? { ...p, at: ns.about, tone: ns.tone, sentences: ns.sentences }
-        : { id: ns.id, base: session.state.notes.length, at: ns.about, tone: ns.tone, sentences: ns.sentences, since: Date.now() })
+        : { id: ns.id, board: session.boardId, base: session.state.notes.length, at: ns.about, tone: ns.tone, sentences: ns.sentences, since: Date.now() })
     })
     return () => { offS(); offN() }
   }, [agents, session])
+  // a board switch (or a new board) clears the old board's streamed note at once, not when its cancel comes back
+  const boardId = session.boardId
+  useEffect(() => { setStream((p) => (p && p.board !== boardId ? null : p)) }, [boardId])
 
   const st = session.state
   const t0 = Date.now()
@@ -225,6 +237,7 @@ export function Margin({ session, agents, stage }: Props) {
   if (sn.board !== session.boardId) {
     sn.board = session.boardId
     sn.at = new Map(st.notes.map((n, i) => [i + ':' + n.text, 0]))
+    lastStream.current = null
   }
   const sinceOf = (i: number, n: Note): number => {
     const k = i + ':' + n.text
@@ -232,8 +245,9 @@ export function Margin({ session, agents, stage }: Props) {
     if (v === undefined) sn.at.set(k, (v = lastStream.current?.base === i && t0 - lastStream.current.since < 60_000 ? lastStream.current.since : t0))
     return v
   }
-  if (stream) lastStream.current = { base: stream.base, since: stream.since }
-  const live = stream && stream.base === st.notes.length ? stream : null
+  const onBoard = stream && stream.board === session.boardId ? stream : null
+  if (onBoard) lastStream.current = { base: onBoard.base, since: onBoard.since }
+  const live = liveStream(stream, session.boardId, st.notes.length)
   const { current } = marginNotes(st.notes, live, sinceOf)
   const lead = current && now - current.since < leadFor(current) ? current : null
 

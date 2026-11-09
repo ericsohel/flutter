@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { scribeOps, scribeRequest, scribeRuns } from '../../src/renderer/agents/scribe'
+import { scribeAsked, scribeOps, scribeRequest, scribeRuns } from '../../src/renderer/agents/scribe'
 import { boardText } from '../../src/renderer/agents/board'
 import { parseReply, keepsMeaning } from '../../src/renderer/agents/guards'
 import { derive, deriveFrom, isKind, isLinkType } from '../../src/shared/derive'
@@ -116,6 +116,20 @@ describe('scribeOps: the rules', () => {
     const st = base()
     const got = scribeOps(reply({ links: [{ to: '#u4', rel: 'refutes' }, { to: '#u2', rel: 'refutes' }] }), st, 'u5', 'but 3 3 with target 6 breaks it', 1)
     expect(got.filter((o) => o.op === 'rel')).toEqual([{ t: 1, op: 'rel', a: 'u5', b: 'u2', t2: 'refutes' }])
+  })
+
+  it('a field the person changed since the ask is theirs: its op is left out, the rest applies', () => {
+    const st = base()
+    const n = st.nodes.get('u5')!
+    const raw = 'but 3 3 with target 6 breaks it'
+    const r = reply({ on: '#P', kind: 'check' })
+    // as asked: every field applies
+    expect(scribeOps(r, st, 'u5', raw, 1, scribeAsked(n)).map((o) => o.op)).toEqual(['text', 'kind', 'move'])
+    // the person moved it (put it back), reworded it and re-kinded it meanwhile: nothing of those three lands
+    const before = { parent: 'P', text: 'but 3 3 breaks it', kind: 'observation' as Kind }
+    expect(scribeOps(r, st, 'u5', raw, 1, { ...scribeAsked(n), parent: before.parent }).map((o) => o.op)).toEqual(['text', 'kind'])
+    expect(scribeOps(r, st, 'u5', raw, 1, { ...scribeAsked(n), text: before.text }).map((o) => o.op)).toEqual(['kind', 'move'])
+    expect(scribeOps(r, st, 'u5', raw, 1, { ...scribeAsked(n), kind: before.kind }).map((o) => o.op)).toEqual(['text', 'move'])
   })
 
   it('on to a closed question is dropped and the rest applies', () => {

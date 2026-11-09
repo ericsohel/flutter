@@ -1,7 +1,7 @@
 import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname, delimiter } from 'node:path'
 import { ROLES, type AskFailure, type AskOpts, type AskResult, type BrainStatus, type Role } from '../../shared/api'
-import { CliError } from './cli'
+import { CliError, type CliFailureKind } from './cli'
 import type { Exec } from './path'
 
 /** one run of a role's prompt on a model; `signal` aborts it (reason `timeout` or `cancelled`) and must kill its
@@ -46,7 +46,7 @@ export function checkModel(m: unknown): string {
   return m
 }
 
-type Outcome = { ok: true; text: string } | { ok: false; code: AskFailure; reason?: string }
+type Outcome = { ok: true; text: string } | { ok: false; code: AskFailure; reason?: string; kind?: CliFailureKind; until?: number }
 
 type Call = {
   id: string; role: Role; prompt: string; model: string; board: string; step: number; stream: boolean
@@ -72,6 +72,9 @@ export class Brain {
   private current: BrainStatus | null = null
   private lastCheck = -Infinity
   private checking: Promise<void> | null = null
+  /** a usage limit: Claude stays unavailable until then (epoch ms), whatever `claude auth status` says (it still
+   *  says logged in); 0 when there is none */
+  private limitUntil = 0
   private listeners = new Set<(s: BrainStatus) => void>()
   private log: Promise<void> = Promise.resolve()
   private logDir: Promise<unknown> | null = null
@@ -95,10 +98,11 @@ export class Brain {
   }
 
   /** while Claude is unavailable, a status asked 60 s or more after the last check checks again (the renderer polls
-   *  it, so Claude comes back once the person logs in, without waiting for an ask) */
+   *  it, so Claude comes back once the person logs in, without waiting for an ask); during a usage limit it does not
+   *  check before the reset time (auth status cannot see a limit, so it would flap online and offline) */
   async status(): Promise<BrainStatus> {
     if (this.checking) await this.checking
-    if (this.current && !this.current.available && this.now() - this.lastCheck >= RECHECK_MS) await this.recheck()
+    if (this.mayRecheck()) await this.recheck()
     return this.current ?? { available: false, reason: 'not checked yet' }
   }
 
@@ -129,7 +133,7 @@ export class Brain {
     }
     // Claude known to be unusable: answer at once, no process (a re-check at most every 60 s)
     if (this.current && !this.current.available) {
-      if (this.now() - this.lastCheck >= RECHECK_MS) {
+      if (this.mayRecheck()) {
         // a cancel may come while the check runs
         this.waiting.add(c)
         await this.recheck()
@@ -187,7 +191,9 @@ export class Brain {
     }
     p.then(
       (text) => this.end(c, { ok: true, text }),
-      (e: unknown) => this.end(c, e instanceof CliError ? { ok: false, code: e.code, reason: e.message } : { ok: false, code: 'failed', reason: String(e) })
+      (e: unknown) => this.end(c, e instanceof CliError
+        ? { ok: false, code: e.code, reason: e.message, ...(e.kind ? { kind: e.kind } : {}), ...(e.until !== undefined ? { until: e.until } : {}) }
+        : { ok: false, code: 'failed', reason: String(e) })
     )
   }
 
@@ -202,14 +208,20 @@ export class Brain {
     const ms = this.now() - (c.started ?? this.now())
     if (out.ok) {
       this.remember(cacheKey(c.role, c.model, c.prompt), out.text)
+      this.limitUntil = 0
       this.setStatus({ available: true })
       c.resolve({ ok: true, text: out.text, ms, cached: false })
     } else {
-      if (out.code === 'unavailable') {
+      if (out.code === 'unavailable' && out.kind === 'limit') {
+        // a usage limit: offline until it resets (a later limit can only push that out), and only then checked again
+        this.lastCheck = this.now()
+        this.limitUntil = Math.max(this.limitUntil, out.until ?? this.now() + RECHECK_MS)
+        this.setStatus({ available: false, reason: `usage limit reached, back at ${new Date(this.limitUntil).toISOString()}` })
+      } else if (out.code === 'unavailable') {
         // the run itself says why: as good as a check
         this.lastCheck = this.now()
         this.setStatus({ available: false, reason: out.reason ?? 'claude is unavailable' })
-      } else if (out.code !== 'cancelled' && this.now() - this.lastCheck >= RECHECK_MS) {
+      } else if (out.code !== 'cancelled' && !this.limited() && this.now() - this.lastCheck >= RECHECK_MS) {
         void this.recheck()
       }
       c.resolve({ ok: false, code: out.code })
@@ -224,12 +236,21 @@ export class Brain {
     while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string)
   }
 
+  /** within a usage limit's window */
+  private limited(): boolean { return this.limitUntil > this.now() }
+
+  /** unavailable, the last check 60 s or more ago, and no usage limit still running */
+  private mayRecheck(): boolean {
+    return !!this.current && !this.current.available && !this.limited() && this.now() - this.lastCheck >= RECHECK_MS
+  }
+
   private recheck(): Promise<void> {
     if (this.checking) return this.checking
     this.lastCheck = this.now()
     this.checking = Promise.resolve()
       .then(() => this.deps.check())
-      .then((s) => this.setStatus(s), () => this.setStatus({ available: false, reason: 'could not check claude' }))
+      // a check that ends inside a usage limit (one hit while it ran) does not bring Claude back
+      .then((s) => { if (!(s.available && this.limited())) this.setStatus(s) }, () => this.setStatus({ available: false, reason: 'could not check claude' }))
       .finally(() => { this.checking = null })
     return this.checking
   }
@@ -251,7 +272,14 @@ export class Brain {
       ts: new Date().toISOString(), ms, wait: (c.started ?? c.asked) - c.asked,
       role: c.role, model: c.model, ok: out.ok, prompt: c.prompt, text: out.ok ? out.text : ''
     }
-    if (!out.ok) row['code'] = out.code
+    if (!out.ok) {
+      row['code'] = out.code
+      // why it failed: the CLI's own words and their class (the only clue when "Flutter went quiet"), and for a
+      // usage limit when Flutter tries again
+      if (out.reason) row['reason'] = out.reason
+      if (out.kind) row['class'] = out.kind
+      if (out.until !== undefined) row['until'] = new Date(out.until).toISOString()
+    }
     const line = JSON.stringify(row) + '\n'
     this.logDir ??= mkdir(dirname(file), { recursive: true })
     const dir = this.logDir
