@@ -111,10 +111,14 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      additionalArguments: TEST ? ['--flutter-test'] : []
+      additionalArguments: TEST ? ['--flutter-test'] : [],
+      // the e2e window may sit behind the person's windows: it keeps its frame rate there
+      backgroundThrottling: !TEST
     }
   })
-  win.once('ready-to-show', () => win.show())
+  // the e2e suite's windows are shown without taking focus, so a test run never jumps in front of the person's work
+  // (still shown, so requestAnimationFrame keeps running)
+  win.once('ready-to-show', () => (TEST ? win.showInactive() : win.show()))
   guardClose(win)
   guardNavigation(win)
   if (process.env['ELECTRON_RENDERER_URL']) {
