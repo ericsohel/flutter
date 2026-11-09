@@ -77,11 +77,12 @@ if (TEST) {
 }
 
 /** the Brain: the person's `claude` CLI, or in test mode canned replies from tests/fixtures/brain/<FLUTTER_TEST_BRAIN
- *  or default>.json (FLUTTER_TEST_BRAIN_DIR overrides the folder), so no test ever calls Claude */
+ *  or default>.json (FLUTTER_TEST_BRAIN_DIR overrides the folder), so no test ever calls Claude; the one exception is
+ *  the opt-in live check (scripts/live.sh sets FLUTTER_LIVE=1: test mode's profile and hooks, the real CLI) */
 function makeBrain(store: Store): Brain {
   const settings = { get: (k: string) => store.getSetting(k), set: (k: string, v: string) => store.setSetting(k, v) }
   const logFile = join(app.getPath('userData'), 'logs', 'calls.jsonl')
-  if (TEST) {
+  if (TEST && process.env['FLUTTER_LIVE'] !== '1') {
     const dir = process.env['FLUTTER_TEST_BRAIN_DIR'] || join(__dirname, '../../tests/fixtures/brain')
     const fake = loadFake(dir, process.env['FLUTTER_TEST_BRAIN'] || 'default')
     return new Brain({ run: fake.run, check: fake.check, settings, logFile })

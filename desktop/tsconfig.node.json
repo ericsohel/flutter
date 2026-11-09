@@ -9,5 +9,5 @@
     "jsx": "react-jsx",
     "types": ["node"]
   },
-  "include": ["electron.vite.config.ts", "vitest.config.ts", "playwright.config.ts", "src/main/**/*", "src/preload/**/*", "tests/**/*"]
+  "include": ["electron.vite.config.ts", "vitest.config.ts", "playwright.config.ts", "playwright.live.config.ts", "src/main/**/*", "src/preload/**/*", "tests/**/*"]
 }
