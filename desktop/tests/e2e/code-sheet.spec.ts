@@ -33,7 +33,7 @@ async function crop(page: Page): Promise<string> {
   const r = await page.evaluate(() => {
     const wrap = document.querySelector('.penwrap')!.getBoundingClientRect()
     const pen = document.querySelector('.penwrap .pen')!.getBoundingClientRect()
-    return { x: wrap.left - 24, y: pen.top - 16, w: wrap.width + 48, b: wrap.bottom + 12 }
+    return { x: wrap.left - 24, y: pen.top - 5, w: wrap.width + 48, b: wrap.bottom + 12 }
   })
   const buf = await page.screenshot({ clip: { x: r.x, y: r.y, width: r.w, height: r.b - r.y } })
   return 'data:image/png;base64,' + buf.toString('base64')
@@ -97,7 +97,7 @@ test('the Pen and editor review sheet', async () => {
   await typeCode(page, ['', 'out = []', 'for g, s in zip(guess, secret):', "if g == s: out.append('G')"])
   shots[7] = await crop(page)
   // 8. it runs: your checks, right or wrong
-  await typeCode(page, ['', "elif g in secret: out.append('Y')", "else: out.append('.')", "<<return ''.join(out)"])
+  await typeCode(page, ['', "elif g in secret: out.append('Y')", "else: out.append('.')", "<return ''.join(out)"])
   await page.keyboard.press('Meta+Enter')
   await expect(page.locator('#runp .chk.no')).toHaveCount(1, { timeout: 10000 })
   shots[8] = await crop(page)
@@ -117,6 +117,10 @@ test('the Pen and editor review sheet', async () => {
   await page.keyboard.type("out = ['.'] * 5")
   await page.keyboard.press('Enter')
   await page.keyboard.type('left = Counter(s for g, s in zip(guess, secret) if g != s)')
+  await page.keyboard.press('Meta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type("print(score('SPEED', 'ABIDE'))")
   await page.keyboard.press('Meta+Enter')
   await expect(page.locator('#runerr')).toBeVisible({ timeout: 10000 })
   shots[9] = await crop(page)
