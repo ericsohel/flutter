@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { updatedLabel, shownTitle, lastTarget, backFromDemo } from '../../src/renderer/ui/boards'
+import { updatedLabel, shownTitle, lastTarget, backFromDemo, listTitle } from '../../src/renderer/ui/boards'
 import { derive } from '../../src/shared/derive'
 
 describe('the board list', () => {
@@ -62,5 +62,16 @@ describe('the top bar\'s title', () => {
     // the demo and a played recording say what plays
     expect(topTitle('playing', 'Two Sum demo', 'Given an array…')).toBe('Flutter · Two Sum demo')
     expect(topTitle('done', 'Two Sum demo', null)).toBe('Flutter · Two Sum demo')
+  })
+})
+
+describe('listTitle (a board stored before its problem was placed)', () => {
+  it('the problem when there is one, else the Pen\'s first words on one line, cut at a word', () => {
+    expect(listTitle('Two sum', 'other words')).toBe('Two sum')
+    expect(listTitle('', '  Why is the\n sky blue? ')).toBe('Why is the sky blue?')
+    expect(listTitle('', '')).toBe('')
+    const long = listTitle('', 'word '.repeat(40))
+    expect(long.length).toBeLessThanOrEqual(120)
+    expect(long.endsWith('word…')).toBe(true)
   })
 })

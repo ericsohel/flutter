@@ -171,8 +171,19 @@ export class BoardSession {
     this.changed()
   }
 
-  /** the open board is new and not stored yet (it is stored with its first write) */
+  /** the open board is new and not stored yet (it is stored with its first write, or when the person first types) */
   get unsaved(): boolean { return this.unborn }
+
+  /** the person typed on a new board: it is stored now, still empty (its title follows its problem once placed), so
+   *  what the Pen holds always has a board to be kept with and every way out keeps it (ui/drafts.ts). A board
+   *  nothing was typed on stays unsaved. Not for the demo */
+  storeNow(): void {
+    const id = this.boardId
+    if (!id || this.ephemeral || !this.unborn) return
+    this.unborn = false
+    this.writes.enqueue({ kind: 'create', id, title: '' })
+    if (this.themeNow) this.writes.enqueue({ kind: 'theme', id, theme: this.themeNow })
+  }
 
   /** the open board's own theme: 'light', 'dark', or null (follows the system) */
   get theme(): Theme | null { return this.themeNow }
@@ -353,11 +364,7 @@ export class BoardSession {
     if (!id || this.ephemeral) return
     if (e.flipped?.length && this.base && e.flipped.some((q) => q <= this.base!.seq)) this.base = null
     if (!e.added && !e.flipped?.length) return
-    if (this.unborn) {
-      this.unborn = false
-      this.writes.enqueue({ kind: 'create', id, title: '' })
-      if (this.themeNow) this.writes.enqueue({ kind: 'theme', id, theme: this.themeNow })
-    }
+    if (this.unborn) this.storeNow()
     if (e.added) this.writes.enqueue({ kind: 'append', id, ops: [e.added] })
     if (e.flipped?.length) {
       const all = new Map(this.history.all().map((o) => [o.seq, o]))

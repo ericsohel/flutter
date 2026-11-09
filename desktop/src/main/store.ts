@@ -35,7 +35,8 @@ export function parseState(json: string): BoardState {
  */
 export const SCHEMA_VERSION = 5
 /** a board's kept drafts, as JSON, are at most this long (the renderer keeps less: each source is at most 256 KB) */
-export const DRAFTS_MAX = 4 * 1024 * 1024
+export { DRAFTS_MAX } from './validate'
+import { DRAFTS_MAX } from './validate'
 /** a board in the trash is removed for good this long after it was deleted (on the next open of the store) */
 export const TRASH_DAYS = 30
 const TRASH_MS = TRASH_DAYS * 86400000

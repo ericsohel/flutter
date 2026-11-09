@@ -9,8 +9,8 @@
  *  3. the overview: back to where the person was;
  *  4. words being typed (the caret in the Pen, words in it): the caret leaves the Pen, the words stay; the next Esc
  *     goes;
- *  5. words in the Pen of a new board not stored yet (it is stored with its first line; leaving would lose them): Esc
- *     stays and says so;
+ *  5. words in the Pen of a new board not stored yet: Esc stays and says so. A safeguard only: a new board is stored
+ *     with the first words typed in it (BoardSession.storeNow), so its words are kept with it however it is left;
  *  6. else the board list. On the demo (never the person's board) nothing of the Pen's is theirs: it goes.
  * The decision is `escAction` (plain data, unit-tested); App.tsx carries it out.
  */

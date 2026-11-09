@@ -418,6 +418,8 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     setDiscarded(null)
     const el = e.currentTarget
     if (!el.value.trim()) asWords.current = false
+    // the first words on a new board store it (still empty): leaving it any way keeps them with it
+    else if (session.unsaved) session.storeNow()
     // the line reads as code: the Pen grows into the editor, carrying it (a tucked draft is kept); never a line the
     // editor just gave back as words
     if (session.state.nodes.has('P') && !asWords.current && looksLikeCode(el.value)) {

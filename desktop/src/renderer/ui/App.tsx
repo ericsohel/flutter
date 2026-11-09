@@ -152,8 +152,10 @@ export function App() {
     // write held only in memory (the store and the recovery file both failed) answers false, so main asks too
     // what the open board's Pen and column hold unplaced is kept with it first (ui/drafts.ts)
     window.flutter.onFlushRequest(async () => {
+      // the board first (a new one is created by its first write), then what its Pen and column hold
+      const ok = await session.flush()
       try { await keepLiveDrafts() } catch (e) { console.error('Flutter could not keep the drafts:', e) }
-      return session.flush()
+      return ok
     })
     // every board's kept drafts, read once: a board opened later gets its own back
     void loadDrafts(store)

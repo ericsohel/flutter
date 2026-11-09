@@ -90,10 +90,14 @@ export function checkSrc(s: unknown): string {
   return s as string
 }
 
+/** a board's kept drafts, as JSON, are at most this long (the store refuses longer; the renderer keeps less: each
+ *  source is at most 256 KB) */
+export const DRAFTS_MAX = 4 * 1024 * 1024
+
 /** a board's kept drafts: their JSON (an object), or null to forget them */
 export function checkDrafts(j: unknown): string | null {
   if (j === null) return null
-  if (typeof j !== 'string' || j.length > 4 * 1024 * 1024) bad('drafts must be a JSON string of at most 4 MB, or null')
+  if (typeof j !== 'string' || j.length > DRAFTS_MAX) bad('drafts must be a JSON string of at most 4 MB, or null')
   let o: unknown
   try { o = JSON.parse(j as string) } catch { bad('drafts must be JSON') }
   if (!o || typeof o !== 'object' || Array.isArray(o)) bad('drafts must be a JSON object')

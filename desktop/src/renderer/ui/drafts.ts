@@ -114,7 +114,10 @@ function write(id: string): void {
   const json = d ? JSON.stringify(d) : null
   if (written.get(id) === json) return
   written.set(id, json)
-  store.setDrafts(id, json).catch((e) => {
+  store.setDrafts(id, json).then((ok) => {
+    // a board the store does not know yet: the next keep writes again
+    if (!ok && written.get(id) === json) written.delete(id)
+  }, (e) => {
     written.delete(id)
     console.error('Flutter could not keep the drafts:', e)
   })

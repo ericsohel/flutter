@@ -6,7 +6,8 @@
  */
 import { useState } from 'react'
 import type { BoardMeta } from '../../shared/api'
-import { daysLeft, shownTitle, updatedLabel } from './boards'
+import { daysLeft, listTitle, shownTitle, updatedLabel } from './boards'
+import { keptDrafts } from './drafts'
 
 interface Props {
   /** null while the list loads */
@@ -40,7 +41,7 @@ export function BoardList({ boards, trash = [], onOpen, onNew, onDemo, onTrash, 
         )}
         {boards && boards.length > 0 && (
           <ol className="boards-list">
-            {boards.map((b) => (
+            {boards.map((b) => ({ ...b, title: listTitle(b.title, keptDrafts(b.id).words) })).map((b) => (
               <li key={b.id} className={asking === b.id ? 'asking' : ''}>
                 {asking === b.id ? (
                   <div className="ask" role="alertdialog" aria-label="Delete this board?" data-id={b.id}>

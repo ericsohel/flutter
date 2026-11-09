@@ -252,6 +252,28 @@ describe('BoardSession boards: new, titled, restored', () => {
     expect(log.slice(3)).toEqual([`append ${id} 2`, `append ${id} 3`, `title ${id} "Two sum, restated"`])
   })
 
+  it('the first words typed on a new board store it, empty (so its drafts have a board); later writes do not create it again; not the demo', async () => {
+    const { store, log } = recStore()
+    const s = new BoardSession(store)
+    const id = s.openNew()
+    expect(s.unsaved).toBe(true)
+    s.storeNow()
+    expect(s.unsaved).toBe(false)
+    await s.flush()
+    expect(log).toEqual([`create ${id} ""`])
+    expect(s.canUndo).toBe(false) // not an op
+    s.storeNow()
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'Why is the sky blue?' })
+    await tick()
+    await s.flush()
+    expect(log).toEqual([`create ${id} ""`, `append ${id} 1`, `title ${id} "Why is the sky blue?"`])
+    s.openEphemeral()
+    s.storeNow()
+    await s.flush()
+    expect(log).toHaveLength(3)
+  })
+
   it('opening a stored board does not rename it when its title is its problem; a stale title is fixed once', async () => {
     const ops = stored([{ t: 0, op: 'problem', text: 'p' }], [1])
     const { store, log } = recStore({ a: { ops, title: 'p' }, b: { ops, title: 'test board' } })

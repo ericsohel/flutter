@@ -12,7 +12,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { launchApp, menuClick, menuItem } from './support/launch'
-import { ESC_BLUR, ESC_WORDS } from '../../src/renderer/ui/esc'
+import { ESC_BLUR } from '../../src/renderer/ui/esc'
 
 test.setTimeout(60000)
 
@@ -155,7 +155,7 @@ test('Esc with words being typed first takes the caret out of the Pen (words kep
   await close()
 })
 
-test("a new board's words keep it open (it is stored with its first line)", async () => {
+test("a new board's words store it: Esc twice goes to the list and the words come back with the board", async () => {
   const { page, errors, close } = await open()
   await page.click('#bNewBoard')
   await onBoard(page)
@@ -163,8 +163,10 @@ test("a new board's words keep it open (it is stored with its first line)", asyn
   await page.keyboard.press('Escape')
   await expect(page.locator('#lands')).toContainText(ESC_BLUR)
   await page.keyboard.press('Escape')
+  await onList(page)
+  await expect(page.locator('#boards button.board .bt')).toHaveText('why do')
+  await page.locator('#boards button.board').click()
   await onBoard(page)
-  await expect(page.locator('#lands')).toContainText(ESC_WORDS)
   await expect(pen(page)).toHaveValue('why do')
   expect(errors).toEqual([])
   await close()
@@ -305,4 +307,62 @@ test('the top bar before and after (TOPBAR_SHEET=1: review/topbar.png)', async (
   mkdirSync(path.dirname(out), { recursive: true })
   await page.locator('#__sheet').screenshot({ path: out })
   await close()
+})
+
+test('a new board is stored with its first words: every way out keeps them (the demo and My board, Boards…, New Problem, a quit)', async () => {
+  const { app, page, errors, close, profile } = await open()
+  const fresh = async () => {
+    await menuClick(app, 'new-problem')
+    await onBoard(page)
+    await pen(page).click()
+  }
+  // New problem → words, no Enter → Open Two Sum Demo → My board: the words are there
+  await fresh()
+  await page.keyboard.type('Why do bubbles pop')
+  await page.evaluate(() => { window.__test!.demoSpeed = 20; window.__test!.demoOps = 4 })
+  await menuClick(app, 'open-demo')
+  await expect(page.locator('#bBack')).toHaveText('My board')
+  await page.locator('#bBack').click()
+  await onBoard(page)
+  await expect(pen(page)).toHaveValue('Why do bubbles pop')
+  // Boards… (⇧⌘B): the list shows it by its first words; it opens with them
+  await menuClick(app, 'boards')
+  await onList(page)
+  await expect(page.locator('#boards button.board')).toHaveCount(1)
+  await expect(page.locator('#boards button.board .bt')).toHaveText('Why do bubbles pop')
+  await page.locator('#boards button.board').click()
+  await onBoard(page)
+  await expect(pen(page)).toHaveValue('Why do bubbles pop')
+  // New Problem over another new board's words: both kept, each with its board
+  await fresh()
+  await page.keyboard.type('How far can a frog jump')
+  await fresh()
+  await expect(pen(page)).toHaveValue('')
+  await menuClick(app, 'boards')
+  await onList(page)
+  await expect(page.locator('#boards button.board .bt')).toHaveText(['How far can a frog jump', 'Why do bubbles pop'])
+  // a board nothing was typed on stays unsaved (the last New Problem left none)
+  // a quit, words typed on a new board just before it: kept too
+  await fresh()
+  await page.keyboard.type('What makes ice slippery')
+  await app.close()
+  const again = await launchApp({ profile })
+  const p2 = await again.app.firstWindow()
+  p2.on('pageerror', (e) => errors.push(String(e)))
+  await p2.waitForSelector('#boards')
+  await expect(p2.locator('#boards button.board .bt')).toHaveText(['What makes ice slippery', 'How far can a frog jump', 'Why do bubbles pop'])
+  await p2.locator('#boards button.board').first().click()
+  await expect(p2.locator('.penwrap[data-ready="1"]')).toHaveCount(1)
+  await expect(p2.locator('#pen')).toHaveValue('What makes ice slippery')
+  // once its problem is placed, the board is titled by it
+  await p2.locator('#pen').click()
+  await p2.keyboard.press('End')
+  await p2.keyboard.type('?')
+  await p2.keyboard.press('Enter')
+  await expect(p2.locator('.n[data-id="P"]')).toContainText('What makes ice slippery?')
+  await again.app.evaluate(({ Menu }) => { Menu.getApplicationMenu()!.getMenuItemById('boards')!.click() })
+  await expect(p2.locator('#boards button.board .bt').first()).toHaveText('What makes ice slippery?')
+  expect(errors).toEqual([])
+  await again.close()
+  await close().catch(() => {})
 })

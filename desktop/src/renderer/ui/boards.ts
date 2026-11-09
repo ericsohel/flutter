@@ -7,6 +7,14 @@ export function shownTitle(title: string): string {
   return t || 'Untitled problem'
 }
 
+/** a board's title on the list: its problem; a board stored before its problem was placed (the person typed and
+ *  left) shows the first words its Pen holds, so it can be found again */
+export function listTitle(title: string, words = ''): string {
+  if (title.trim()) return title
+  const w = words.replace(/\s+/g, ' ').trim()
+  return w.length > 120 ? w.slice(0, 119).replace(/\s+\S*$/, '') + '…' : w
+}
+
 const DAY = 86400000
 const startOfDay = (t: number): number => {
   const d = new Date(t)
