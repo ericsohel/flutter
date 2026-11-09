@@ -6,10 +6,14 @@
  */
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
 import { boardText, eventText, plainText, type CoachEvent, type FailedRun } from './board'
-import { hasInternalId, leakFree, noteGuard, normFig, parseReply, worthDrawing } from './guards'
+import { leakFree, noteGuard, normFig, parseReply, worthDrawing } from './guards'
 import { FIGFMT, OWN_WORDS } from './prompts'
 import { pictureOf } from './visual'
 import { trim } from '../pen/label'
+import { liveReds } from './redtest'
+
+/** a call or an input written out (`f(`, `two_sum(`, `n = 3`): a test, which Flutter's red pen never gives */
+const CALL_IN = /[A-Za-z_]\w*\(|\b[A-Za-z_]\w*\s*=\s*[-\w'"[({]/
 
 type Think = Extract<Op, { op: 'think' }>
 
@@ -24,16 +28,19 @@ const kidsOf = (st: BoardState, id: string): BoardNode[] =>
   st.order.map((k) => st.nodes.get(k)).filter((n): n is BoardNode => !!n && n.parent === id && n.vis)
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 
-/** L708-714: the coach prompt, with Flutter's last 4 notes ("Flutter already said") and the editor's failed runs
+/** L708-714: the coach prompt, with Flutter's red pen reworded on purpose (a deliberate deviation from the
+ *  prototype's "a test or counterexample that breaks it" and the audit build's {test, expect}): Flutter never names
+ *  the breaking case (Eric, app/living/wordle/DISCOVERY.md rule 6, app/living/DECISIONS.md "Discovery"); his red pen
+ *  is only a question that sends the learner back to their own examples. The prompt, also with Flutter's last 4 notes ("Flutter already said") and the editor's failed runs
  *  (Plan 3 Task 4a: context, never a fix) */
 export function coachRequest(ev: CoachEvent, st: BoardState, lastNotes: string[], failed: readonly FailedRun[] = []): string {
   const said = lastNotes.slice(-4).map((t) => '"' + String(t).replace(/\s+/g, ' ').slice(0, 90) + '"').join('; ')
   return 'You are Flutter, a small ink butterfly who coaches on a learning board. Persona: Pólya + Po-Shen Loh + von Neumann + a Jane Street quant: very sharp, humble, warm, brief.\n' +
     'The learner must feel they discovered the idea themselves. Never give the answer and never say where it lies. ' + OWN_WORDS + ' Give only local slope ("warmer"/"colder") and Pólya questions: the unknown, the data, a smaller case, a related problem, a picture, check the result, look back. One rung at a time. Silence is fine.\n' +
-    'Phase now: ' + st.phase + '. gathering: ask for the unknown and examples, no red pen. exploring: warmer/colder on attempts. building: the red pen is awake for real errors (give a failing test, not the fix). back: what was key, where else it works.\n' +
+    'Phase now: ' + st.phase + '. gathering: ask for the unknown and examples, no red pen. exploring: warmer/colder on attempts. building: the red pen is awake for real errors (a question back to their own examples, never a test, an input or the line). back: what was key, where else it works.\n' +
     'The board (questions organise ideas; each idea serves a question):\n' + boardText(st, failed) + '\n\nFlutter already said: ' + (said || 'nothing') + '\n\nEvent: ' + eventText(ev, st) + '\n\n' +
     'Reply with only JSON {"phase":null,"moves":[]}. "phase": a new phase name only if the work has clearly moved on. "moves": 0 to 2 of:\n' +
-    '{"do":"note","about":"#id","text":"<=25 words, may use $latex$","tone":"warmer"|"colder"|"plain","picture":false} (set picture true only when seeing that card picture beside your words really helps)\n{"do":"redpen","about":"#id","line":"the exact wrong line","text":"<=16 words: a test or counterexample that breaks it"}\n' +
+    '{"do":"note","about":"#id","text":"<=25 words, may use $latex$","tone":"warmer"|"colder"|"plain","picture":false} (set picture true only when seeing that card picture beside your words really helps)\n{"do":"redpen","about":"#id","text":"<=16 words: a question that sends them back to their own examples; never an input, a test or the line"}\n' +
     '{"do":"sketch","about":"#id","figure":FIG} (a picture of what they already wrote, never a reveal)\n{"do":"insight","about":"#id"} (they just had a key idea)\n{"do":"suggest_close","q":"#id","claim":"their answer in <=14 words, in their own words"} (only when they have effectively answered that question; #id must be an open question, never #P; also write a note)\n' + FIGFMT
 }
 
@@ -142,7 +149,7 @@ const isFig = (f: unknown): f is Fig => isObj(f) && typeof f.w === 'number' && t
 /**
  * The coach's reply as ops (L718-719, applyMove L723-726). Everything is checked: unknown phases and moves are ignored,
  * "back" needs a non-struck answer card, note text passes noteGuard sentence by sentence and is cut to 25 words,
- * a red pen lands only on a code card that has the line, sketches lose labels with numbers the board does not have.
+ * a red pen is a question (red only while one of the learner's own checks fails on the card, else a plain note), sketches lose labels with numbers the board does not have.
  * A reply that is not an object yields no ops (the caller then falls back to `habits`).
  */
 export function coachOps(reply: unknown, ev: CoachEvent, st: BoardState, t: number = Date.now()): Op[] {
@@ -167,12 +174,17 @@ export function coachOps(reply: unknown, ev: CoachEvent, st: BoardState, t: numb
       out.push(think(t, about, text, tone, m.picture === true ? shownFig(st, st.nodes.get(about)) : null))
       noted = true
     } else if (m.do === 'redpen') {
+      // Flutter never names the breaking case (Eric's rule): his red pen is a question, guarded as a note (no
+      // off-board number, no id), with any sentence that writes a call taken out, and never a line: whatever `line`
+      // he gives is dropped, so nothing he picks is underlined. Red only means wrong, so it is red only while one of
+      // the learner's own checks is failing on that card (agents/redtest.ts); otherwise it is a plain note
       const n = st.nodes.get(about)
-      const line = typeof m.line === 'string' ? m.line : ''
-      const text = String(m.text ?? '').slice(0, 180)
-      // a red pen names new test values on purpose, so only the id part of noteGuard applies
-      if (!n?.src || !line.trim() || !n.src.includes(line.trim()) || !text.trim() || hasInternalId(text, st)) continue
-      out.push({ t, op: 'redpen', id: n.id, line, text })
+      if (!n) continue
+      const text = noteText(String(m.text ?? '').split(/(?<=[.?!])\s+/).filter((x) => !CALL_IN.test(x)).join(' '), st)
+      if (!text) continue
+      if (n.src != null && liveReds(st, n).size) out.push({ t, op: 'redpen', id: n.id, line: '', text })
+      else out.push(think(t, n.id, text, 'plain'))
+      noted = true
     } else if (m.do === 'sketch') {
       if (!isFig(m.figure)) continue
       out.push(think(t, about, '', null, leakFree(normFig(m.figure), st)))

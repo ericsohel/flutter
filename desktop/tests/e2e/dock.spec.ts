@@ -177,14 +177,17 @@ test('Flutter by the Pen: streamed notes on the line, earlier notes upward, a cl
   await page.keyboard.press('Meta+0')
   await page.waitForTimeout(800)
 
-  await moment('a code attempt: Flutter\'s red pen (red only means wrong)')
+  await moment('a code attempt: Flutter\'s red pen, a question (red only means wrong)')
   await page.locator('#pen').click()
   await page.locator('#pen').fill('def ways(n):\n    if n <= 2:\n        return n\n    return ways(n - 1) + ways(n - 2) + 1')
   await page.waitForTimeout(600)
   await page.keyboard.press('Meta+Shift+Enter') // the editor places it unrun (Plan 3 Task 4a)
-  await expect(page.locator('#fnow .thought.red')).toBeVisible({ timeout: 10000 })
-  await expect(page.locator('#fnow .thought.red .tone')).toHaveText('red pen')
-  await expect(page.locator('#fnow .thought.red')).toContainText('What does this line return?')
+  // Flutter's red pen is only a question (Eric: he never names the breaking case), and red only means wrong: with
+  // none of the learner's own checks failing on the card it is a plain note, and nothing he picks is underlined
+  await expect(page.locator('#fnow .thought')).toContainText('What does this line return?', { timeout: 10000 })
+  await expect(page.locator('#fnow .thought')).not.toContainText('Try n = 3')
+  await expect(page.locator('#fnow .thought.red')).toHaveCount(0)
+  await expect(page.locator('.n.card.code pre span.redl')).toHaveCount(0)
   await checkDock('the red pen')
   await page.waitForTimeout(3500)
 

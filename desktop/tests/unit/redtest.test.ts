@@ -148,7 +148,7 @@ describe('the red pen after a run', () => {
     const red = s.ops.filter((o) => o.op === 'redpen')
     expect(red).toEqual([{
       t: 10, op: 'redpen', id: 'u3', line: 'def two_sum(nums, target):', from: 'u2', test: 'two_sum([3, 3], 6)', result: '[0, 0]', want: '[0, 1]',
-      text: 'your example: two_sum([3, 3], 6) gives [0, 0], not [0, 1]'
+      text: 'your example: two_sum([3, 3], 6) gives [0, 0]; your card says [0, 1]'
     }])
   }, 20000)
 
@@ -160,7 +160,7 @@ describe('the red pen after a run', () => {
     expect(n.redpen).toBe(true)
     expect(n.reds).toEqual([{ from: 'u2', test: SPEED, result: "'..GYY'", want: "'..GYG'", line: 'def score(guess, secret):', t: 10 }])
     const note = st.notes.at(-1)!
-    expect(note).toMatchObject({ at: 'u3', red: true, tone: 'red pen', text: "your counter: score('SPEED', 'ABIDE') gives '..GYY', not '..GYG'" })
+    expect(note).toMatchObject({ at: 'u3', red: true, tone: 'red pen', text: "your counter: score('SPEED', 'ABIDE') gives '..GYY'; your card says '..GYG'" })
     // the run, its output and the red pen are one step: placeCode's
     expect(s.ops.slice(-3).map((o) => o.op)).toEqual(['run', 'out', 'redpen'])
     // the card underlines the line that defines score

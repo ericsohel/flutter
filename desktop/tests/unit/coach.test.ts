@@ -99,13 +99,16 @@ describe('coachOps on the recorded replies', () => {
     // nearly every note survives the guards (the id leaks and off-board numbers lose a sentence, rarely the whole note)
     expect(notes).toBeGreaterThan(230)
   })
-  it('keeps a red pen only on a code card that has the line (row 48 yes, row 192 no: a conjecture)', () => {
-    for (const [i, want] of [[48, 1], [192, 0]] as const) {
+  it('a recorded red pen is a question now: with none of the learner\'s checks failing it is a plain note, never red, never a line (rows 48, 192)', () => {
+    for (const i of [48, 192]) {
       const r = rows.find((x) => x.i === i)!
       const { ops: base, last } = opsFromBoard(r.board)
       const st = derive(base)
       const out = coachOps(parseReply(r.text), { type: 'placed', id: last }, st)
-      expect(out.filter((o) => o.op === 'redpen').length, 'row ' + i).toBe(want)
+      expect(out.filter((o) => o.op === 'redpen').length, 'row ' + i).toBe(0)
+      const after = derive(base.concat(out))
+      expect(after.notes.some((n) => n.red), 'row ' + i).toBe(false)
+      expect([...after.nodes.values()].some((n) => n.redl?.length), 'row ' + i).toBe(false)
     }
   })
 })
@@ -117,6 +120,12 @@ describe('coachOps', () => {
     { op: 'idea', id: 'u3', on: 'u1', kind: 'attempt', text: 'def f(s):\n    best = 0\n    return best' }
   )
   const ev: CoachEvent = { type: 'placed', id: 'u2' }
+  const ops0: Op[] = [
+    { t: 1, op: 'problem', text: 'find the longest substring without repeats' },
+    { t: 1, op: 'question', id: 'u1', parent: 'P', text: 'what is a substring?' },
+    { t: 1, op: 'idea', id: 'u2', on: 'u1', kind: 'example', text: 'abc has no repeats, length 3' },
+    { t: 1, op: 'idea', id: 'u3', on: 'u1', kind: 'attempt', text: 'def f(s):\n    best = 0\n    return best' }
+  ]
   it('phase "look back" is ignored', () => {
     expect(coachOps({ phase: 'look back', moves: [] }, ev, st).filter((o) => o.op === 'phase')).toEqual([])
     expect(coachOps({ phase: 'exploring', moves: [] }, ev, st, 5)).toEqual([{ t: 5, op: 'phase', p: 'exploring' }])
@@ -175,16 +184,36 @@ describe('coachOps', () => {
     expect(m(false).fig).toBeNull()
     expect(m(true, '#P').fig).toBeNull()
   })
-  it('red pen: only on a code card whose text contains the line', () => {
-    const rp = (about: string, line: string) => coachOps({ moves: [{ do: 'redpen', about, line, text: 'Try "aa". What does it return?' }] }, ev, st, 3)
-    expect(rp('#u3', '  best = 0')).toEqual([{ t: 3, op: 'redpen', id: 'u3', line: '  best = 0', text: 'Try "aa". What does it return?' }])
-    expect(rp('#u3', 'best = 1')).toEqual([])
-    expect(rp('#u2', 'abc')).toEqual([])
+  it('red pen: a question, a plain note when none of the learner\'s checks fails on the card; never a line', () => {
+    const rp = (about: string, line: string, text = 'What does your own example say it should give?') => coachOps({ moves: [{ do: 'redpen', about, line, text }] }, ev, st, 3)
+    expect(rp('#u3', '  best = 0')).toEqual([{ t: 3, op: 'think', at: 'u3', text: 'What does your own example say it should give?', tone: 'plain', red: false, fig: null }])
+    expect(rp('#u2', 'abc')).toMatchObject([{ op: 'think', at: 'u2', tone: 'plain', red: false }])
+    // the line he names is never underlined
+    expect(derive([...ops0, ...rp('#u3', '  best = 0')]).nodes.get('u3')!.redl).toBeUndefined()
   })
-  it('red pen: numbers are allowed, an internal id drops it', () => {
+  it('red pen: red only while one of the learner\'s own checks is failing on that card, and still no line', () => {
+    const fails: Op[] = [
+      ...ops0,
+      { t: 2, op: 'idea', id: 'u4', on: 'u1', kind: 'counter', text: "f('ab') → 2" },
+      { t: 3, op: 'redpen', id: 'u3', line: 'def f(s):', text: "your counter: f('ab') gives 0, not 2", from: 'u4', test: "f('ab')", result: '0', want: '2' }
+    ]
+    const s2 = derive(fails)
+    const out = coachOps({ moves: [{ do: 'redpen', about: '#u3', line: '    best = 0', text: 'Which of your examples does this disagree with?' }] }, ev, s2, 4)
+    expect(out).toEqual([{ t: 4, op: 'redpen', id: 'u3', line: '', text: 'Which of your examples does this disagree with?' }])
+    const after = derive([...fails, ...out])
+    expect(after.notes.at(-1)).toMatchObject({ red: true, tone: 'red pen' })
+    // only the learner's check underlines: no line of his
+    expect(after.nodes.get('u3')!.redl).toBeUndefined()
+  })
+  it('red pen: never an input, a test or an id; off-board numbers are cut as in a note', () => {
     const rp = (text: string) => coachOps({ moves: [{ do: 'redpen', about: '#u3', line: 'best = 0', text }] }, ev, st)
-    expect(rp('Run f("abcd"): it returns 0, not 4.').length).toBe(1)
-    for (const bad of ['Compare with #u6: it returns 0.', 'Your #P says longest.', 'Like u2, it returns 0.', 'See #u2.', '  ']) expect(rp(bad), bad).toEqual([])
+    for (const bad of ['Run f("abcd").', 'Try n = 3: you counted three ways.', 'Set s = "aa".', 'It returns 0, not 4.', 'Compare with #u6.', 'Your #P says longest.', 'See #u2.', '  ']) expect(rp(bad), bad).toEqual([])
+    expect(rp('Run f("abcd"). What did your own example say?')).toMatchObject([{ op: 'think', text: 'What did your own example say?' }])
+  })
+  it('the prompt asks for no test, no counterexample and no line in a red pen', () => {
+    const p = coachRequest({ type: 'placed', id: 'u3' }, st, [])
+    expect(p).toContain('{"do":"redpen","about":"#id","text":"<=16 words: a question that sends them back to their own examples; never an input, a test or the line"}')
+    expect(p).not.toMatch(/counterexample that breaks|failing test|the exact wrong line|"line":/)
   })
   it('sketch: a think with the figure, labels with off-board numbers removed and long labels in the caption', () => {
     const figure = { w: 200, h: 100, els: [{ t: 'text', x: 10, y: 20, s: 'len 3' }, { t: 'text', x: 10, y: 40, s: 'len 7' }, { t: 'text', x: 10, y: 60, s: 'a label that is much longer than thirty-two characters' }], caption: 'abc' }

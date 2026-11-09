@@ -146,7 +146,8 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
 /** a run's result as the card's `out` op holds it (null: placed without a run) */
 export type PlacedRun = { out: string; err: boolean; checks?: readonly CheckResult[] } | null
 
-/** a run's `run` and `out` on card `id`, then the red pen for the learner's own checks that failed (agents/redtest.ts) */
+/** a run's `run` and `out` on card `id`, then the red pen for the learner's own checks that failed (agents/redtest.ts).
+ *  No beginStep here: it all joins the caller's step, so one undo takes the card, its run and its red pen back */
 function ranOps(s: PlaceSession, id: string, run: NonNullable<PlacedRun>, now: number): void {
   s.apply({ t: now, op: 'run', id })
   s.apply({ t: now, op: 'out', id, out: run.out, err: run.err })

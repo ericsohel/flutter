@@ -178,6 +178,7 @@ function apply(s: BoardState, o: Op): void {
         if (typeof o.want === 'string') r.want = o.want
         if (o.ok) r.ok = true
         n.reds = [...(n.reds ?? []), r]
+        s.reds = (s.reds ?? 0) + 1
         if (o.ok) {
           // a later version passes it: a plain note, and this card is red only for what still fails on it
           n.redpen = !!n.redl?.length || ownFails(n.reds)

@@ -211,7 +211,7 @@ test('a clean run places one card with its output; its checks come from the lear
   // names the card it came from
   await expect(page.locator('.n.card.code pre span.redl')).toHaveCount(1)
   await expect(page.locator('.n.card.code pre span.redl')).toHaveText('def sq(x):')
-  await expect(page.locator('#fnow .thought.red')).toContainText('your counter: sq(4) gives 16, not 15')
+  await expect(page.locator('#fnow .thought.red')).toContainText('your counter: sq(4) gives 16; your card says 15')
   // stored: idea, run, out and the red pen on one step, with what ran and what it gave
   const ops = await page.evaluate(async () => {
     const [b] = await window.flutter.store.listBoards()

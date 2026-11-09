@@ -90,7 +90,8 @@ test('the dock review sheet', async () => {
   await page.locator('#pen').click()
   await page.locator('#pen').fill('def ways(n):\n    if n <= 2:\n        return n\n    return ways(n - 1) + ways(n - 2) + 1')
   await page.keyboard.press('Meta+Shift+Enter') // the editor places it unrun (Plan 3 Task 4a)
-  await expect(page.locator('#fnow .thought.red')).toBeVisible({ timeout: 10000 })
+  // Flutter's red pen is a question; it is red only while one of the learner's own checks fails (none here)
+  await expect(page.locator('#fnow .thought')).toContainText('What does this line return?', { timeout: 10000 })
   await expect(page.locator('#fstate')).not.toHaveText('thinking…', { timeout: 15000 })
   await page.waitForTimeout(900)
   shots[7] = await crop(page)
@@ -136,7 +137,7 @@ test('the dock review sheet', async () => {
     ['A note with a sketch', 'When he has a picture of his question, a small thumbnail takes the butterfly\'s place. It shows the question, never the answer.', shots[4]],
     ['The sketch open', 'Click the thumbnail: the sketch opens above the line in the board\'s ink. A second click, or Esc, closes it. The camera stays put.', shots[5]],
     ['Earlier notes open', 'Click "N earlier notes" at the end of the line: they open upward from the line, the newest nearest it, each saying what it was about. Click one to glide to its card.', shots[6]],
-    ['A red pen note', 'Red only means wrong: a note about a line of your code that does not do what it should. Labelled red pen.', shots[7]],
+    ['A red pen note', 'A question back to your own examples, never a test or the line. Red, labelled red pen, only while one of your own checks fails.', shots[7]],
     ['Offline', 'Claude cannot be reached. The top bar says so once, and the local habits keep answering on the same line.', shots[8]]
   ]
   // the sheet, laid out in the app's own page (its fonts and colours), then captured whole

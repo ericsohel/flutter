@@ -103,6 +103,8 @@ export interface BoardState {
   notes: Note[]
   phase: string
   liveFigs: Record<string, Fig>
+  /** how many check red pens the board has had (Plan 3 Task 3): 0 or absent, and the red pen has nothing to scan */
+  reds?: number
 }
 
 /** `dead`: the step was undone and then branched away from (a new step began); it can never be redone. Dead ops are also `undone`. */

@@ -231,7 +231,7 @@ test('the red pen in the column: a check from the learner\'s counter fails on a 
   const open = page.locator('#column .pc[data-piece="score"]')
   await expect(open).toHaveClass(/open/)
   await expect(open.locator('pre.code span.redl')).toHaveText('def score(guess, secret):')
-  await expect(open.locator('.redn')).toHaveText(/^your (counter|example): score\('SPEED', 'ABIDE'\) gives '\.\.\.\.\.', not '\.\.Y\.Y'$/)
+  await expect(open.locator('.redn')).toHaveText(/^your (counter|example): score\('SPEED', 'ABIDE'\) gives '\.\.\.\.\.'; your card says '\.\.Y\.Y'$/)
   await expect(page.locator('#fnow .thought.red')).toContainText("score('SPEED', 'ABIDE') gives '.....'")
   const reds = await page.evaluate(async () => {
     const [b] = await window.flutter.store.listBoards()

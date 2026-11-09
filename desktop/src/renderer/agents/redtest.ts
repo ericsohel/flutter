@@ -18,13 +18,13 @@
  * The coach's `redpen` move is text only (agents/coach.ts), as before.
  */
 import type { BoardNode, BoardState, Op, Red } from '../../shared/types'
-import { langOf } from '../../shared/derive'
 import { ellipsize } from '../../shared/text'
 import { checksFrom, definedNames, harness, type Check, type CheckResult } from '../pen/runcode'
 import { codeName } from '../model/program'
 
 const LIT = String.raw`(?:-?\d+(?:\.\d+)?|"[^"\\\n]*"|'[^'\\\n]*'|True|False|None|true|false|null|\[[^\[\]()\n]*\]|\{[^{}()\n]*\})`
-/** a test's arguments: plain literals (numbers, strings, constants, flat lists and dicts), comma-separated. The
+/** a test's arguments: plain literals (numbers, strings, constants, flat lists and dicts; a list or dict body is only
+ *  kept free of brackets and parentheses, so it can hold no call), comma-separated. The
  *  audit build's LITARGS, with the commas required between literals (optional commas let a long run of digits
  *  backtrack exponentially) */
 export const LITARGS = new RegExp(String.raw`^\s*(?:${LIT}(?:\s*,\s*${LIT})*\s*,?)?\s*$`)
@@ -46,19 +46,25 @@ export interface ParsedTest {
  * `src` defines.
  */
 export function parseTest(expr: string, src: string, lang: 'py' | 'js', st: BoardState): ParsedTest | null {
+  const r = runnable(expr, src, checksFrom(src, st))
+  return r && { ...r, harness: harness(src, lang, [r.check]) }
+}
+
+/** parseTest's rule without the harness, against the checks already read from the board (for loops) */
+function runnable(expr: string, src: string, checks: readonly Check[]): Omit<ParsedTest, 'harness'> | null {
   const e = String(expr ?? '').trim()
   const m = CALL.exec(e)
   if (!m || /\n/.test(e) || e.length > MAX_TEST || !LITARGS.test(m[2])) return null
   if (!definedNames(src).includes(m[1])) return null
-  const check = checksFrom(src, st).find((c) => c.call.trim() === e)
+  const check = checks.find((c) => c.call.trim() === e)
   if (!check) return null
-  return { fn: m[1], from: check.from, check, harness: harness(src, lang, [check]) }
+  return { fn: m[1], from: check.from, check }
 }
 
 /** the learner's checks for `src` that a red pen may run (their own, and runnable) */
 export function testsFor(src: string, st: BoardState): Check[] {
-  const lang = langOf(src)
-  return checksFrom(src, st).filter((c) => parseTest(c.call, src, lang, st))
+  const checks = checksFrom(src, st)
+  return checks.filter((c) => runnable(c.call, src, checks))
 }
 
 /** the line of `src` that defines `fn` (trimmed), or null */
@@ -74,9 +80,10 @@ const fnOf = (test: string): string => CALL.exec(test.trim())?.[1] ?? ''
 const said = (got: string): string => (got.startsWith('!') ? 'raises ' + got.slice(1) : got)
 const short = (s: string): string => ellipsize(s.replace(/\$/g, ''), 48)
 
-/** the red note: it names the card the check came from, e.g. `your counter: score('SPEED', 'ABIDE') gives '..YYY', not '...Y.'` */
+/** the red note: it names the card the check came from and says both sides, never which is right (the check itself
+ *  may be the mistake), e.g. `your counter: score('SPEED', 'ABIDE') gives '..YYY'; your card says '...Y.'` */
 export function redText(kind: string, test: string, result: string, want: string): string {
-  return 'your ' + kind + ': ' + short(test) + ' gives ' + short(said(result)) + ', not ' + short(want)
+  return 'your ' + kind + ': ' + short(test) + ' gives ' + short(said(result)) + '; your card says ' + short(want)
 }
 
 /** the plain note when a later version passes it */
@@ -108,6 +115,8 @@ const stands = (st: BoardState, from: string): boolean => {
  * time order, a later pass taking it back. Keyed by the check card; one whose card was struck or is gone is dropped.
  */
 export function liveReds(st: BoardState, n: BoardNode): Map<string, Red> {
+  // a board with no check red pen at all (most boards): nothing to scan
+  if (!st.reds) return new Map()
   const cards = pieceCards(st, n)
   const upTo = cards.indexOf(n)
   const all = (upTo < 0 ? [n] : cards.slice(0, upTo + 1)).flatMap((k) => k.reds ?? [])
@@ -157,10 +166,10 @@ export function redpenOps(st: BoardState, id: string, results: readonly CheckRes
   const n = st.nodes.get(id)
   if (!n || n.type !== 'i' || n.src == null || n.err || !results.length) return []
   const src = n.src
-  const lang = langOf(src)
+  const checks = checksFrom(src, st)
   const by = new Map<string, CheckResult[]>()
   for (const r of results) {
-    if (r.skipped || !parseTest(r.call, src, lang, st)) continue
+    if (r.skipped || !runnable(r.call, src, checks)) continue
     const a = by.get(r.from)
     if (a) a.push(r)
     else by.set(r.from, [r])
