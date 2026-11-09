@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { drawLinks, LinkRouter, planRoutes, type LinkCtx, type Placed } from '../../src/renderer/render/links'
+import { drawLinks, LinkRouter, planRoutes, SIDE_ALPHA, type LinkCtx, type Placed } from '../../src/renderer/render/links'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
 
@@ -61,13 +61,13 @@ describe('drawLinks', () => {
     const pos = at({ P: [0, 0], q: [300, 0], a: [500, 0], b: [700, 0] })
     const { ctx, paths } = rec()
     drawLinks(ctx, s, pos, colors)
-    const serves = paths.filter((p) => p.style === 'INK3' && p.dash.length === 0)
+    const serves = paths.filter((p) => p.style === 'INK3' && p.dash.length === 0 && p.width === 0.7)
     expect(serves.length).toBe(2)
     // a → q (ends near q, x ≈ 300 + 56), b → a (ends near a, x ≈ 500 + 56), never b → q
     const ends = serves.map((p) => Math.round(p.pts[p.pts.length - 1][0])).sort((x, y) => x - y)
     expect(ends).toEqual([356, 556])
-    // sub from q to P, and the frontier trail from the open question
-    expect(paths.some((p) => p.style === 'INK2' && p.width === 1)).toBe(true)
+    // sub from q to P (a side link: faint), and the frontier trail from the open question
+    expect(paths.some((p) => p.style === 'INK3' && p.width === 1 && p.alpha === SIDE_ALPHA)).toBe(true)
     expect(paths.some((p) => p.style === 'INK3' && p.dash.join() === '2,6')).toBe(true)
   })
 
@@ -80,8 +80,9 @@ describe('drawLinks', () => {
     ]))
     const { ctx, paths } = rec()
     drawLinks(ctx, s, at({ P: [0, 0], q: [300, 0], a: [500, 0] }), colors)
-    expect(paths.length).toBe(1) // just the sub link q → P
-    expect(paths[0].style).toBe('INK2')
+    expect(paths.length).toBe(1) // just the sub link q → P (faint)
+    expect(paths[0].style).toBe('INK3')
+    expect(paths[0].alpha).toBe(SIDE_ALPHA)
   })
 
   it('draws the split divide (rule colour, dotted) for an open split question', () => {
@@ -241,5 +242,64 @@ describe('drawLinks', () => {
     // a new state (a new op) also routes again
     router.plan(derive(ops([{ op: 'problem', text: 'p' }])), 2, () => target)
     expect(router.computes).toBe(3)
+  })
+})
+
+/** Lines in two weights (Plan 3 Task 7, Eric's decision in app/living/DECISIONS.md "The board"): a card to its question
+ *  is the main line, solid; the side links are faint until the person hovers one of their cards; red only refutes. */
+describe('lines in two weights', () => {
+  const s = derive(ops([
+    { op: 'problem', text: 'p' },
+    { op: 'question', id: 'q', parent: 'P', text: 'q' },
+    { op: 'idea', id: 'a', on: 'q', kind: 'example', text: 'a' },
+    { op: 'idea', id: 'b', on: 'P', kind: 'attempt', text: 'b' },
+    { op: 'idea', id: 'c', on: 'P', kind: 'attempt', text: 'c' },
+    { op: 'idea', id: 'd', on: 'P', kind: 'counter', text: 'd' },
+    { op: 'idea', id: 'e', on: 'q', kind: 'observation', text: 'e' },
+    { op: 'rel', a: 'b', b: 'a', t2: 'uses' },
+    { op: 'rel', a: 'c', b: 'a', t2: 'corrects' },
+    { op: 'rel', a: 'e', b: 'b', t2: 'opens' },
+    { op: 'rel', a: 'd', b: 'b', t2: 'refutes' }
+  ]))
+  const pos = at({ P: [0, 0], q: [0, 300], a: [400, 300], b: [400, -200], c: [-400, -200], d: [800, -200], e: [-400, 300] })
+  const draw = (hover?: string | null) => {
+    const { ctx, paths } = rec()
+    drawLinks(ctx, s, pos, colors, undefined, hover)
+    return paths
+  }
+  const kind = (p: ReturnType<typeof draw>[0]) => p.style === 'RED' ? 'refutes' : p.dash.join() === '5,4' ? 'uses' : p.dash.join() === '1,4' ? 'corrects' : p.dash.join() === '3,4' ? 'opens' : p.dash.join() === '2,6' ? 'frontier' : p.width === 1 ? 'sub' : 'serves'
+
+  it('side links are drawn faint by default and full on hover', () => {
+    const off = draw()
+    const side = off.filter((p) => ['uses', 'corrects', 'opens', 'sub'].includes(kind(p)))
+    expect(side.map(kind).sort()).toEqual(['corrects', 'opens', 'sub', 'uses'])
+    for (const p of side) {
+      expect(p.style, kind(p)).toBe('INK3')
+      expect(p.alpha, kind(p)).toBe(SIDE_ALPHA)
+    }
+    // the main lines (a card to its question) stay solid and as they were
+    const serves = off.filter((p) => kind(p) === 'serves')
+    expect(serves.length).toBeGreaterThan(0)
+    for (const p of serves) { expect(p.style).toBe('INK3'); expect(p.alpha).toBe(0.7); expect(p.dash).toEqual([]) }
+    // hover b: its own side links (uses to a, opened by e) show at full weight; the others stay faint
+    const on = draw('b')
+    const full = on.filter((p) => p.alpha === 1 && p.style === 'INK2').map(kind).sort()
+    expect(full).toEqual(['opens', 'uses'])
+    expect(on.filter((p) => kind(p) === 'corrects')[0].alpha).toBe(SIDE_ALPHA)
+    expect(on.filter((p) => kind(p) === 'sub')[0].alpha).toBe(SIDE_ALPHA)
+    // a hovered card's lines keep their own dash
+    expect(on.find((p) => kind(p) === 'uses')!.dash).toEqual([5, 4])
+  })
+
+  it('refutes is always red', () => {
+    for (const h of [null, 'b', 'd', 'a']) {
+      const r = draw(h).filter((p) => p.style === 'RED')
+      expect(r, String(h)).toHaveLength(1)
+      expect(r[0].alpha).toBe(1)
+      expect(r[0].width).toBe(1.1)
+      expect(r[0].dash).toEqual([])
+    }
+    // and red is only for refutations: no other line is red, hovered or not
+    for (const h of [null, 'a', 'b', 'c', 'e']) expect(draw(h).filter((p) => p.style === 'RED').length).toBe(1)
   })
 })

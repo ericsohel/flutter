@@ -343,3 +343,43 @@ test('the refuted card gets the grey strike, not red', async () => {
   expect(errors).toEqual([])
   await close()
 })
+
+test('lines in two weights: a hovered card\'s side links show at full weight, and fade again when the pointer leaves', async () => {
+  const { page, errors, close } = await open()
+  await page.evaluate((o) => window.__test!.loadOps(o), [
+    { t: 1, op: 'problem', text: 'Two sum: which two numbers add to the target?' },
+    { t: 2, op: 'question', id: 'q1', parent: 'P', text: 'What does a small example show?' },
+    { t: 3, op: 'idea', id: 'i1', on: 'q1', kind: 'example', text: '[2, 7, 11, 15], target 9: 2 and 7' },
+    { t: 4, op: 'idea', id: 'i2', on: 'P', kind: 'attempt', text: 'Keep a dictionary of what each number still needs' },
+    { t: 5, op: 'rel', a: 'i2', b: 'i1', t2: 'uses' }
+  ] as Op[])
+  await waitForRest(page)
+  await page.mouse.move(5, 300)
+  // the ink on the lines' canvas (Chromium may move the canvas off the GPU after a read, which changes its
+  // anti-aliasing a little: the sums are compared with a tolerance)
+  const ink = () => page.evaluate(() => {
+    const c = document.getElementById('links') as HTMLCanvasElement
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+    let sum = 0
+    for (let i = 3; i < d.length; i += 4) sum += d[i]
+    return sum
+  })
+  const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const hovered = () => page.evaluate(() => document.getElementById('stage')!.dataset.hover ?? null)
+  await frames()
+  const faint = await ink()
+  const box = (await page.locator('.n[data-id="i2"]').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await frames()
+  expect(await hovered()).toBe('i2')
+  const lit = await ink()
+  expect(lit, 'hovering the card draws its uses line at full weight').toBeGreaterThan(faint * 1.1)
+  await page.mouse.move(5, 300)
+  await frames()
+  expect(await hovered()).toBeNull()
+  const left = await ink()
+  expect(left, 'the pointer left: faint again').toBeLessThan(lit * 0.95)
+  expect(Math.abs(left - faint) / faint).toBeLessThan(0.04)
+  expect(errors).toEqual([])
+  await close()
+})

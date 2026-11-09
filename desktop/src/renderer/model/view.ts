@@ -77,6 +77,9 @@ export class BoardStage {
   private needLayout = false
   private inFlight = 0 // when the current request was sent (0: none)
   private linksDirty = true
+  /** the card under the pointer: its side links show at full weight. Found on pointer moves only (the DOM's own hit
+   *  test), drawn by the frame loop when it changes */
+  private hover: string | null = null
   /** the links' routes, chosen from the targets once per layout result (`routeVersion`), not per frame */
   private router = new LinkRouter()
   private routeVersion = 0
@@ -344,7 +347,7 @@ export class BoardStage {
     c.setTransform(d * s, 0, 0, d * s, d * x, d * y)
     c.lineCap = 'round'
     const st = this.session.state
-    drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()))
+    drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()), this.hover)
   }
 
   private requestLayout(now: number): void {
@@ -479,6 +482,17 @@ export class BoardStage {
       if (e.ctrlKey) this.camera.userZoom(Math.exp(-e.deltaY * k * 0.01), e.clientX, e.clientY)
       else this.camera.userPan(-e.deltaX * k, -e.deltaY * k)
     }, { passive: false })
+    const hoverAt = (id: string | null) => {
+      if (id === this.hover) return
+      this.hover = id
+      this.linksDirty = true
+      if (id) this.el.dataset.hover = id
+      else delete this.el.dataset.hover
+    }
+    on(this.el, 'pointermove', (e: PointerEvent) => {
+      hoverAt((e.target as Element).closest?.('.n')?.getAttribute('data-id') ?? null)
+    }, { passive: true })
+    on(this.el, 'pointerleave', () => hoverAt(null))
     on(this.el, 'dblclick', (e: MouseEvent) => {
       if (!(e.target as Element).closest?.('.n')) this.camera.recentre()
     })

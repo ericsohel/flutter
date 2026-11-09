@@ -15,6 +15,8 @@
  * Routes are chosen from the settled (target) places and cached per layout (`LinkRouter`); each frame applies the
  * cached choice to the drawn places, so no hit-testing runs while cards glide.
  * A link to a hidden (folded) or not-yet-placed card is not drawn. Struck cards keep their lines, as in the prototype.
+ * Two weights: the main line (`serves`) solid, the side links faint until one of their cards is hovered, `refutes` red
+ * (see LST). The hovered card comes from the stage, found on pointer moves only; nothing is hit-tested per frame.
  */
 import type { BoardNode, BoardState, LinkType } from '../../shared/types'
 import { localShape } from '../layout/shapes'
@@ -40,14 +42,25 @@ export interface LinkColors { ink: string; ink2: string; ink3: string; red: stri
 const LIGHT: LinkColors = { ink: '#1b1916', ink2: '#5c5750', ink3: '#9a948a', red: '#b3362c', rule: '#d9d2c4' }
 
 type Style = { c: keyof LinkColors; w: number; a?: number; dash?: number[] }
+/**
+ * Lines in two weights (Plan 3 Task 7; Eric, app/living/DECISIONS.md "The board"): `serves` (a card to its question)
+ * is the main line, solid; the side links (`uses`, `opens`, `sub`, `corrects`) are faint, `--ink3` at SIDE_ALPHA, and
+ * show at full weight (these styles) while the person hovers one of their two cards; `refutes` is red and always
+ * shows. Red is only for refutations: `opens` and `corrects` are ink, no longer red.
+ */
 export const LST: Record<LinkType, Style> = {
   serves: { c: 'ink3', w: 0.7, a: 0.7 },
   sub: { c: 'ink2', w: 1 },
   refutes: { c: 'red', w: 1.1 },
-  opens: { c: 'red', w: 0.9, dash: [3, 4] },
-  corrects: { c: 'red', w: 0.9, dash: [1, 4] },
+  opens: { c: 'ink2', w: 0.9, dash: [3, 4] },
+  corrects: { c: 'ink2', w: 0.9, dash: [1, 4] },
   uses: { c: 'ink2', w: 0.8, dash: [5, 4] }
 }
+/** the side links: faint unless one of their cards is hovered */
+export const SIDE: ReadonlySet<LinkType> = new Set<LinkType>(['uses', 'opens', 'sub', 'corrects'])
+/** a faint side link's opacity (in `--ink3`) */
+export const SIDE_ALPHA = 0.32
+const faint = new Map<LinkType, Style>([...SIDE].map((t) => [t, { ...LST[t], c: 'ink3', a: SIDE_ALPHA }]))
 const NO_DASH: number[] = []
 /** the row gap the layout leaves between cards (solve.ts `G`) */
 const GAP = 26
@@ -324,8 +337,9 @@ export class LinkRouter {
   }
 }
 
+/** `hover`: the card under the pointer (its side links show at full weight) */
 export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string, Placed>, col: LinkColors = LIGHT,
-  plan?: { lines: readonly Line[]; routes: ReadonlyMap<string, Route> }): void {
+  plan?: { lines: readonly Line[]; routes: ReadonlyMap<string, Route> }, hover: string | null = null): void {
   const ideas = ideasByQuestion(st)
   const lines = plan ? plan.lines : boardLines(st)
   // without a cached plan (a test, a one-off draw), routes come from the drawn places themselves
@@ -335,7 +349,8 @@ export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string,
     const b = pos.get(l.b)
     if (!a || !b) continue
     const r = routes.get(l.a + '>' + l.b) ?? { k: 0.08 }
-    style(ctx, col, LST[l.t] ?? LST.serves)
+    const lit = hover !== null && (l.a === hover || l.b === hover)
+    style(ctx, col, (lit ? undefined : faint.get(l.t)) ?? LST[l.t] ?? LST.serves)
     ctx.beginPath()
     if ('k' in r) {
       const [x1, y1, mx, my, x2, y2] = quad(a, b, r.k)
