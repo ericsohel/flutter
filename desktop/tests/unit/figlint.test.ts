@@ -21,7 +21,9 @@ function figsOf(ops: Op[]): Array<{ where: string; fig: Fig }> {
 describe('the figure lint', () => {
   it('figIssues is 0 for every figure in app/review-sheet/allfigs.json and every fig/livefig/think.fig in tests/fixtures/run-*.json', () => {
     const all: Array<{ where: string; fig: Fig }> = []
-    const sheet = JSON.parse(readFileSync(join(__dirname, '../../../app/review-sheet/allfigs.json'), 'utf8')) as unknown[]
+    // a tracked copy of app/review-sheet/allfigs.json (that folder is not in the repo), so a clean checkout runs this
+    const sheet = JSON.parse(readFileSync(join(fixtures, 'allfigs.json'), 'utf8')) as unknown[]
+    expect(sheet.length).toBe(73)
     sheet.forEach((f, i) => { if (isFig(f)) all.push({ where: 'allfigs #' + i, fig: f }) })
     expect(all.length).toBe(sheet.length)
     const runs = readdirSync(fixtures).filter((f) => /^run-\d+\.json$/.test(f))

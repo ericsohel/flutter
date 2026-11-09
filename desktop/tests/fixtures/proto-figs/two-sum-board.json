@@ -1,0 +1,101 @@
+{
+ "//": "The Two Sum demo board at its end, as the prototype held it (cards in board order; svg: a diagram that already shows its figure), and its problem: the input scripts/gen-fig-golden.mjs gives the snapshot in lantern-figs.js.",
+ "problem": "Given an array nums and a target, return the indices of two numbers that add up to target.",
+ "cards": [
+  {
+   "id": "e1",
+   "type": "i",
+   "kind": "example",
+   "text": "nums = [2,7,11,15], target = 9 → [0,1]",
+   "struck": false
+  },
+  {
+   "id": "o1",
+   "type": "i",
+   "kind": "observation",
+   "text": "Exactly one answer, and I can’t use the same element twice.",
+   "struck": false
+  },
+  {
+   "id": "a1",
+   "type": "i",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))",
+   "src": "def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))",
+   "struck": false
+  },
+  {
+   "id": "k1",
+   "type": "i",
+   "kind": "check",
+   "text": "Prints [0, 1] ✓. But it checks every pair: $\\binom{n}{2} = \\frac{n(n-1)}{2}$ of them.",
+   "struck": false
+  },
+  {
+   "id": "d1",
+   "type": "i",
+   "kind": "diagram",
+   "text": "draw two pointers on the sorted array",
+   "struck": false,
+   "svg": true
+  },
+  {
+   "id": "c2",
+   "type": "i",
+   "kind": "conjecture",
+   "text": "Maybe sort, then walk two pointers in from both ends?",
+   "struck": true
+  },
+  {
+   "id": "x1",
+   "type": "i",
+   "kind": "counter",
+   "text": "But sorting moves things: I return [0,2] of the sorted array, the wrong positions ✗",
+   "struck": false
+  },
+  {
+   "id": "r1",
+   "type": "i",
+   "kind": "reframing",
+   "text": "It’s really asking, for each x: have I already seen target − x?",
+   "struck": false
+  },
+  {
+   "id": "o2",
+   "type": "i",
+   "kind": "observation",
+   "text": "A set answers membership in $O(1)$.",
+   "struck": false
+  },
+  {
+   "id": "o3",
+   "type": "i",
+   "kind": "observation",
+   "text": "A dict also remembers where I saw it: value → index.",
+   "struck": false
+  },
+  {
+   "id": "a2",
+   "type": "i",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))",
+   "src": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))",
+   "struck": true
+  },
+  {
+   "id": "a3",
+   "type": "i",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))",
+   "src": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))",
+   "struck": false
+  },
+  {
+   "id": "k2",
+   "type": "i",
+   "kind": "check",
+   "text": "[1, 2] ✓ and [0, 1] ✓. One pass, $O(n)$.",
+   "struck": false
+  }
+ ]
+}

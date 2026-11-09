@@ -1,42 +1,35 @@
-// Regenerates tests/fixtures/figs-golden.json: runs the prototype's built-in figure family (app/lantern/lantern.html
-// L298-321, L793-830) in headless chromium on the Two Sum example, so the desktop port can be checked against it.
+// Regenerates tests/fixtures/figs-golden.json: runs the prototype's built-in figure family in headless chromium on the
+// Two Sum example, so the desktop port can be checked against it.
 // usage: node scripts/gen-fig-golden.mjs   (needs `npx playwright install chromium` once)
 //
-// The prototype's Two Sum demo plays to its end first (as gen-two-sum.mjs does); then every card's ideaFig is taken
-// from that board, with the example data it was drawn on, and each family function is called on fixed inputs.
+// It runs tests/fixtures/proto-figs/lantern-figs.js: a verbatim snapshot of the functions from app/lantern/lantern.html
+// (its header names the source and date), never lantern.html itself, so the golden is reproducible from this commit.
+// The board they read is tests/fixtures/proto-figs/two-sum-board.json: the prototype's Two Sum demo at its end.
+// Every card's ideaFig is taken on that board, with the example data it was drawn on, and each family function is
+// called on fixed inputs.
 import { chromium } from '@playwright/test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import os from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const html = path.resolve(here, '../../app/lantern/lantern.html')
+const proto = path.resolve(here, '../tests/fixtures/proto-figs/lantern-figs.js')
+const board = JSON.parse(readFileSync(path.resolve(here, '../tests/fixtures/proto-figs/two-sum-board.json'), 'utf8'))
 const out = path.resolve(here, '../tests/fixtures/figs-golden.json')
 
-// the prototype keeps its functions inside one closure and exposes some on window.LANTERN.fig; a temporary copy of
-// the page (it loads nothing by a relative URL) also exposes exampleData, ideaFig, shiftEls and the board's nodes
-const src = readFileSync(html, 'utf8')
-const hook = 'fig:{figIssues,'
-if (!src.includes(hook)) throw new Error('lantern.html no longer exposes LANTERN.fig as expected')
-const copy = path.join(mkdtempSync(path.join(os.tmpdir(), 'figs-golden-')), 'lantern.html')
-writeFileSync(copy, src.replace(hook, 'fig:{exampleData,ideaFig,shiftEls,nodes:()=>nodes,figIssues,'))
-
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
-await page.addInitScript(() => { window.__fast = 20 })
+const page = await browser.newPage()
 page.on('pageerror', (e) => console.error('page error:', e))
-await page.goto('file://' + copy)
-await page.waitForSelector('#bPlay:not([hidden])', { timeout: 30000 })
-await page.waitForSelector('#bPlay', { state: 'hidden', timeout: 300000 })
-const golden = JSON.parse(await page.evaluate(() => {
-  const { exampleData, ideaFig, arrFig, gridFig, permFig, dictFig, autoFig, mirrorFig, memoFig, sortedFig, pairsFig, shiftEls } = window.LANTERN.fig
-  const nodes = window.LANTERN.fig.nodes()
+await page.setContent('<!doctype html><meta charset="utf-8"><title>proto figs</title>')
+await page.addScriptTag({ content: readFileSync(proto, 'utf8') })
+const golden = JSON.parse(await page.evaluate(([cards, problem]) => {
+  const P = window.PROTO_FIGS
+  P.setBoard(cards, problem)
+  const { exampleData, ideaFig, arrFig, gridFig, permFig, dictFig, autoFig, mirrorFig, memoFig, sortedFig, pairsFig, shiftEls } = P
   const d = exampleData()
-  const cards = nodes.filter((n) => n.type === 'i').map((n) => ({ id: n.id, kind: n.kind, text: n.text, src: n.src ?? null, struck: !!n.struck, fig: ideaFig(n) }))
   return JSON.stringify({
     data: d,
-    cards,
+    cards: cards.map((n) => ({ id: n.id, kind: n.kind, text: n.text, src: n.src ?? null, struck: !!n.struck, fig: ideaFig({ ...n, el: { querySelector: () => (n.svg ? {} : null) } }) })),
     family: {
       'arrFig([2,7,11,15])': arrFig([2, 7, 11, 15]),
       'arrFig hl arc': arrFig([2, 7, 11, 15], { hl: [0, 1], arc: '2 + 7 = 9' }),
@@ -58,7 +51,7 @@ const golden = JSON.parse(await page.evaluate(() => {
       'shiftEls': shiftEls([{ t: 'rect', x: 1, y: 2, w: 3, h: 4 }, { t: 'line', x1: 0, y1: 0, x2: 5, y2: 5 }, { t: 'dot', cx: 2, cy: 2 }, { t: 'path', d: 'M1 2 C3 4 5 6 7 8' }], 10)
     }
   })
-}))
+}, [board.cards, board.problem]))
 await browser.close()
 writeFileSync(out, JSON.stringify(golden, null, 1) + '\n')
 console.log('wrote', out, golden.cards.length, 'cards')
