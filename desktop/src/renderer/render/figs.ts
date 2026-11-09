@@ -168,7 +168,7 @@ export function shiftEls(els: FigEl[], dx: number): FigEl[] {
     const o = { ...e } as Record<string, unknown>
     for (const k of ['x', 'x1', 'x2', 'cx']) if (o[k] != null) o[k] = +(o[k] as number) + dx
     if (o.t === 'path' && o.d) o.d = String(o.d).replace(/(-?[\d.]+)[ ,]+(-?[\d.]+)/g, (_m, x: string, y: string) => +x + dx + ' ' + y)
-    return o as FigEl
+    return o as unknown as FigEl
   })
 }
 

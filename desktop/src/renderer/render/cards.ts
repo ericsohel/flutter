@@ -169,7 +169,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running
       '<div class="out' + (n.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : n.out != null ? shownOut(n.out) : '') + '</div>'
     : kind === 'diagram' ? '' : '<div class="tx" dir="auto">' + rich(text) + '</div>'
   const fig = n.fig
-    ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter')
+    ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter', true)
     : kind === 'diagram' ? '<div class="dg"><div class="cap" dir="auto">' + rich(text) + '</div></div>' : ''
   return {
     cls: 'card ' + kind + (code ? ' code' : '') + (code && line ? ' line' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : '') + (n.corrected ? ' corrected' : ''),

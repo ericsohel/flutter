@@ -210,6 +210,12 @@ body {
 .dg { margin-top: 8px; color: var(--ink); }
 .dg svg { display: block; overflow: visible; width: auto; height: auto; max-width: min(100%, 230px); max-height: 150px; }
 .dg .cap { font: italic 13.5px/1.4 var(--serif); color: var(--ink2); margin-top: 6px; max-width: 230px; }
+/* a card's figure fits its content (Plan 3 Task 2): figHTML sizes the SVG to the drawing's own bounds (at most
+   230 × 150) and the block to the figure's width, so the caption wraps under it and a diagram card is the figure's
+   width plus its padding, with no spare white space */
+.dg.fit svg { max-width: none; max-height: none; }
+.dg.fit .cap { max-width: none; }
+.card.diagram { max-width: none; }
 svg.ink [pathLength] { fill: none; stroke: currentColor; stroke-width: 1.05; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s ease forwards; }
 svg.ink .hl { stroke-width: 2.2; }
 svg.ink [stroke-dasharray] { stroke-dasharray: 3 4; stroke-dashoffset: 0; animation: none; }

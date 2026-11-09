@@ -7,6 +7,8 @@
 import katex from 'katex'
 import type { Fig, FigEl } from '../../shared/types'
 import { graphemes } from '../../shared/text'
+import { figObstacles, labelBox, tidyLabelsLint } from '../agents/figlint'
+import { normFig } from '../agents/guards'
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 /** HTML-escape (text and attribute values); a missing value is empty */
@@ -41,62 +43,69 @@ export function rich(s: string): string {
     .join('')
 }
 
-// ---------- ink diagrams (port of the prototype's tidyLabels / figSVG / figHTML) ----------
+// ---------- ink diagrams (port of the prototype's figSVG / figHTML, L281-297) ----------
 
 type AnyEl = FigEl & Record<string, unknown>
 const cl = (v: unknown, a: number, b: number): number => Math.max(a, Math.min(b, +(v as number) || 0))
 const num = (v: unknown): number => +(v as number) || 0
+const r1 = (v: number): number => Math.round(v * 10) / 10
 
-/** labels never sit on each other, or across a line, arrow or circle: they step into clear space */
-function tidyLabels(els: FigEl[]): FigEl[] {
-  const segs: number[][] = []
-  for (const e0 of els) {
+/** a figure is drawn at most this large (px); a larger one is drawn smaller, its shape kept */
+export const FIG_MAX_W = 230
+export const FIG_MAX_H = 150
+/** ink past a shape's outline (half the thick stroke, a dot's radius) */
+const INK = 2
+/** a fitted figure's block is never narrower than this, so its caption stays readable */
+const FIT_MIN_W = 120
+
+/**
+ * What a figure actually covers: every shape's outline (the lint's own segments: lines, arrows with their heads,
+ * rects, circles, dots, paths) and every label's box as the lint measures it, plus 2 px of ink. The figure is drawn
+ * in exactly this box: its spec's `w` and `h` are only a hint, so no spare white space is left around it (Plan 3
+ * Task 2: boxes fit their content). An empty figure is a 40 × 20 box at the origin.
+ */
+export function figBounds(f: Fig): { x: number; y: number; w: number; h: number } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  const see = (x: number, y: number) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
+  }
+  for (const [ax, ay, bx, by] of figObstacles(f.els)) { see(ax, ay); see(bx, by) }
+  for (const e0 of f.els) {
     const e = e0 as AnyEl
-    if (e.t === 'line' || e.t === 'arrow') segs.push([num(e.x1), num(e.y1), num(e.x2), num(e.y2)])
-    if (e.t === 'circle' || e.t === 'ellipse') {
-      const rx = num(e.r || e.rx), ry = num(e.r || e.ry), cx = num(e.cx), cy = num(e.cy)
-      for (let k = 0; k < 12; k++) {
-        const a1 = (k / 12) * 6.283, a2 = ((k + 1) / 12) * 6.283
-        segs.push([cx + rx * Math.cos(a1), cy + ry * Math.sin(a1), cx + rx * Math.cos(a2), cy + ry * Math.sin(a2)])
-      }
+    if (e.t === 'arrow') { see(num(e.x2) - 6, num(e.y2) - 6); see(num(e.x2) + 6, num(e.y2) + 6) }
+    else if (e.t === 'text') {
+      const b = labelBox(e)
+      see(b.x, b.y); see(b.x + b.w, b.y + b.h)
     }
   }
-  const crosses = (x: number, y: number, w: number) =>
-    segs.some(([x1, y1, x2, y2]) => {
-      for (let k = 0; k <= 16; k++) {
-        const px = x1 + ((x2 - x1) * k) / 16, py = y1 + ((y2 - y1) * k) / 16
-        if (px > x - 2 && px < x + w + 2 && py > y - 12 && py < y + 3) return true
-      }
-      return false
-    })
-  const placed: { x: number; y: number; w: number }[] = []
-  const out: FigEl[] = []
-  for (const e0 of els) {
-    if (e0.t !== 'text') { out.push(e0); continue }
-    const e = { ...e0 }
-    const w = String(e.s ?? '').length * (e.mono ? 7.2 : 6.4)
-    const dx = e.anchor === 'middle' ? -w / 2 : e.anchor === 'end' ? -w : 0
-    const ok = (x: number, y: number) =>
-      !placed.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y - 11 < b.y + 3 && y + 3 > b.y - 11) && !crosses(x, y, w)
-    const x0 = num(e.x) + dx, y0 = num(e.y)
-    const tries = [[0, 0], [0, 14], [0, -14], [12, 0], [-12, 0], [w / 2 + 10, 0], [-(w / 2 + 10), 0], [0, 28], [0, -28], [w + 14, 0], [-(w + 14), 0]]
-    const best = tries.find(([mx, my]) => ok(x0 + mx, y0 + my))
-    if (best) { e.x = num(e.x) + best[0]; e.y = y0 + best[1] }
-    if (num(e.x) + dx < 2) e.x = 2 - dx
-    if (num(e.y) < 12) e.y = 12
-    placed.push({ x: num(e.x) + dx, y: num(e.y), w })
-    out.push(e)
-  }
+  if (x0 === Infinity) return { x: 0, y: 0, w: 40, h: 20 }
+  return { x: r1(x0 - INK), y: r1(y0 - INK), w: r1(x1 - x0 + 2 * INK), h: r1(y1 - y0 + 2 * INK) }
+}
+
+/** the size a figure is drawn at: its bounds, made smaller (never larger) to fit FIG_MAX_W × FIG_MAX_H */
+function drawnSize(b: { w: number; h: number }): { w: number; h: number } {
+  const k = Math.min(1, FIG_MAX_W / b.w, FIG_MAX_H / b.h)
+  return { w: r1(b.w * k), h: r1(b.h * k) }
+}
+
+/** the prototype's figHTML tidy (L296): long labels into the caption (normFig), then each label stepped into clear
+ *  space by the lint's own tidyLabels (L267-276), and a label with nowhere clear moved to the caption (`a · b`), so
+ *  what is drawn is exactly what figIssues checked. The one tidyLabels: the older, simpler copy is gone. */
+function tidied(f0: Fig): Fig {
+  const f = normFig(f0)
+  const els = tidyLabelsLint(f.els)
+  const dropped = els.filter((e) => e._drop).map((e) => String((e as { s?: unknown }).s ?? ''))
+  const kept = els.filter((e) => !e._drop).map(({ _drop, ...e }) => e as FigEl)
+  const out: Fig = { ...f, els: kept }
+  if (dropped.length) out.caption = (f.caption ? String(f.caption).trim().replace(/[.;,]?$/, '.') + ' ' : '') + dropped.join(' · ')
   return out
 }
 
-export function figSVG(f0: Fig | null | undefined, extra = ''): string {
-  if (!f0 || !Array.isArray(f0.els)) return ''
-  const f = { ...f0, els: tidyLabels(f0.els) }
-  const texts = f.els.filter((e) => e.t === 'text') as Extract<FigEl, { t: 'text' }>[]
-  const W = cl(Math.max(num(f.w), ...texts.map((e) => num(e.x) + (e.anchor === 'middle' ? String(e.s ?? '').length * 3.2 : e.anchor === 'end' ? 0 : String(e.s ?? '').length * 6.4) + 4)), 40, 340)
-  const H = cl(Math.max(num(f.h), ...texts.map((e) => num(e.y) + 6)), 20, 260)
-  let s = '<svg class="ink' + (extra ? ' ' + extra : '') + '" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(f.caption || 'diagram') + '">'
+function svgOf(f: Fig, extra: string): string {
+  const b = figBounds(f)
+  const d = drawnSize(b)
+  let s = '<svg class="ink' + (extra ? ' ' + extra : '') + '" width="' + d.w + '" height="' + d.h + '" viewBox="' + b.x + ' ' + b.y + ' ' + b.w + ' ' + b.h + '" role="img" aria-label="' + esc(f.caption || 'diagram') + '">'
   for (const e0 of f.els.slice(0, 140)) {
     const e = e0 as AnyEl
     const c = (e.hl ? ' hl' : '') + (e.red ? ' red' : '') + (e.dim ? ' dimst' : '')
@@ -120,6 +129,20 @@ export function figSVG(f0: Fig | null | undefined, extra = ''): string {
   return s + '</svg>'
 }
 
-export function figHTML(f: Fig, red = false): string {
-  return '<div class="dg">' + figSVG(f, red ? 'red' : '') + (f.caption ? '<div class="cap" dir="auto">' + rich(f.caption) + '</div>' : '') + '</div>'
+/** a figure spec as an ink SVG whose strokes draw themselves (labels tidied first; one with nowhere clear is left out) */
+export function figSVG(f0: Fig | null | undefined, extra = ''): string {
+  if (!f0 || !Array.isArray(f0.els)) return ''
+  return svgOf(tidied(f0), extra)
+}
+
+/**
+ * The figure with its caption (labels tidied, as figSVG; a dropped label joins the caption). `fit`: the block is
+ * exactly as wide as the drawn figure (at least 120 px), so the caption wraps under it and the card around it is the
+ * figure's width plus the card's own padding (a diagram card, Plan 3 Task 2).
+ */
+export function figHTML(f0: Fig, red = false, fit = false): string {
+  const f = Array.isArray(f0?.els) ? tidied(f0) : f0
+  const svg = Array.isArray(f?.els) ? svgOf(f, red ? 'red' : '') : ''
+  const open = fit && svg ? '<div class="dg fit" style="width:' + Math.max(FIT_MIN_W, drawnSize(figBounds(f)).w) + 'px">' : '<div class="dg">'
+  return open + svg + (f?.caption ? '<div class="cap" dir="auto">' + rich(f.caption) + '</div>' : '') + '</div>'
 }

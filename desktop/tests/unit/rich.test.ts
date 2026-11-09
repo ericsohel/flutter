@@ -47,3 +47,48 @@ describe('figSVG', () => {
     expect(figHTML({ w: 40, h: 20, els: [], caption: 'a $O(1)$' }, true)).toMatch(/^<div class="dg"><svg class="ink red".*<div class="cap" dir="auto">a .*<math/)
   })
 })
+
+import { figBounds, FIG_MAX_W, FIG_MAX_H } from '../../src/renderer/render/rich'
+import { figIssues } from '../../src/renderer/agents/guards'
+import { tidyLabelsLint } from '../../src/renderer/agents/figlint'
+import type { Fig } from '../../src/shared/types'
+describe('figures fit their content (Plan 3 Task 2)', () => {
+  it('the box is the drawing\'s own bounds plus 2 px: no spare white space, whatever w and h the spec says', () => {
+    const f: Fig = { w: 260, h: 170, els: [{ t: 'rect', x: 100, y: 80, w: 30, h: 30 }] }
+    expect(figBounds(f)).toEqual({ x: 98, y: 78, w: 34, h: 34 })
+    const s = figSVG(f)
+    expect(s).toContain('viewBox="98 78 34 34"')
+    expect(s).toContain('width="34" height="34"')
+  })
+  it('labels count with the lint\'s own measure, and a large figure is drawn smaller to fit 230 × 150 (its shape kept)', () => {
+    const f: Fig = { w: 10, h: 10, els: [{ t: 'line', x1: 0, y1: 0, x2: 460, y2: 0 }, { t: 'text', x: 0, y: 40, s: 'abc' }] }
+    const b = figBounds(f)
+    expect(b.y + b.h).toBeGreaterThan(40)
+    const s = figSVG(f)
+    const [, w, h] = s.match(/width="([\d.]+)" height="([\d.]+)"/)!.map(Number)
+    expect(w).toBeLessThanOrEqual(FIG_MAX_W)
+    expect(h).toBeLessThanOrEqual(FIG_MAX_H)
+    expect(w / h).toBeCloseTo(b.w / b.h, 1)
+  })
+  it('fitted, the figure\'s block is exactly as wide as the figure (the caption wraps under it)', () => {
+    const f: Fig = { w: 260, h: 170, els: [{ t: 'rect', x: 100, y: 80, w: 150, h: 30 }], caption: 'a long caption that would otherwise widen the card' }
+    expect(figHTML(f, false, true)).toMatch(/^<div class="dg fit" style="width:154px">/)
+    // never narrower than a readable caption
+    expect(figHTML({ ...f, els: [{ t: 'rect', x: 0, y: 0, w: 20, h: 20 }] }, false, true)).toMatch(/style="width:120px"/)
+  })
+  it('one tidyLabels: what is drawn is what the lint checked, and a label with nowhere clear goes to the caption', () => {
+    // a label boxed in on every side by lines
+    const els: Fig['els'] = [{ t: 'text', x: 50, y: 50, s: 'trapped' }]
+    for (let y = 0; y <= 200; y += 6) els.push({ t: 'line', x1: 0, y1: y, x2: 200, y2: y })
+    const f: Fig = { w: 200, h: 200, els, caption: 'Lines' }
+    expect(tidyLabelsLint(els).find((e) => e.t === 'text')?._drop).toBe(true)
+    const h = figHTML(f)
+    expect(h).not.toContain('>trapped</text>')
+    expect(h).toContain('Lines. trapped')
+    // a label that can move is drawn where the lint placed it
+    const g: Fig = { w: 100, h: 60, els: [{ t: 'line', x1: 0, y1: 20, x2: 100, y2: 20 }, { t: 'text', x: 10, y: 22, s: 'on the line' }] }
+    const placed = tidyLabelsLint(g.els).find((e) => e.t === 'text')!
+    expect(figSVG(g)).toContain('<text x="' + placed.x + '" y="' + placed.y + '"')
+    expect(figIssues(g)).toBe(0)
+  })
+})
