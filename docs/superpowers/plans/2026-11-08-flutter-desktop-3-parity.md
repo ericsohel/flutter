@@ -37,6 +37,42 @@
 
 **Task 4 input:** the spike's Pen and editor states (`app/living/pen/pen-states.png`) are a design proposal for the empty-box Pen and the code editor. Use what Eric approves from it.
 
+## Living-board amendments (Eric, 2026-11-08) — these override the task text below
+
+Source: `app/living/DECISIONS.md` (Eric's decisions), `app/living/INTEGRATION.md` (task-by-task audit), reference video `app/living/wordle/wordle-in-play.mp4` (page `app/living/wordle/play.html`), discovery rules `app/living/wordle/DISCOVERY.md`. Sheets: `app/living/pen/words-states.png`, `app/living/layout/code-handoff.png`, `app/living/real/column-states.png`.
+
+**Execution order:** Task 0 (new, the dock), 1, 4 (with the program column), 2 (rewritten), 3 (amended), 5, 6, 7 (+ lines), 8.
+
+**Task 0 (new): Flutter by the Pen (the dock).** Replaces Plan 2's right margin.
+- `ui/Margin.tsx` → a dock: the current note is one line just above the Pen; earlier notes open upward. Keep the tone label, KaTeX, the 25-word cap, noteGuard and streaming. Drop the margin column, the leader line and "the idea, as it stands".
+- A note may carry a small sketch thumbnail (`think.fig`) where the butterfly sits; a click opens it. It shows Flutter's question, never the answer (leakFree as now).
+- `model/view.ts` `keepOut`: no right keep-out; the bottom keep-out grows to Pen + one note line. `marginShown` becomes the dock. `camera.spec.ts`: the margin rows become dock rows (the subject clears the Pen and the note line).
+- The sprite rests at the start of the note line.
+- Review sheet for Eric (pen-states style) before merging.
+
+**Task 1 (runner):** as written.
+
+**Task 4 (Pen and editor), amended:**
+- Keep a slim line under the words: "lands as ◇ example under How do I score a guess? · Enter ↵" (sheet `pen/words-states.png`). It replaces the kind chip, the `on "…"` label and the hint line. No side panel for words; side panels only for code (the run) and "draw …" (the sketch from the learner's words).
+- Only the newest code version opens; older versions fold to one line.
+- **The program column (new):** code is written in the Pen-as-editor until the pieces make a program (trigger: a third code piece, or one piece calling another — open question (a)). Before placing that piece the editor says it will make a program and its code moves to the left. Then a left column, 320 px wide, holds every piece (newest version open, versions one click away, the last run drawn as the thing being built); board code cards fold to one line each. From then on, code typed in the Pen hands off to the column, which widens to half the screen while writing — never an editor in both places. Closed, the column is a rail of piece names; with no code there is no rail. `keepOut` gains left 320 px (48 px for the rail). Camera rows for open/close/rail.
+- Checks shown in the run panel come only from the learner's own cards. The editor shows errors and never fixes code.
+
+**Task 2, rewritten: drawings are cards.**
+- Drop the margin lead picture ("the idea, as it stands") and per-idea pictures in the margin.
+- Drawings are ◫ diagram cards on the board, made only from the learner's lines, with boxes fitted to their content (no spare white space; `render/figs.ts`). A new picture is a new card; the same picture updates in place (a `fig` op on that card) with one glide.
+- The Visualizer (`agents/visual.ts`) stops writing margin `livefig`s; it proposes a figure for a diagram card instead. Taste rule (`app/living/taste/`): draw only when a line has a shape (a count, an arrangement, a structure); stay quiet otherwise.
+- Keep the built-in figure family and `figIssues = 0`. The Words/Pictures switch is open question (b); build nothing for it until Eric answers.
+- Living morphs between figure states are a later plan (`app/living/NOTES.md`).
+
+**Task 3, amended (Eric: the red pen runs only the learner's own examples):** `parseTest` accepts only calls built from the learner's example and counter cards and the checks they wrote; never a test Flutter picks. Remove the coach prompt line from A L680. When one fails on their code, the red pen underlines the line and names the card it came from (e.g. "your counter: SPEED vs ABIDE gives ..YYY"). Add the test `a test not taken from the learner's cards is dropped`.
+
+**Task 5 (Flutter flies):** his perch is the start of the note line by the Pen; orbit, reduced motion and the spring as written.
+
+**Task 7, add — lines in two weights (`render/links.ts`):** `serves` stays solid; `uses` and other side links go faint or show on hover; `refutes` stays red and always shows.
+
+**Open with Eric:** (a) is "a third piece, or one piece calling another" the right trigger for the column? (b) should the Words/Pictures switch survive now that drawings are their own cards?
+
 ## Global Constraints
 
 - Everything from Plans 1–2 holds:
@@ -119,7 +155,7 @@ Inventory §1.
 - [ ] **e2e:** write a code attempt, run it, see the output, and the coach note mentions the run (fake Brain).
 - [ ] Commit `desktop: the Runner — local python3 and sandboxed-process JS, 10 s limit, 64 KB cap; run links on code cards`.
 
-### Task 2: Pictures under ideas and Words/Pictures
+### Task 2: Pictures under ideas and Words/Pictures (AMENDED — see Living-board amendments)
 
 Inventory §2, §7.
 
@@ -141,7 +177,7 @@ Inventory §2, §7.
 - [ ] **e2e:** the Two Sum demo in Pictures mode has no overlaps and one glide per switch, and the screenshots are added to `__screens__`.
 - [ ] Commit `desktop: pictures under ideas, the built-in figure family, Words/Pictures, figure lint at zero`.
 
-### Task 3: The executable red pen
+### Task 3: The executable red pen (AMENDED — see Living-board amendments)
 
 Inventory §3; A L656-662, L680-684, L710-714.
 
@@ -169,7 +205,7 @@ Inventory §3; A L656-662, L680-684, L710-714.
   - `replay never runs a red pen test`.
 - [ ] **Implement,** then commit `desktop: the red pen runs a real test on the learner's code, result stored in the op`.
 
-### Task 4: The empty-box Pen and the code editor
+### Task 4: The empty-box Pen and the code editor (AMENDED — see Living-board amendments)
 
 Inventory §6, §7.
 
@@ -203,7 +239,7 @@ Inventory §6, §7.
   - `the Pen shows only the text box`.
 - [ ] **Implement,** then commit `desktop: the Pen as an empty box; a quiet CodeMirror editor that runs before placing; code versions`.
 
-### Task 5: Flutter flies
+### Task 5: Flutter flies (AMENDED — see Living-board amendments)
 
 Inventory §4; L485-489, L650-655.
 
