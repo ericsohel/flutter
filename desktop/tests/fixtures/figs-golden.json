@@ -1,0 +1,3757 @@
+{
+ "data": {
+  "nums": [
+   2,
+   7,
+   11,
+   15
+  ],
+  "t": 9
+ },
+ "cards": [
+  {
+   "id": "e1",
+   "kind": "example",
+   "text": "nums = [2,7,11,15], target = 9 → [0,1]",
+   "src": null,
+   "struck": false,
+   "fig": {
+    "kind": "example",
+    "w": 140,
+    "h": 82,
+    "els": [
+     {
+      "t": "rect",
+      "x": 7.6,
+      "y": 41.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 57,
+      "s": "2",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 78,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 39.6,
+      "y": 41.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 57,
+      "s": "7",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 78,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 70,
+      "y": 40,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 57,
+      "s": "11",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 78,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 102,
+      "y": 40,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 57,
+      "s": "15",
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 78,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "path",
+      "d": "M22 34 C22 12 54 12 54 34"
+     },
+     {
+      "t": "text",
+      "x": 38,
+      "y": 11,
+      "s": "2 + 7 = 9",
+      "anchor": "middle",
+      "italic": 1
+     }
+    ],
+    "caption": "Your example, drawn."
+   }
+  },
+  {
+   "id": "o1",
+   "kind": "observation",
+   "text": "Exactly one answer, and I can’t use the same element twice.",
+   "src": null,
+   "struck": false,
+   "fig": null
+  },
+  {
+   "id": "a1",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))",
+   "src": "def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n\nprint(two_sum([2, 7, 11, 15], 9))",
+   "struck": false,
+   "fig": {
+    "kind": "pairs",
+    "w": 168,
+    "h": 84,
+    "els": [
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 36,
+      "y1": 30,
+      "x2": 45,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 51,
+      "y1": 30,
+      "x2": 60,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 30,
+      "x2": 75,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 51,
+      "y1": 45,
+      "x2": 60,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 45,
+      "x2": 75,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 60,
+      "x2": 75,
+      "y2": 51
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "text",
+      "x": 48,
+      "y": 11,
+      "s": "j",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 7,
+      "y": 52,
+      "s": "i",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 90,
+      "y": 48,
+      "s": "6 pairs",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 90,
+      "y": 64,
+      "s": "with i < j",
+      "dim": 1
+     }
+    ],
+    "caption": "Every pair $i < j$ once: 6 checks here, about $n^2/2$ in general."
+   }
+  },
+  {
+   "id": "k1",
+   "kind": "check",
+   "text": "Prints [0, 1] ✓. But it checks every pair: $\\binom{n}{2} = \\frac{n(n-1)}{2}$ of them.",
+   "src": null,
+   "struck": false,
+   "fig": {
+    "kind": "pairs",
+    "w": 168,
+    "h": 84,
+    "els": [
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 36,
+      "y1": 30,
+      "x2": 45,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 51,
+      "y1": 30,
+      "x2": 60,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 18,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 30,
+      "x2": 75,
+      "y2": 21
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 51,
+      "y1": 45,
+      "x2": 60,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 33,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 45,
+      "x2": 75,
+      "y2": 36
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 48,
+      "w": 15,
+      "h": 15,
+      "dim": false
+     },
+     {
+      "t": "line",
+      "x1": 66,
+      "y1": 60,
+      "x2": 75,
+      "y2": 51
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 48,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "rect",
+      "x": 63,
+      "y": 63,
+      "w": 15,
+      "h": 15,
+      "dim": true
+     },
+     {
+      "t": "text",
+      "x": 48,
+      "y": 11,
+      "s": "j",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 7,
+      "y": 52,
+      "s": "i",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 90,
+      "y": 48,
+      "s": "6 pairs",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 90,
+      "y": 64,
+      "s": "with i < j",
+      "dim": 1
+     }
+    ],
+    "caption": "Every pair $i < j$ once: 6 checks here, about $n^2/2$ in general."
+   }
+  },
+  {
+   "id": "d1",
+   "kind": "diagram",
+   "text": "draw two pointers on the sorted array",
+   "src": null,
+   "struck": false,
+   "fig": null
+  },
+  {
+   "id": "c2",
+   "kind": "conjecture",
+   "text": "Maybe sort, then walk two pointers in from both ends?",
+   "src": null,
+   "struck": true,
+   "fig": {
+    "kind": "sorted",
+    "w": 140,
+    "h": 104,
+    "els": [
+     {
+      "t": "rect",
+      "x": 6,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 38,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 70,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 102,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 22,
+      "y1": 68,
+      "x2": 22,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 81,
+      "s": "L",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 118,
+      "y1": 68,
+      "x2": 118,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 81,
+      "s": "R",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 6,
+      "y": 98,
+      "s": "2 + 15 > 9",
+      "italic": 1
+     }
+    ],
+    "caption": "Sorted, two pointers squeeze in from both ends. (The positions move, though.)"
+   }
+  },
+  {
+   "id": "x1",
+   "kind": "counter",
+   "text": "But sorting moves things: I return [0,2] of the sorted array, the wrong positions ✗",
+   "src": null,
+   "struck": false,
+   "fig": {
+    "kind": "sorted",
+    "w": 140,
+    "h": 104,
+    "els": [
+     {
+      "t": "rect",
+      "x": 6,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 38,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 54,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 70,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 86,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 102,
+      "y": 6,
+      "w": 32,
+      "h": 26
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 22,
+      "y1": 68,
+      "x2": 22,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 22,
+      "y": 81,
+      "s": "L",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 118,
+      "y1": 68,
+      "x2": 118,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 118,
+      "y": 81,
+      "s": "R",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 6,
+      "y": 98,
+      "s": "2 + 15 > 9",
+      "italic": 1
+     }
+    ],
+    "caption": "Sorted, two pointers squeeze in from both ends. (The positions move, though.)"
+   }
+  },
+  {
+   "id": "r1",
+   "kind": "reframing",
+   "text": "It’s really asking, for each x: have I already seen target − x?",
+   "src": null,
+   "struck": false,
+   "fig": {
+    "kind": "mirror",
+    "w": 230,
+    "h": 118,
+    "els": [
+     {
+      "t": "line",
+      "x1": 6,
+      "y1": 46,
+      "x2": 224,
+      "y2": 46
+     },
+     {
+      "t": "line",
+      "x1": 115,
+      "y1": 12,
+      "x2": 115,
+      "y2": 98,
+      "dash": 1,
+      "dim": 1
+     },
+     {
+      "t": "text",
+      "x": 115,
+      "y": 112,
+      "s": "target / 2",
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "dot",
+      "cx": 92.60869565217392,
+      "cy": 46
+     },
+     {
+      "t": "text",
+      "x": 92.60869565217392,
+      "y": 62,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "dot",
+      "cx": 137.3913043478261,
+      "cy": 46
+     },
+     {
+      "t": "text",
+      "x": 137.3913043478261,
+      "y": 62,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "dot",
+      "cx": 173.21739130434784,
+      "cy": 46
+     },
+     {
+      "t": "text",
+      "x": 173.21739130434784,
+      "y": 62,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "dot",
+      "cx": 209.04347826086956,
+      "cy": 46
+     },
+     {
+      "t": "text",
+      "x": 209.04347826086956,
+      "y": 62,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "path",
+      "d": "M92.60869565217392 41 Q115 18.608695652173914 137.3913043478261 41",
+      "hl": 1
+     },
+     {
+      "t": "circle",
+      "cx": 56.78260869565217,
+      "cy": 46,
+      "r": 3.5,
+      "dash": 1,
+      "dim": 1
+     },
+     {
+      "t": "circle",
+      "cx": 20.956521739130434,
+      "cy": 46,
+      "r": 3.5,
+      "dash": 1,
+      "dim": 1
+     }
+    ],
+    "caption": "Every $x$ has one partner, $target - x$, mirrored around 9/2. Here 2 and 7 meet. Dashed rings are partners that aren’t there."
+   }
+  },
+  {
+   "id": "o2",
+   "kind": "observation",
+   "text": "A set answers membership in $O(1)$.",
+   "src": null,
+   "struck": false,
+   "fig": {
+    "kind": "memo",
+    "w": 154,
+    "h": 124,
+    "els": [
+     {
+      "t": "rect",
+      "x": 14.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 46.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 77,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 109,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 61,
+      "y1": 68,
+      "x2": 61,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 81,
+      "s": "x = 7",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 36,
+      "y": 112,
+      "s": "seen",
+      "italic": 1,
+      "anchor": "end"
+     },
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 97,
+      "w": 66,
+      "h": 22
+     },
+     {
+      "t": "text",
+      "x": 77,
+      "y": 112,
+      "s": "2 → 0",
+      "anchor": "middle",
+      "mono": 1
+     }
+    ],
+    "caption": "One walk, remembering where each value was. At $x$ = 7 it asks the table for 2, and finds it."
+   }
+  },
+  {
+   "id": "o3",
+   "kind": "observation",
+   "text": "A dict also remembers where I saw it: value → index.",
+   "src": null,
+   "struck": false,
+   "fig": {
+    "kind": "memo",
+    "w": 154,
+    "h": 124,
+    "els": [
+     {
+      "t": "rect",
+      "x": 14.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 46.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 77,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 109,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 61,
+      "y1": 68,
+      "x2": 61,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 81,
+      "s": "x = 7",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 36,
+      "y": 112,
+      "s": "seen",
+      "italic": 1,
+      "anchor": "end"
+     },
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 97,
+      "w": 66,
+      "h": 22
+     },
+     {
+      "t": "text",
+      "x": 77,
+      "y": 112,
+      "s": "2 → 0",
+      "anchor": "middle",
+      "mono": 1
+     }
+    ],
+    "caption": "One walk, remembering where each value was. At $x$ = 7 it asks the table for 2, and finds it."
+   }
+  },
+  {
+   "id": "a2",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))",
+   "src": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        seen[x] = i\n        if target - x in seen:\n            return [seen[target - x], i]\n\nprint(two_sum([3, 3], 6))",
+   "struck": true,
+   "fig": {
+    "kind": "memo",
+    "w": 154,
+    "h": 124,
+    "els": [
+     {
+      "t": "rect",
+      "x": 14.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 46.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 77,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 109,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 61,
+      "y1": 68,
+      "x2": 61,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 81,
+      "s": "x = 7",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 36,
+      "y": 112,
+      "s": "seen",
+      "italic": 1,
+      "anchor": "end"
+     },
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 97,
+      "w": 66,
+      "h": 22
+     },
+     {
+      "t": "text",
+      "x": 77,
+      "y": 112,
+      "s": "2 → 0",
+      "anchor": "middle",
+      "mono": 1
+     }
+    ],
+    "caption": "One walk, remembering where each value was. At $x$ = 7 it asks the table for 2, and finds it."
+   }
+  },
+  {
+   "id": "a3",
+   "kind": "attempt",
+   "text": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))",
+   "src": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        if target - x in seen:\n            return [seen[target - x], i]\n        seen[x] = i\n\nprint(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))",
+   "struck": false,
+   "fig": {
+    "kind": "memo",
+    "w": 154,
+    "h": 124,
+    "els": [
+     {
+      "t": "rect",
+      "x": 14.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 23,
+      "s": 2,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 29,
+      "y": 44,
+      "s": 0,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 46.6,
+      "y": 7.6,
+      "w": 28.8,
+      "h": 22.8,
+      "hl": true
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 23,
+      "s": 7,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 44,
+      "s": 1,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 77,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 23,
+      "s": 11,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 93,
+      "y": 44,
+      "s": 2,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "rect",
+      "x": 109,
+      "y": 6,
+      "w": 32,
+      "h": 26,
+      "hl": false
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 23,
+      "s": 15,
+      "anchor": "middle",
+      "mono": 1
+     },
+     {
+      "t": "text",
+      "x": 125,
+      "y": 44,
+      "s": 3,
+      "anchor": "middle",
+      "dim": 1
+     },
+     {
+      "t": "arrow",
+      "x1": 61,
+      "y1": 68,
+      "x2": 61,
+      "y2": 50
+     },
+     {
+      "t": "text",
+      "x": 61,
+      "y": 81,
+      "s": "x = 7",
+      "anchor": "middle",
+      "italic": 1
+     },
+     {
+      "t": "text",
+      "x": 36,
+      "y": 112,
+      "s": "seen",
+      "italic": 1,
+      "anchor": "end"
+     },
+     {
+      "t": "rect",
+      "x": 44,
+      "y": 97,
+      "w": 66,
+      "h": 22
+     },
+     {
+      "t": "text",
+      "x": 77,
+      "y": 112,
+      "s": "2 → 0",
+      "anchor": "middle",
+      "mono": 1
+     }
+    ],
+    "caption": "One walk, remembering where each value was. At $x$ = 7 it asks the table for 2, and finds it."
+   }
+  },
+  {
+   "id": "k2",
+   "kind": "check",
+   "text": "[1, 2] ✓ and [0, 1] ✓. One pass, $O(n)$.",
+   "src": null,
+   "struck": false,
+   "fig": null
+  }
+ ],
+ "family": {
+  "arrFig([2,7,11,15])": {
+   "w": 140,
+   "h": 48,
+   "els": [
+    {
+     "t": "rect",
+     "x": 6,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 38,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 23,
+     "s": 7,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 23,
+     "s": 11,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 102,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 23,
+     "s": 15,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 44,
+     "s": 3,
+     "anchor": "middle",
+     "dim": 1
+    }
+   ]
+  },
+  "arrFig hl arc": {
+   "w": 140,
+   "h": 82,
+   "els": [
+    {
+     "t": "rect",
+     "x": 7.6,
+     "y": 41.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 57,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 78,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 39.6,
+     "y": 41.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 57,
+     "s": 7,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 78,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 40,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 57,
+     "s": 11,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 78,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 102,
+     "y": 40,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 57,
+     "s": 15,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 78,
+     "s": 3,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "path",
+     "d": "M22 34 C22 12 54 12 54 34"
+    },
+    {
+     "t": "text",
+     "x": 38,
+     "y": 11,
+     "s": "2 + 7 = 9",
+     "anchor": "middle",
+     "italic": 1
+    }
+   ]
+  },
+  "arrFig ptr note red": {
+   "w": 108,
+   "h": 104,
+   "els": [
+    {
+     "t": "rect",
+     "x": 6,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "red": false
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 23,
+     "s": 3,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 38,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "red": true
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "red": false
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 23,
+     "s": 4,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 22,
+     "y1": 68,
+     "x2": 22,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 81,
+     "s": "L",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 86,
+     "y1": 68,
+     "x2": 86,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 81,
+     "s": "R",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 6,
+     "y": 98,
+     "s": "3 + 4 > 6",
+     "italic": 1
+    }
+   ]
+  },
+  "gridFig(4)": {
+   "w": 168,
+   "h": 84,
+   "els": [
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 36,
+     "y1": 30,
+     "x2": 45,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 51,
+     "y1": 30,
+     "x2": 60,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 30,
+     "x2": 75,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 51,
+     "y1": 45,
+     "x2": 60,
+     "y2": 36
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 45,
+     "x2": 75,
+     "y2": 36
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 60,
+     "x2": 75,
+     "y2": 51
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "text",
+     "x": 48,
+     "y": 11,
+     "s": "j",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 7,
+     "y": 52,
+     "s": "i",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 90,
+     "y": 48,
+     "s": "6 pairs",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 90,
+     "y": 64,
+     "s": "with i < j",
+     "dim": 1
+    }
+   ]
+  },
+  "permFig([3,2,4],[2,3,4])": {
+   "w": 142,
+   "h": 102,
+   "els": [
+    {
+     "t": "rect",
+     "x": 44,
+     "y": 6,
+     "w": 30,
+     "h": 24
+    },
+    {
+     "t": "text",
+     "x": 59,
+     "y": 22,
+     "s": 3,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "rect",
+     "x": 74,
+     "y": 6,
+     "w": 30,
+     "h": 24
+    },
+    {
+     "t": "text",
+     "x": 89,
+     "y": 22,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "rect",
+     "x": 104,
+     "y": 6,
+     "w": 30,
+     "h": 24
+    },
+    {
+     "t": "text",
+     "x": 119,
+     "y": 22,
+     "s": 4,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "rect",
+     "x": 44,
+     "y": 74,
+     "w": 30,
+     "h": 24
+    },
+    {
+     "t": "text",
+     "x": 59,
+     "y": 90,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "rect",
+     "x": 74,
+     "y": 74,
+     "w": 30,
+     "h": 24
+    },
+    {
+     "t": "text",
+     "x": 89,
+     "y": 90,
+     "s": 3,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "rect",
+     "x": 104,
+     "y": 74,
+     "w": 30,
+     "h": 24
+    },
+    {
+     "t": "text",
+     "x": 119,
+     "y": 90,
+     "s": 4,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 59,
+     "y1": 33,
+     "x2": 89,
+     "y2": 71,
+     "red": true
+    },
+    {
+     "t": "arrow",
+     "x1": 89,
+     "y1": 33,
+     "x2": 59,
+     "y2": 71,
+     "red": true
+    },
+    {
+     "t": "arrow",
+     "x1": 119,
+     "y1": 33,
+     "x2": 119,
+     "y2": 71,
+     "red": false
+    },
+    {
+     "t": "text",
+     "x": 0,
+     "y": 22,
+     "s": "before",
+     "dim": 1
+    },
+    {
+     "t": "text",
+     "x": 0,
+     "y": 90,
+     "s": "sorted",
+     "dim": 1
+    }
+   ]
+  },
+  "dictFig()": {
+   "kind": "memo",
+   "w": 154,
+   "h": 124,
+   "els": [
+    {
+     "t": "rect",
+     "x": 14.6,
+     "y": 7.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 29,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 29,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 46.6,
+     "y": 7.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 61,
+     "y": 23,
+     "s": 7,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 61,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 77,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 93,
+     "y": 23,
+     "s": 11,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 93,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 109,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 125,
+     "y": 23,
+     "s": 15,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 125,
+     "y": 44,
+     "s": 3,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 61,
+     "y1": 68,
+     "x2": 61,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 61,
+     "y": 81,
+     "s": "x = 7",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 36,
+     "y": 112,
+     "s": "seen",
+     "italic": 1,
+     "anchor": "end"
+    },
+    {
+     "t": "rect",
+     "x": 44,
+     "y": 97,
+     "w": 66,
+     "h": 22
+    },
+    {
+     "t": "text",
+     "x": 77,
+     "y": 112,
+     "s": "2 → 0",
+     "anchor": "middle",
+     "mono": 1
+    }
+   ],
+   "caption": "Each step asks the table, then writes itself in."
+  },
+  "autoFig(answer)": {
+   "w": 140,
+   "h": 82,
+   "els": [
+    {
+     "t": "rect",
+     "x": 7.6,
+     "y": 41.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 57,
+     "s": "2",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 78,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 39.6,
+     "y": 41.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 57,
+     "s": "7",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 78,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 40,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 57,
+     "s": "11",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 78,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 102,
+     "y": 40,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 57,
+     "s": "15",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 78,
+     "s": 3,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "path",
+     "d": "M22 34 C22 12 54 12 54 34"
+    },
+    {
+     "t": "text",
+     "x": 38,
+     "y": 11,
+     "s": "2 + 7 = 9",
+     "anchor": "middle",
+     "italic": 1
+    }
+   ]
+  },
+  "autoFig(plain)": {
+   "w": 108,
+   "h": 48,
+   "els": [
+    {
+     "t": "rect",
+     "x": 6,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 23,
+     "s": "3",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 38,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 23,
+     "s": "2",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 23,
+     "s": "4",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    }
+   ]
+  },
+  "autoFig(none)": null,
+  "mirrorFig(d)": {
+   "kind": "mirror",
+   "w": 230,
+   "h": 118,
+   "els": [
+    {
+     "t": "line",
+     "x1": 6,
+     "y1": 46,
+     "x2": 224,
+     "y2": 46
+    },
+    {
+     "t": "line",
+     "x1": 115,
+     "y1": 12,
+     "x2": 115,
+     "y2": 98,
+     "dash": 1,
+     "dim": 1
+    },
+    {
+     "t": "text",
+     "x": 115,
+     "y": 112,
+     "s": "target / 2",
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "dot",
+     "cx": 92.60869565217392,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 92.60869565217392,
+     "y": 62,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "dot",
+     "cx": 137.3913043478261,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 137.3913043478261,
+     "y": 62,
+     "s": 7,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "dot",
+     "cx": 173.21739130434784,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 173.21739130434784,
+     "y": 62,
+     "s": 11,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "dot",
+     "cx": 209.04347826086956,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 209.04347826086956,
+     "y": 62,
+     "s": 15,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "path",
+     "d": "M92.60869565217392 41 Q115 18.608695652173914 137.3913043478261 41",
+     "hl": 1
+    },
+    {
+     "t": "circle",
+     "cx": 56.78260869565217,
+     "cy": 46,
+     "r": 3.5,
+     "dash": 1,
+     "dim": 1
+    },
+    {
+     "t": "circle",
+     "cx": 20.956521739130434,
+     "cy": 46,
+     "r": 3.5,
+     "dash": 1,
+     "dim": 1
+    }
+   ],
+   "caption": "Every $x$ has one partner, $target - x$, mirrored around 9/2. Here 2 and 7 meet. Dashed rings are partners that aren’t there."
+  },
+  "mirrorFig(missing)": {
+   "kind": "mirror",
+   "w": 230,
+   "h": 118,
+   "els": [
+    {
+     "t": "line",
+     "x1": 6,
+     "y1": 46,
+     "x2": 224,
+     "y2": 46
+    },
+    {
+     "t": "line",
+     "x1": 115,
+     "y1": 12,
+     "x2": 115,
+     "y2": 98,
+     "dash": 1,
+     "dim": 1
+    },
+    {
+     "t": "text",
+     "x": 115,
+     "y": 112,
+     "s": "target / 2",
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "dot",
+     "cx": 97.83333333333334,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 97.83333333333334,
+     "y": 62,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "dot",
+     "cx": 115,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 115,
+     "y": 74,
+     "s": 3,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "dot",
+     "cx": 132.16666666666669,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 132.16666666666669,
+     "y": 62,
+     "s": 4,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "dot",
+     "cx": 200.83333333333331,
+     "cy": 46
+    },
+    {
+     "t": "text",
+     "x": 200.83333333333331,
+     "y": 62,
+     "s": 8,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "path",
+     "d": "M97.83333333333334 41 Q115.00000000000001 23.83333333333333 132.16666666666669 41",
+     "hl": 1
+    },
+    {
+     "t": "circle",
+     "cx": 29.166666666666664,
+     "cy": 46,
+     "r": 3.5,
+     "dash": 1,
+     "dim": 1
+    }
+   ],
+   "caption": "Every $x$ has one partner, $target - x$, mirrored around 6/2. Here 2 and 4 meet. Dashed rings are partners that aren’t there."
+  },
+  "memoFig(d)": {
+   "kind": "memo",
+   "w": 154,
+   "h": 124,
+   "els": [
+    {
+     "t": "rect",
+     "x": 14.6,
+     "y": 7.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 29,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 29,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 46.6,
+     "y": 7.6,
+     "w": 28.8,
+     "h": 22.8,
+     "hl": true
+    },
+    {
+     "t": "text",
+     "x": 61,
+     "y": 23,
+     "s": 7,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 61,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 77,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 93,
+     "y": 23,
+     "s": 11,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 93,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 109,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 125,
+     "y": 23,
+     "s": 15,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 125,
+     "y": 44,
+     "s": 3,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 61,
+     "y1": 68,
+     "x2": 61,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 61,
+     "y": 81,
+     "s": "x = 7",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 36,
+     "y": 112,
+     "s": "seen",
+     "italic": 1,
+     "anchor": "end"
+    },
+    {
+     "t": "rect",
+     "x": 44,
+     "y": 97,
+     "w": 66,
+     "h": 22
+    },
+    {
+     "t": "text",
+     "x": 77,
+     "y": 112,
+     "s": "2 → 0",
+     "anchor": "middle",
+     "mono": 1
+    }
+   ],
+   "caption": "One walk, remembering where each value was. At $x$ = 7 it asks the table for 2, and finds it."
+  },
+  "memoFig(miss)": {
+   "kind": "memo",
+   "w": 270,
+   "h": 124,
+   "els": [
+    {
+     "t": "rect",
+     "x": 87,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 103,
+     "y": 23,
+     "s": 1,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 103,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 119,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 135,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 135,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 151,
+     "y": 6,
+     "w": 32,
+     "h": 26,
+     "hl": false
+    },
+    {
+     "t": "text",
+     "x": 167,
+     "y": 23,
+     "s": 3,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 167,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 167,
+     "y1": 68,
+     "x2": 167,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 167,
+     "y": 81,
+     "s": "x = 3",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 36,
+     "y": 112,
+     "s": "seen",
+     "italic": 1,
+     "anchor": "end"
+    },
+    {
+     "t": "rect",
+     "x": 44,
+     "y": 97,
+     "w": 182,
+     "h": 22
+    },
+    {
+     "t": "text",
+     "x": 77,
+     "y": 112,
+     "s": "1 → 0",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 135,
+     "y": 112,
+     "s": "2 → 1",
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 193,
+     "y": 112,
+     "s": "3 → 2",
+     "anchor": "middle",
+     "mono": 1
+    }
+   ],
+   "caption": "One walk, remembering where each value was. At $x$ = 3 it asks the table for 97."
+  },
+  "sortedFig(d)": {
+   "kind": "sorted",
+   "w": 140,
+   "h": 104,
+   "els": [
+    {
+     "t": "rect",
+     "x": 6,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 38,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 23,
+     "s": 7,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 23,
+     "s": 11,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 102,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 23,
+     "s": 15,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 44,
+     "s": 3,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 22,
+     "y1": 68,
+     "x2": 22,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 81,
+     "s": "L",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 118,
+     "y1": 68,
+     "x2": 118,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 118,
+     "y": 81,
+     "s": "R",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 6,
+     "y": 98,
+     "s": "2 + 15 > 9",
+     "italic": 1
+    }
+   ],
+   "caption": "Sorted, two pointers squeeze in from both ends. (The positions move, though.)"
+  },
+  "sortedFig(3,2,4)": {
+   "kind": "sorted",
+   "w": 108,
+   "h": 104,
+   "els": [
+    {
+     "t": "rect",
+     "x": 6,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 23,
+     "s": 2,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 44,
+     "s": 0,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 38,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 23,
+     "s": 3,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 54,
+     "y": 44,
+     "s": 1,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "rect",
+     "x": 70,
+     "y": 6,
+     "w": 32,
+     "h": 26
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 23,
+     "s": 4,
+     "anchor": "middle",
+     "mono": 1
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 44,
+     "s": 2,
+     "anchor": "middle",
+     "dim": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 22,
+     "y1": 68,
+     "x2": 22,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 22,
+     "y": 81,
+     "s": "L",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "arrow",
+     "x1": 86,
+     "y1": 68,
+     "x2": 86,
+     "y2": 50
+    },
+    {
+     "t": "text",
+     "x": 86,
+     "y": 81,
+     "s": "R",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 6,
+     "y": 98,
+     "s": "2 + 4 = 6",
+     "italic": 1
+    }
+   ],
+   "caption": "Sorted, two pointers squeeze in from both ends. (The positions move, though.)"
+  },
+  "pairsFig(d)": {
+   "kind": "pairs",
+   "w": 168,
+   "h": 84,
+   "els": [
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 36,
+     "y1": 30,
+     "x2": 45,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 51,
+     "y1": 30,
+     "x2": 60,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 30,
+     "x2": 75,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 51,
+     "y1": 45,
+     "x2": 60,
+     "y2": 36
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 45,
+     "x2": 75,
+     "y2": 36
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 60,
+     "x2": 75,
+     "y2": 51
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "text",
+     "x": 48,
+     "y": 11,
+     "s": "j",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 7,
+     "y": 52,
+     "s": "i",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 90,
+     "y": 48,
+     "s": "6 pairs",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 90,
+     "y": 64,
+     "s": "with i < j",
+     "dim": 1
+    }
+   ],
+   "caption": "Every pair $i < j$ once: 6 checks here, about $n^2/2$ in general."
+  },
+  "pairsFig(null)": {
+   "kind": "pairs",
+   "w": 168,
+   "h": 84,
+   "els": [
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 36,
+     "y1": 30,
+     "x2": 45,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 51,
+     "y1": 30,
+     "x2": 60,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 18,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 30,
+     "x2": 75,
+     "y2": 21
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 51,
+     "y1": 45,
+     "x2": 60,
+     "y2": 36
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 33,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 45,
+     "x2": 75,
+     "y2": 36
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 48,
+     "w": 15,
+     "h": 15,
+     "dim": false
+    },
+    {
+     "t": "line",
+     "x1": 66,
+     "y1": 60,
+     "x2": 75,
+     "y2": 51
+    },
+    {
+     "t": "rect",
+     "x": 18,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 33,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 48,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "rect",
+     "x": 63,
+     "y": 63,
+     "w": 15,
+     "h": 15,
+     "dim": true
+    },
+    {
+     "t": "text",
+     "x": 48,
+     "y": 11,
+     "s": "j",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 7,
+     "y": 52,
+     "s": "i",
+     "anchor": "middle",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 90,
+     "y": 48,
+     "s": "6 pairs",
+     "italic": 1
+    },
+    {
+     "t": "text",
+     "x": 90,
+     "y": 64,
+     "s": "with i < j",
+     "dim": 1
+    }
+   ],
+   "caption": "Every pair $i < j$ once: 6 checks here, about $n^2/2$ in general."
+  },
+  "shiftEls": [
+   {
+    "t": "rect",
+    "x": 11,
+    "y": 2,
+    "w": 3,
+    "h": 4
+   },
+   {
+    "t": "line",
+    "x1": 10,
+    "y1": 0,
+    "x2": 15,
+    "y2": 5
+   },
+   {
+    "t": "dot",
+    "cx": 12,
+    "cy": 2
+   },
+   {
+    "t": "path",
+    "d": "M11 2 C13 4 15 6 17 8"
+   }
+  ]
+ }
+}
