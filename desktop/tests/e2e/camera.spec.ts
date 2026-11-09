@@ -296,9 +296,17 @@ test('the camera after every change: every row of the transition table, then Eri
   })
   await row('manual pan, while the Scribe reads the line', 'any', () => wheel(page, -200, -90), false)
   expect.soft(await page.evaluate(() => window.__test!.camera().hold)).toBe(true)
+  const shapeTag = () => page.evaluate(() => document.querySelector('.n[data-id="u13"] .shp')?.textContent ?? '')
+  const shapeBefore = await shapeTag()
+  expect.soft(shapeBefore, 'the layout\'s own choice for u13 is not the Shape agent\'s').not.toContain('chain')
   await row('after a manual pan, the Scribe moves the card: no camera move', 'still', () =>
     scribed(held, 'The distance to the entry equals the distance from the meeting spot.'), false)
   expect.soft(await page.evaluate(() => window.__test!.camera().hold), 'the Scribe never breaks a hold').toBe(true)
+  // the Shape agent (Task 5): 1200 ms after the Scribe's move it arranges the question's ideas (u13 now has four; here
+  // its first ask is answered `chain`). That is a layout reshape: no camera move, and the person's hold stays
+  await row('the Shape agent arranges the question the Scribe moved the card to (a layout reshape): no camera move, the hold stays', 'still', () =>
+    page.waitForFunction(() => (document.querySelector('.n[data-id="u13"] .shp')?.textContent ?? '').includes('chain'), null, { timeout: 15000 }).then(() => {}), false)
+  expect.soft(await page.evaluate(() => window.__test!.camera().hold), 'the Shape agent never breaks a hold').toBe(true)
   await row('recentre (⌘0) after the Scribe', 'any', () => page.keyboard.press('Meta+0'))
 
   // write on the problem
