@@ -16,6 +16,7 @@ import { Column } from './Column'
 import { columnShow, columnWrite } from './columnControl'
 import { withPieces } from '../model/program'
 import { prewarmEditor } from '../pen/editor'
+import { applyTheme, useEffectiveTheme } from './theme'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -79,6 +80,8 @@ export function App() {
     stage.onEdit = (id) => editCode(id)
     // a piece's one-line card: the program column opens that piece
     stage.onPiece = (id) => columnShow(id)
+    // the board's own theme shows while it is open (the list and a new board follow the system)
+    const offTheme = session.onTheme(applyTheme)
     setStage(stage)
     setAgents(agents)
     // typing or touching the board: Resting ends, the idle clock starts again
@@ -161,6 +164,7 @@ export function App() {
       setStage(null)
       offSave()
       offTarget()
+      offTheme()
       stage.dispose()
       stageRef.current = null
       stopPerf?.()
@@ -178,6 +182,7 @@ export function App() {
     window.flutter.store.listBoards().then((b) => { if (live) setBoards(b) }, (e) => console.error('Flutter could not list the boards:', e))
     return () => { live = false }
   }, [ready, session])
+  const theme = useEffectiveTheme(session)
   const stopDemo = () => {
     run.current?.abort()
     run.current = null
@@ -250,6 +255,7 @@ export function App() {
         <TopBar
           demo={demo} demoTitle={demoTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList}
           online={status.online} onHint={agents ? () => agents.hint(target) : undefined}
+          theme={theme} onTheme={() => session?.setTheme(theme === 'dark' ? 'light' : 'dark')}
         />
       )}
       {/* the stage mounts here, outside React's children */}

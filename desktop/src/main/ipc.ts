@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'el
 import { isAppUrl } from './nav'
 import { join } from 'node:path'
 import { Store } from './store'
-import { checkAskOpts, checkCallId, checkCancel, checkCardId, checkFlags, checkId, checkLang, checkOps, checkPrompt, checkRecovery, checkSeqs, checkSrc, checkTitle } from './validate'
+import { checkAskOpts, checkCallId, checkCancel, checkCardId, checkFlags, checkId, checkLang, checkOps, checkPrompt, checkRecovery, checkSeqs, checkSrc, checkTheme, checkTitle } from './validate'
 import { checkModel, checkRole, type Brain } from './brain/brain'
 import { writeRecovery } from './recovery'
 import type { Runner } from './runner'
@@ -37,6 +37,7 @@ export function registerStoreIpc(): Store | null {
   handle('store:openBoard', (_e, id) => s.openBoard(exists(id)))
   handle('store:latestSnapshot', (_e, id) => s.latestSnapshot(exists(id)))
   handle('store:renameBoard', (_e, id, title) => s.renameBoard(exists(id), checkTitle(title)))
+  handle('store:setTheme', (_e, id, theme) => s.setTheme(exists(id), checkTheme(theme)))
   // not tied to an existing board: the board may be the reason the write failed
   handle('store:writeRecovery', (_e, id, data) => writeRecovery(app.getPath('userData'), checkId(id), checkRecovery(data)))
   app.on('will-quit', () => s.close())

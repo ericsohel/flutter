@@ -411,3 +411,71 @@ describe('BoardSession boards: new, titled, restored', () => {
     await s.flush()
   })
 })
+
+describe('BoardSession theme (Plan 3 Task 6)', () => {
+  function themed(theme: 'light' | 'dark' | null) {
+    const log: string[] = []
+    const store = {
+      openBoard: async () => ({ ops: [], snapshot: null, title: '', theme }),
+      renameBoard: async () => {},
+      appendOps: async (id: string, ops: StoredOp[]) => { log.push(`append ${id} ${ops.length}`) },
+      setFlags: async () => {},
+      createBoard: async (_t: string, id: string) => { log.push(`create ${id}`); return { id } },
+      setTheme: async (id: string, t: string | null) => { log.push(`theme ${id} ${t}`) }
+    } as unknown as FlutterStoreApi
+    return { store, log }
+  }
+  it('a stored board opens with its own theme; none follows the system; a board list has none', async () => {
+    const { store } = themed('dark')
+    const s = new BoardSession(store)
+    const seen: Array<string | null> = []
+    s.onTheme((t) => seen.push(t))
+    await s.open('b')
+    expect(s.theme).toBe('dark')
+    s.close()
+    expect(s.theme).toBeNull()
+    s.openNew()
+    expect(s.theme).toBeNull()
+    expect(seen).toEqual(['dark', null])
+  })
+  it('a store that does not say (an older answer) is no theme', async () => {
+    const store = { openBoard: async () => ({ ops: [], snapshot: null, title: '' }), renameBoard: async () => {} } as unknown as FlutterStoreApi
+    const s = new BoardSession(store)
+    await s.open('b')
+    expect(s.theme).toBeNull()
+  })
+  it('setTheme on a stored board is written at once (not an edit: no step, no undo)', async () => {
+    const { store, log } = themed(null)
+    const s = new BoardSession(store)
+    await s.open('b')
+    s.setTheme('dark')
+    s.setTheme('dark') // unchanged: nothing more
+    await s.flush()
+    expect(log).toEqual(['theme b dark'])
+    expect(s.theme).toBe('dark')
+    expect(s.canUndo).toBe(false)
+  })
+  it('on a new board the theme is kept until the board is created, then written after it', async () => {
+    const { store, log } = themed(null)
+    const s = new BoardSession(store)
+    const id = s.openNew()
+    s.setTheme('dark')
+    await s.flush()
+    expect(log).toEqual([])
+    s.beginStep()
+    s.apply({ t: 0, op: 'problem', text: 'p' })
+    await s.flush()
+    expect(log).toEqual([`create ${id}`, `theme ${id} dark`, `append ${id} 1`])
+  })
+  it('a demo (never stored) takes a theme in memory only, and the next board does not inherit it', async () => {
+    const { store, log } = themed(null)
+    const s = new BoardSession(store)
+    s.openEphemeral()
+    s.setTheme('light')
+    expect(s.theme).toBe('light')
+    await s.flush()
+    expect(log).toEqual([])
+    s.openNew()
+    expect(s.theme).toBeNull()
+  })
+})

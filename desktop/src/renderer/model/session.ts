@@ -8,7 +8,7 @@
  *
  * The write queue is in persist.ts (WriteQueue); the stage (BoardStage) is in view.ts, and both are re-exported here.
  */
-import type { FlutterStoreApi } from '../../shared/api'
+import type { FlutterStoreApi, Theme } from '../../shared/api'
 import type { BoardState, HistoryChange, Op, StoredOp } from '../../shared/types'
 import { derive, deriveFrom } from '../../shared/derive'
 import { cutUnits } from '../../shared/text'
@@ -58,6 +58,9 @@ export class BoardSession {
   private subj: Subject = { id: null, cause: 'open', v: 0 }
   /** a new board not yet in the store: the first write creates it */
   private unborn = false
+  /** the open board's own theme (null: follows the system); a demo's and an unborn board's is in memory until stored */
+  private themeNow: Theme | null = null
+  private themeFns = new Set<(t: Theme | null) => void>()
   /** the title the store holds for the open board */
   private title: string | null = null
   /** the restore's snapshot: the derived state of the live ops up to `seq`, valid until a flag at or before it flips */
@@ -120,9 +123,10 @@ export class BoardSession {
     // writes to this board still queued would be missing from what the store returns: wait for them
     if (this.writes.has(boardId)) await this.flush()
     if (token !== this.opening) return
-    const { ops, snapshot, title } = await this.store.openBoard(boardId)
+    const { ops, snapshot, title, theme } = await this.store.openBoard(boardId)
     if (token !== this.opening) return // a later open() won
     this.reset(boardId, new History(ops), false)
+    this.putTheme(theme ?? null)
     this.title = title
     // History may count a half-undone step as undone; the snapshot holds only if every flag up to it is as stored
     if (snapshot) {
@@ -139,6 +143,7 @@ export class BoardSession {
     this.reset(id, new History(), false)
     this.unborn = true
     this.title = ''
+    this.putTheme(null)
     this.changed()
     return id
   }
@@ -147,6 +152,7 @@ export class BoardSession {
   openEphemeral(): void {
     ++this.opening // an open() still loading must not replace it
     this.reset('(demo)#' + ++this.demos, new History(), true) // a new id each time: the stage forgets the last demo's places
+    this.putTheme(null)
     this.changed()
   }
 
@@ -154,7 +160,34 @@ export class BoardSession {
   close(): void {
     ++this.opening
     this.reset(null, new History(), false)
+    this.putTheme(null)
     this.changed()
+  }
+
+  /** the open board's own theme: 'light', 'dark', or null (follows the system) */
+  get theme(): Theme | null { return this.themeNow }
+
+  /** `fn` hears of every change of the theme, synchronously: another board opening, or `setTheme` */
+  onTheme(fn: (t: Theme | null) => void): () => void {
+    this.themeFns.add(fn)
+    return () => { this.themeFns.delete(fn) }
+  }
+
+  /** the person's choice for this board. Not an edit (no step, no undo): stored at once on a stored board, with its
+   *  creation on a new one, never for the demo */
+  setTheme(t: Theme | null): void {
+    if (t === this.themeNow) return
+    this.putTheme(t)
+    const id = this.boardId
+    if (id && !this.ephemeral && !this.unborn) this.writes.enqueue({ kind: 'theme', id, theme: t })
+  }
+
+  private putTheme(t: Theme | null): void {
+    if (t === this.themeNow) return
+    this.themeNow = t
+    for (const fn of [...this.themeFns]) {
+      try { fn(t) } catch (err) { console.error(err) }
+    }
   }
 
   private reset(id: string | null, h: History, ephemeral: boolean): void {
@@ -300,6 +333,7 @@ export class BoardSession {
     if (this.unborn) {
       this.unborn = false
       this.writes.enqueue({ kind: 'create', id, title: '' })
+      if (this.themeNow) this.writes.enqueue({ kind: 'theme', id, theme: this.themeNow })
     }
     if (e.added) this.writes.enqueue({ kind: 'append', id, ops: [e.added] })
     if (e.flipped?.length) {

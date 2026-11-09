@@ -4,7 +4,7 @@
  * stored. A write the store refuses for good goes to a recovery file; if that fails too it is held in `lost`, never
  * dropped, and offered again on every flush.
  */
-import type { FlutterStoreApi } from '../../shared/api'
+import type { FlutterStoreApi, Theme } from '../../shared/api'
 import type { StoredOp } from '../../shared/types'
 
 export type SaveState = 'saved' | 'saving' | 'retrying'
@@ -13,6 +13,7 @@ export type Write =
   | { kind: 'append'; id: string; ops: StoredOp[] }
   | { kind: 'flags'; id: string; seqs: number[]; flags: { undone: boolean; dead: boolean } }
   | { kind: 'title'; id: string; title: string }
+  | { kind: 'theme'; id: string; theme: Theme | null }
 export type SaveIssue = null | 'recovered' | 'lost'
 const MAX_RETRY_MS = 30000
 
@@ -88,6 +89,7 @@ export class WriteQueue {
         if (w.kind === 'append') await this.store.appendOps(w.id, w.ops)
         else if (w.kind === 'flags') await this.store.setFlags(w.id, w.seqs, w.flags)
         else if (w.kind === 'create') await this.store.createBoard(w.title, w.id)
+        else if (w.kind === 'theme') await this.store.setTheme(w.id, w.theme)
         else await this.store.renameBoard(w.id, w.title)
         this.queue.shift()
         delay = this.retryMs

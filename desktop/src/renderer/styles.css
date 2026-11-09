@@ -126,16 +126,19 @@ body {
   --c-cm: var(--ink3);
   --codebg: rgba(27, 25, 22, 0.035);
   --fog: 214, 207, 193;
+  --hlfill: none;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --codebg: rgba(236, 230, 218, 0.045);
     --fog: 46, 42, 35;
+    --hlfill: rgba(236, 230, 218, 0.16);
   }
 }
 :root[data-theme='dark'] {
   --codebg: rgba(236, 230, 218, 0.045);
   --fog: 46, 42, 35;
+  --hlfill: rgba(236, 230, 218, 0.16);
 }
 :root[data-theme='light'] {
   --codebg: rgba(27, 25, 22, 0.035);
@@ -220,6 +223,8 @@ body {
 .card.diagram { max-width: none; }
 svg.ink [pathLength] { fill: none; stroke: currentColor; stroke-width: 1.05; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s ease forwards; }
 svg.ink .hl { stroke-width: 2.2; }
+/* a highlighted cell: in dark its heavier stroke alone barely shows, so it is also filled a little (light keeps the stroke) */
+svg.ink rect.hl[pathLength] { fill: var(--hlfill); }
 svg.ink [stroke-dasharray] { stroke-dasharray: 3 4; stroke-dashoffset: 0; animation: none; }
 svg.ink .red { stroke: var(--red); }
 svg.ink .dimst { stroke: var(--ink3); }

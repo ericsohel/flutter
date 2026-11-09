@@ -13,6 +13,7 @@ const api: FlutterApi = {
     openBoard: (id) => inv('store:openBoard', id),
     latestSnapshot: (id) => inv('store:latestSnapshot', id),
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
+    setTheme: (id, theme) => inv('store:setTheme', id, theme),
     writeRecovery: (id, data) => inv('store:writeRecovery', id, data)
   },
   brain: {
@@ -37,6 +38,7 @@ const api: FlutterApi = {
   cancelRun: (board, id) => { ipcRenderer.send('run:cancel', board, id) },
   // main passes this flag only when FLUTTER_TEST=1
   test: process.argv.includes('--flutter-test'),
+  setWindowTheme: (theme) => { ipcRenderer.send('app:theme', theme) },
   onEdit: (fn) => {
     // two fixed channels, no payload: nothing from main reaches the page but the command's name
     const undo = () => fn('undo')

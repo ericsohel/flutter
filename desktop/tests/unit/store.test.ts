@@ -163,8 +163,8 @@ describe('Store settings (schema version 2)', () => {
     try { return db.pragma('user_version', { simple: true }) as number } finally { db.close() }
   }
   it('a new file is at the current version and settings round-trip and persist', () => {
-    expect(SCHEMA_VERSION).toBe(2)
-    expect(version(join(dir, 't.db'))).toBe(2)
+    expect(SCHEMA_VERSION).toBe(3)
+    expect(version(join(dir, 't.db'))).toBe(3)
     expect(store.getSetting('model.coach')).toBeNull()
     store.setSetting('model.coach', 'claude-opus-5-5')
     store.setSetting('model.coach', 'claude-sonnet-5-5')
@@ -187,12 +187,12 @@ describe('Store settings (schema version 2)', () => {
     db.pragma('user_version = 1')
     db.close()
     const s = new Store(f)
-    expect(s.listBoards()).toEqual([{ id: 'b1', title: 'Old board', created: 1, updated: 2 }])
+    expect(s.listBoards()).toEqual([{ id: 'b1', title: 'Old board', created: 1, updated: 2, theme: null }])
     expect(s.loadBoard('b1')).toHaveLength(1)
     s.setSetting('k', 'v')
     expect(s.getSetting('k')).toBe('v')
     s.close()
-    expect(version(f)).toBe(2)
+    expect(version(f)).toBe(3)
   })
   it('a file from a newer Flutter is not opened (nothing is changed in it)', () => {
     const f = join(dir, 'new.db')
@@ -201,5 +201,78 @@ describe('Store settings (schema version 2)', () => {
     db.close()
     expect(() => new Store(f)).toThrow(/newer version of Flutter/)
     expect(version(f)).toBe(99)
+  })
+})
+
+describe('Store themes (schema version 3)', () => {
+  const version = (file: string): number => {
+    const db = new Database(file, { readonly: true })
+    try { return db.pragma('user_version', { simple: true }) as number } finally { db.close() }
+  }
+  it('a board has no theme until one is set; set, change and clear round-trip and persist', () => {
+    const a = store.createBoard('A')
+    expect(a.theme).toBeNull()
+    store.setTheme(a.id, 'dark')
+    expect(store.listBoards()[0].theme).toBe('dark')
+    expect(store.openBoard(a.id).theme).toBe('dark')
+    store.setTheme(a.id, 'light')
+    expect(store.openBoard(a.id).theme).toBe('light')
+    store.setTheme(a.id, 'dark')
+    store.close()
+    store = new Store(join(dir, 't.db'))
+    expect(store.listBoards()[0].theme).toBe('dark')
+    store.setTheme(a.id, null)
+    expect(store.listBoards()[0].theme).toBeNull()
+  })
+  it('a theme is one board\'s: other boards keep theirs, and a change does not reorder the list', () => {
+    const a = store.createBoard('A')
+    const b = store.createBoard('B')
+    store.setTheme(a.id, 'dark')
+    expect(store.listBoards().map((x) => [x.id, x.theme])).toEqual(expect.arrayContaining([[a.id, 'dark'], [b.id, null]]))
+    const before = store.listBoards().map((x) => [x.id, x.updated])
+    store.setTheme(b.id, 'light')
+    expect(store.listBoards().map((x) => [x.id, x.updated])).toEqual(before)
+  })
+  it('only light, dark or none are stored; an unknown board is refused', () => {
+    const a = store.createBoard('A')
+    expect(() => store.setTheme(a.id, 'sepia' as never)).toThrow(/theme/)
+    expect(() => store.setTheme('nope', 'dark')).toThrow(/unknown board/)
+  })
+  it('a version 1 file opens at 3 with its boards and no theme', () => {
+    const f = join(dir, 'v1.db')
+    const db = new Database(f)
+    db.exec(`
+      CREATE TABLE boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT);
+      CREATE TABLE ops(board_id TEXT, seq INT, step INT, undone INT, json TEXT, PRIMARY KEY(board_id, seq));
+      CREATE TABLE snapshots(board_id TEXT, seq INT, json TEXT);
+      INSERT INTO boards VALUES('b1', 'Old', 1, 2);
+    `)
+    db.pragma('user_version = 1')
+    db.close()
+    const s = new Store(f)
+    expect(s.listBoards()).toEqual([{ id: 'b1', title: 'Old', created: 1, updated: 2, theme: null }])
+    s.setTheme('b1', 'dark')
+    expect(s.openBoard('b1').theme).toBe('dark')
+    s.close()
+    expect(version(f)).toBe(3)
+  })
+  it('a version 2 file (settings, no theme) opens at 3 and keeps its settings and boards', () => {
+    const f = join(dir, 'v2.db')
+    const db = new Database(f)
+    db.exec(`
+      CREATE TABLE boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT);
+      CREATE TABLE ops(board_id TEXT, seq INT, step INT, undone INT, json TEXT, PRIMARY KEY(board_id, seq));
+      CREATE TABLE snapshots(board_id TEXT, seq INT, json TEXT);
+      CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO settings VALUES('model.coach', 'm');
+      INSERT INTO boards VALUES('b2', 'Two', 3, 4);
+    `)
+    db.pragma('user_version = 2')
+    db.close()
+    const s = new Store(f)
+    expect(s.getSetting('model.coach')).toBe('m')
+    expect(s.listBoards()).toEqual([{ id: 'b2', title: 'Two', created: 3, updated: 4, theme: null }])
+    s.close()
+    expect(version(f)).toBe(3)
   })
 })

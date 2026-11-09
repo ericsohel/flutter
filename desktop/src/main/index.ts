@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, utilityProcess } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, utilityProcess } from 'electron'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,8 @@ import type { Store } from './store'
 import { appMenuTemplate, type OnEdit, type OnView } from './menu'
 import { QuitGuard } from './quit'
 import { appUrl, isAppUrl } from './nav'
+import { checkTheme } from './validate'
+import { themeSource, windowBackground } from './theme'
 
 /** how long a close waits for the renderer to store its queued writes before asking */
 const FLUSH_TIMEOUT_MS = 3000
@@ -93,6 +95,19 @@ if (QUIET) {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,DeferRendererTasksAfterInput')
 }
 
+/** the board's theme (Plan 3 Task 6): the page tells main which theme is showing (a board's own, or null: the system's);
+ *  the OS follows it (its title bar, menus and the page's prefers-color-scheme) and the window under the page takes the
+ *  page's paper, so nothing flashes the other theme's colour */
+function applyTheme(win: BrowserWindow, theme: 'light' | 'dark' | null): void {
+  nativeTheme.themeSource = themeSource(theme, TEST, process.env['FLUTTER_TEST_SYSTEM_THEME'])
+  if (!win.isDestroyed()) win.setBackgroundColor(windowBackground(theme, nativeTheme.shouldUseDarkColors))
+}
+ipcMain.on('app:theme', (e, theme: unknown) => {
+  if (!isAppUrl(e.senderFrame?.url)) return
+  const win = BrowserWindow.fromWebContents(e.sender)
+  try { if (win) applyTheme(win, checkTheme(theme)) } catch (err) { console.error('app:theme', err) }
+})
+
 /** the Brain: the person's `claude` CLI, or in test mode canned replies from tests/fixtures/brain/<FLUTTER_TEST_BRAIN
  *  or default>.json (FLUTTER_TEST_BRAIN_DIR overrides the folder), so no test ever calls Claude; the one exception is
  *  the opt-in live check (scripts/live.sh sets FLUTTER_LIVE=1: test mode's profile and hooks, the real CLI) */
@@ -151,7 +166,10 @@ function forkJs(): JsChild {
 }
 
 function createWindow(): void {
+  // before the first frame: the system's theme (a board's own comes when one opens)
+  nativeTheme.themeSource = themeSource(null, TEST, process.env['FLUTTER_TEST_SYSTEM_THEME'])
   const win = new BrowserWindow({
+    backgroundColor: windowBackground(null, nativeTheme.shouldUseDarkColors),
     // off every display, and without the OS title bar: macOS pulls a framed window back until part of it shows
     // (Electron leaves a frameless window that may be larger than the screen where it was put); the page's size is
     // its content size either way

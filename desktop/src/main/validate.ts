@@ -11,6 +11,10 @@ export function checkTitle(t: unknown): string {
   if ((t as string).length > 500) bad('title must be 500 characters or fewer')
   return t as string
 }
+export function checkTheme(t: unknown): 'light' | 'dark' | null {
+  if (t !== null && t !== 'light' && t !== 'dark') bad("theme must be 'light', 'dark' or null")
+  return t as 'light' | 'dark' | null
+}
 export function checkSeqs(s: unknown): number[] {
   if (!Array.isArray(s) || !s.every((x) => Number.isInteger(x))) bad('seqs must be an array of integers')
   return s as number[]

@@ -27,11 +27,17 @@ export function parseState(json: string): BoardState {
  * The schema version (`PRAGMA user_version`) this app writes. Each step up is one migration, run in order in its own
  * transaction on open; a file at a higher version (a newer app) is not opened.
  *   1: boards, ops, snapshots (Plan 1)
- *   2: settings(key, value): per-role models (Plan 2); Plan 3's theme column comes next, as 3
+ *   2: settings(key, value): per-role models (Plan 2)
+ *   3: boards.theme, 'light' | 'dark' | null (null: follow the system) (Plan 3)
  */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 const MIGRATIONS: Record<number, (db: Database.Database) => void> = {
-  2: (db) => db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  2: (db) => db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)'),
+  3: (db) => {
+    // a file made by the first Plan 3 build may have the column already (a version that was never recorded)
+    const has = (db.prepare('PRAGMA table_info(boards)').all() as Array<{ name: string }>).some((c) => c.name === 'theme')
+    if (!has) db.exec('ALTER TABLE boards ADD COLUMN theme TEXT')
+  }
 }
 
 export class Store {
@@ -77,7 +83,7 @@ export class Store {
   journalMode(): string { return String(this.db.pragma('journal_mode', { simple: true })) }
 
   listBoards(): BoardMeta[] {
-    return this.db.prepare('SELECT id, title, created, updated FROM boards ORDER BY updated DESC, created DESC').all() as BoardMeta[]
+    return this.db.prepare('SELECT id, title, created, updated, theme FROM boards ORDER BY updated DESC, created DESC').all() as BoardMeta[]
   }
 
   /** `id`: the id the renderer gave a new board. Creating a board that exists already changes nothing (a retried
@@ -85,7 +91,13 @@ export class Store {
   createBoard(title: string, id: string = randomUUID()): BoardMeta {
     const now = Date.now()
     this.db.prepare('INSERT INTO boards(id, title, created, updated) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, title, now, now)
-    return this.db.prepare('SELECT id, title, created, updated FROM boards WHERE id=?').get(id) as BoardMeta
+    return this.db.prepare('SELECT id, title, created, updated, theme FROM boards WHERE id=?').get(id) as BoardMeta
+  }
+
+  /** the board's own theme: 'light', 'dark', or null to follow the system. Not an edit: the board keeps its place in the list. */
+  setTheme(id: string, theme: 'light' | 'dark' | null): void {
+    if (theme !== null && theme !== 'light' && theme !== 'dark') throw new Error(`invalid argument: theme must be 'light', 'dark' or null`)
+    if (this.db.prepare('UPDATE boards SET theme=? WHERE id=?').run(theme, id).changes === 0) throw new Error(`unknown board: ${id}`)
   }
 
   renameBoard(id: string, title: string): void {
@@ -138,11 +150,11 @@ export class Store {
   }
 
   /** Everything a restore needs, read at one moment: the full op list, the latest valid snapshot and the title. */
-  openBoard(boardId: string): { ops: StoredOp[]; snapshot: { seq: number; state: BoardState } | null; title: string } {
+  openBoard(boardId: string): { ops: StoredOp[]; snapshot: { seq: number; state: BoardState } | null; title: string; theme: 'light' | 'dark' | null } {
     return this.db.transaction(() => {
-      const b = this.db.prepare('SELECT title FROM boards WHERE id=?').get(boardId) as { title: string } | undefined
+      const b = this.db.prepare('SELECT title, theme FROM boards WHERE id=?').get(boardId) as { title: string; theme: 'light' | 'dark' | null } | undefined
       if (!b) throw new Error(`unknown board: ${boardId}`)
-      return { ops: this.loadBoard(boardId), snapshot: this.latestSnapshot(boardId), title: b.title }
+      return { ops: this.loadBoard(boardId), snapshot: this.latestSnapshot(boardId), title: b.title, theme: b.theme }
     })()
   }
 

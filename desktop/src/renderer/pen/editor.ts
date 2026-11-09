@@ -109,6 +109,8 @@ const theme = EditorView.theme({
   '.cm-gutters': { background: 'transparent', border: 'none', color: 'var(--ink3)' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 14px', minWidth: '18px', fontSize: '13px' },
   '.cm-cursor': { borderLeftColor: 'var(--ink)' },
+  // CodeMirror's own selection greys are made for a white page: a wash of the ink reads on either paper
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: 'color-mix(in srgb, var(--ink) 18%, transparent)' },
   '.cm-placeholder': { color: 'var(--ink3)' },
   '.cm-errline': { textDecoration: 'underline wavy var(--red) 1px', textUnderlineOffset: '4px' }
 })

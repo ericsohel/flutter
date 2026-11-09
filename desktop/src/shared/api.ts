@@ -1,6 +1,8 @@
 import type { BoardState, StoredOp } from './types'
 
-export interface BoardMeta { id: string; title: string; created: number; updated: number }
+/** a board's own theme; null: it follows the system */
+export type Theme = 'light' | 'dark'
+export interface BoardMeta { id: string; title: string; created: number; updated: number; theme: Theme | null }
 
 /** The async mirror of the main-process Store, exposed on `window.flutter.store`. */
 export interface FlutterStoreApi {
@@ -11,10 +13,12 @@ export interface FlutterStoreApi {
   setFlags(boardId: string, seqs: number[], flags: { undone: boolean; dead: boolean }): Promise<void>
   loadBoard(boardId: string): Promise<StoredOp[]>
   /** a restore's read: the full op list, the latest valid snapshot and the title, from one moment */
-  openBoard(boardId: string): Promise<{ ops: StoredOp[]; snapshot: { seq: number; state: BoardState } | null; title: string }>
+  openBoard(boardId: string): Promise<{ ops: StoredOp[]; snapshot: { seq: number; state: BoardState } | null; title: string; theme?: Theme | null }>
   /** Latest valid snapshot (derived live state up to and including `seq`), or null. */
   latestSnapshot(boardId: string): Promise<{ seq: number; state: BoardState } | null>
   renameBoard(id: string, title: string): Promise<void>
+  /** the board's own theme (null: follow the system); not an edit, the list keeps its order */
+  setTheme(id: string, theme: Theme | null): Promise<void>
   /** keep writes the store rejected for good in `<userData>/recovery/<board>-<time>.json`; returns its path */
   writeRecovery(boardId: string, data: { writes: unknown[]; error?: string }): Promise<string>
 }
@@ -70,6 +74,8 @@ export interface FlutterApi extends FlutterRunApi {
   brain: FlutterBrainApi
   /** true only when the app was started with FLUTTER_TEST=1 (the e2e suite): the renderer then installs `window.__test` */
   test: boolean
+  /** the theme now showing (a board's own; null: the system's): main sets the OS theme and the window's background */
+  setWindowTheme(theme: Theme | null): void
   /** Edit › Undo / Redo (⌘Z / ⇧⌘Z) from the app menu; returns an unsubscribe */
   onEdit(fn: (cmd: 'undo' | 'redo') => void): () => void
   /** View › Performance Overlay (⌥⌘P); returns an unsubscribe */
