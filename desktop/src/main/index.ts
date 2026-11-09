@@ -233,9 +233,9 @@ function menuWindow(win: unknown): BrowserWindow | null {
 const sendEdit: OnEdit = (cmd, win) => {
   menuWindow(win)?.webContents.send(cmd === 'undo' ? 'edit:undo' : 'edit:redo')
 }
-/** View › Performance Overlay (⌥⌘P) */
-const sendView: OnView = (_cmd, win) => {
-  menuWindow(win)?.webContents.send('view:perf')
+/** View › Performance Overlay (⌥⌘P) and Overview (⌘\\) */
+const sendView: OnView = (cmd, win) => {
+  menuWindow(win)?.webContents.send(cmd === 'overview' ? 'view:overview' : 'view:perf')
 }
 
 // macOS: a prohibited app (no Dock icon, no menu bar) can never be activated, by its launch or by anything else that

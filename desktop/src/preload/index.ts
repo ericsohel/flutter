@@ -56,6 +56,12 @@ const api: FlutterApi = {
     ipcRenderer.on('view:perf', f)
     return () => { ipcRenderer.removeListener('view:perf', f) }
   },
+  onToggleOverview: (fn) => {
+    // one fixed channel, no payload
+    const f = () => fn()
+    ipcRenderer.on('view:overview', f)
+    return () => { ipcRenderer.removeListener('view:overview', f) }
+  },
   onFlushRequest: (fn) => {
     ipcRenderer.removeAllListeners('app:flush')
     ipcRenderer.on('app:flush', (_e, token: number) => {

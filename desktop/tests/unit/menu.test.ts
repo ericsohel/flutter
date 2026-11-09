@@ -35,5 +35,14 @@ describe('app menu', () => {
       perf.click!({}, 'win')
       expect(calls).toEqual([['perf', 'win']])
     })
+
+    it(`${platform}: View › Overview is ⌘\\ and calls onView('overview')`, () => {
+      const calls: unknown[] = []
+      const items = flat(appMenuTemplate(platform, () => {}, (cmd, win) => calls.push([cmd, win])) as Item[])
+      const ov = items.find((i) => i.id === 'overview')!
+      expect(ov.accelerator).toBe('CmdOrCtrl+\\')
+      ov.click!({}, 'win')
+      expect(calls).toEqual([['overview', 'win']])
+    })
   }
 })

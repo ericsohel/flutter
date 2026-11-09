@@ -174,7 +174,7 @@ const dockCheck = (page: Page) =>
     }
   })
 
-const menu = (app: ElectronApplication, id: 'undo' | 'redo') =>
+const menu = (app: ElectronApplication, id: 'undo' | 'redo' | 'overview') =>
   app.evaluate(({ Menu }, id) => { Menu.getApplicationMenu()!.getMenuItemById(id)!.click() }, id)
 
 async function write(page: Page, text: string): Promise<void> {
@@ -515,12 +515,14 @@ test('the camera after every change: every row of the transition table, then Eri
   await row('window resize: the same subject, re-framed in one glide', 'any', () => setContent(app, 1180, 760))
   await row('window back to 1440 × 900', 'any', () => setContent(app, W, H))
 
-  // overview
+  // overview: View › Overview (⌘\\) toggles it, the same item both ways
   const before = await page.evaluate(() => window.__test!.camera())
-  await row('overview on: the whole board', 'any', () => page.evaluate(() => window.__test!.overview(true)), false)
+  await row('overview on (View › Overview, ⌘\\): the whole board', 'any', () => menu(app, 'overview'), false)
+  expect.soft(await page.evaluate(() => window.__test!.camera().overview)).toBe(true)
   const over = await cards(page)
   expect.soft(outside(over), 'overview shows the whole board').toEqual([])
-  await row('overview off: back to the exact previous view', 'any', () => page.evaluate(() => window.__test!.overview(false)))
+  await row('overview off (⌘\\ again): back to the exact previous view', 'any', () => menu(app, 'overview'))
+  expect.soft(await page.evaluate(() => window.__test!.camera().overview)).toBe(false)
   const after = await page.evaluate(() => window.__test!.camera())
   expect.soft(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(1)
   expect.soft(Math.abs(after.s - before.s)).toBeLessThan(1e-3)

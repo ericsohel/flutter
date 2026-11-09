@@ -314,6 +314,34 @@ describe('Camera after a change: causes', () => {
     expect(c.y).toBeCloseTo(before[1], 3)
     expect(c.s).toBeCloseTo(before[2], 6)
   })
+
+  it('pinch out after the overview continues from the current scale (P1 L81: it stuck at the scale it was pinched in to)', () => {
+    // a board tall enough that the overview sits well below the person's usual range (0.25)
+    const big: Box[] = []
+    for (let y = 0; y < 5000; y += 160) big.push(...row(11, 0, y))
+    const c = cam(500, 300, 1)
+    c.focus(big[3], opts(big, big[3]))
+    settle(c)
+    c.overview(true)
+    settle(c)
+    const ov = c.s
+    expect(ov).toBeLessThan(0.2)
+    // pinch in from the overview scale, then back out: the zoom follows the fingers both ways
+    c.userZoom(1.5, 600, 400)
+    const inS = c.s
+    expect(inS).toBeCloseTo(ov * 1.5, 6)
+    c.userZoom(1 / 1.2, 600, 400)
+    expect(c.s).toBeCloseTo(inS / 1.2, 6)
+    c.userZoom(1 / 1.2, 600, 400)
+    expect(c.s).toBeLessThan(inS / 1.2)
+    // and no further out than the whole board (the overview's scale)
+    for (let i = 0; i < 10; i++) c.userZoom(0.8, 600, 400)
+    expect(c.s).toBeCloseTo(ov, 6)
+    // no jump on the next pinch in
+    const s0 = c.s
+    c.userZoom(1.1, 600, 400)
+    expect(c.s).toBeCloseTo(s0 * 1.1, 6)
+  })
 })
 
 /**

@@ -5,19 +5,25 @@
  * Undo and Redo are not roles: their click (the key or the mouse) calls `onEdit`, which main sends to the window as
  * `edit:undo` / `edit:redo`; the renderer undoes the Pen's text when the Pen has focus and text, else a board step.
  * View › Performance overlay (⌥⌘P) calls `onView('perf')`, which main sends as `view:perf`; the renderer toggles its
- * frame-time overlay (hidden by default).
+ * frame-time overlay (hidden by default). View › Overview (⌘\\) calls `onView('overview')`, sent as `view:overview`: the
+ * board glides out to the whole board, and the same key glides back to where the person was. A menu accelerator only
+ * (the page has no key handler of its own for it), so one press toggles once.
  * Plain data (no electron import), so it is unit-tested.
  */
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron'
 
 export type EditCommand = 'undo' | 'redo'
 export type OnEdit = (cmd: EditCommand, win: BaseWindow | undefined) => void
-export type ViewCommand = 'perf'
+export type ViewCommand = 'perf' | 'overview'
 export type OnView = (cmd: ViewCommand, win: BaseWindow | undefined) => void
 
 const view = (onView: OnView): MenuItemConstructorOptions => ({
   label: 'View',
-  submenu: [{ id: 'perf', label: 'Performance Overlay', accelerator: 'Alt+CmdOrCtrl+P', click: (_i, win) => onView('perf', win) }]
+  submenu: [
+    { id: 'overview', label: 'Overview', accelerator: 'CmdOrCtrl+\\', click: (_i, win) => onView('overview', win) },
+    { type: 'separator' },
+    { id: 'perf', label: 'Performance Overlay', accelerator: 'Alt+CmdOrCtrl+P', click: (_i, win) => onView('perf', win) }
+  ]
 })
 
 const edit = (onEdit: OnEdit): MenuItemConstructorOptions => ({

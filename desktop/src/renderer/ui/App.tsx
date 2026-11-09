@@ -82,6 +82,8 @@ export function App() {
     stage.onPiece = (id) => columnShow(id)
     // the board's own theme shows while it is open (the list and a new board follow the system)
     const offTheme = session.onTheme(applyTheme)
+    // View › Overview (⌘\\): the whole board, and back (only while a board is open)
+    const offOverview = window.flutter.onToggleOverview(() => { if (session.boardId) stage.toggleOverview() })
     setStage(stage)
     setAgents(agents)
     // typing or touching the board: Resting ends, the idle clock starts again
@@ -165,6 +167,7 @@ export function App() {
       offSave()
       offTarget()
       offTheme()
+      offOverview()
       stage.dispose()
       stageRef.current = null
       stopPerf?.()

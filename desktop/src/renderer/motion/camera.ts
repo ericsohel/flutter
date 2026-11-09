@@ -227,10 +227,11 @@ export class Camera {
     this.userHold = true
     this.halt()
     const w = this.screenToWorld(cx, cy)
-    // the person's range, widened to include where the view already is (overview may sit below USER_ZOOM_MIN):
-    // a pinch always continues from the current scale, never snaps to the range
+    // the person's range, widened to include where the view already is and the whole board (the overview's scale,
+    // which may sit below USER_ZOOM_MIN): a pinch always continues from the current scale, never snaps to the range,
+    // and a pinch back out after pinching in from the overview goes on out to it (P1 L81: it stuck there)
     const cur = this.s
-    const s = clamp(cur * factor, Math.min(USER_ZOOM_MIN, cur), Math.max(USER_ZOOM_MAX, cur))
+    const s = clamp(cur * factor, Math.min(USER_ZOOM_MIN, cur, this.overviewScale()), Math.max(USER_ZOOM_MAX, cur))
     // keep w under the cursor: cx = vw/2 + (w − c)·s
     this.c[0] = w.x - (cx - this.vw / 2) / s
     this.c[1] = w.y - (cy - this.vh / 2) / s
@@ -296,6 +297,12 @@ export class Camera {
     else if (this.last) this.frame(this.last.box, { ...this.last.opts, cause: 'auto' }, USER_ZOOM_RATE)
   }
 
+  /** the scale that shows the whole board (the latest focus's), at most 1; USER_ZOOM_MIN before any focus */
+  private overviewScale(): number {
+    const board = this.last?.opts.board ?? this.last?.box
+    return board ? Math.min(1, this.fitScale(board, this.last!.opts.keepOut)) : USER_ZOOM_MIN
+  }
+
   /** on: glide out to the whole board; off: glide back to the view from before */
   overview(on: boolean): void {
     if (on === this.inOverview) return
@@ -305,7 +312,7 @@ export class Camera {
       this.inOverview = true
       this.saved = { c: [...this.ct], l: this.lt[0] }
       const ko = this.last!.opts.keepOut
-      const s = Math.min(1, this.fitScale(board, ko))
+      const s = this.overviewScale()
       this.aim(board.x + board.w / 2, board.y + board.h / 2, s, ko, USER_ZOOM_RATE)
     } else {
       this.inOverview = false

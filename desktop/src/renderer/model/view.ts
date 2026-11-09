@@ -217,6 +217,11 @@ export class BoardStage {
     this.camera.overview(on)
   }
 
+  /** View › Overview (⌘\\): out to the whole board, or back to where the person was */
+  toggleOverview(): void {
+    this.camera.overview(!this.camera.overviewOn)
+  }
+
   /** a test hook: each placed card's layout target */
   targetPositions(): Record<string, [number, number]> {
     return this.view.targets()

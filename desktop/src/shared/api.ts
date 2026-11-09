@@ -80,6 +80,8 @@ export interface FlutterApi extends FlutterRunApi {
   onEdit(fn: (cmd: 'undo' | 'redo') => void): () => void
   /** View › Performance Overlay (⌥⌘P); returns an unsubscribe */
   onTogglePerf(fn: () => void): () => void
+  /** View › Overview (⌘\\): the whole board, and back; returns an unsubscribe */
+  onToggleOverview(fn: () => void): () => void
   /** main asks before closing: `fn` resolves true when every write is stored */
   onFlushRequest(fn: () => Promise<boolean>): void
 }
