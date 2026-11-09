@@ -80,21 +80,22 @@ test('the drawing cards review sheet', async () => {
   shots.push(await crop(page, [card(exId), card(pic)]))
   expect(ex).toBe(pic)
 
-  // 3. the same picture (the same array) redrawn in place by a later line
-  await write(page, 'keep a table of each number seen so far, and look up its partner')
-  await expect(page.locator(card(pic) + ' svg.ink text', { hasText: 'seen' })).toHaveCount(1, { timeout: 10000 })
+  // 3. the same picture (the same kind of figure on the same numbers) redrawn in place by a later line
+  const before3 = await page.locator(card(pic) + ' svg.ink').innerHTML()
+  await write(page, 'e.g. nums [3, 2, 4] with target = 7 → [0, 2]')
+  await expect.poll(() => page.locator(card(pic) + ' svg.ink').innerHTML(), { timeout: 10000 }).not.toBe(before3)
   await rest(page)
-  const memoLine = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.n.card.observation')].pop()!.dataset.id!)
-  shots.push(await crop(page, [card(exId), card(pic), card(memoLine)]))
+  const ex1b = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.n.card.example')].pop()!.dataset.id!)
+  shots.push(await crop(page, [card(exId), card(ex1b), card(pic)]))
   await expect(page.locator('.n.card.diagram')).toHaveCount(2)
 
-  // 4. another array: a new picture, a new card
-  await write(page, 'e.g. nums [3, 3] with target = 6 → [0, 1]')
+  // 4. another kind of figure: a new picture, a new card (the example's card keeps its own)
+  await write(page, 'keep a table of each number seen so far, and look up its partner')
   await expect(page.locator('.n.card.diagram')).toHaveCount(3, { timeout: 10000 })
   const pic2 = (await diagrams(page)).find((id) => id !== drawn && id !== pic)!
   await rest(page)
-  const ex2 = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.n.card.example')].pop()!.dataset.id!)
-  shots.push(await crop(page, [card(ex2), card(pic2)]))
+  const memoLine = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.n.card.observation')].pop()!.dataset.id!)
+  shots.push(await crop(page, [card(memoLine), card(pic2)]))
 
   // 5. a line with no shape: no drawing, the board stays still
   await write(page, 'this feels too easy, there must be a catch somewhere')
@@ -102,7 +103,7 @@ test('the drawing cards review sheet', async () => {
   await rest(page)
   await expect(page.locator('.n.card.diagram')).toHaveCount(3)
   const quiet = await page.evaluate(() => window.__test!.camera().subject!)
-  shots.push(await crop(page, [card(quiet)], 40))
+  shots.push(await crop(page, [card(quiet)], 14))
 
   // 6. a fitted box: the card is its figure's width plus its padding (the figure's own bounds outlined, for the sheet)
   await page.evaluate((id) => {
@@ -116,10 +117,10 @@ test('the drawing cards review sheet', async () => {
   shots.push(await crop(page, [card(pic)], 30))
 
   const rows: Array<[string, string, string[]]> = [
-    ['"draw …" gives a card', 'Type "draw …" and the side panel sketches it from your words, with the board\'s own figure when one fits (here the array you named). Enter places it as a ◫ diagram card; only when nothing fits is Claude asked to draw it.', [shots[0], shots[1]]],
+    ['"draw …" gives a card', 'Type "draw …" and the side panel shows what lands. Asking for nothing but data (here the array) draws it at once, as the board\'s own figure. Asking for more ("as heights", "with pointers") goes to Claude first, with the board\'s own figure only as the fallback. Enter places it as a ◫ diagram card.', [shots[0], shots[1]]],
     ['A line with a shape gets a picture card', 'Your example has a shape (an arrangement of numbers), so the Visualizer proposes a picture: a ◫ card of its own beside the line, joined to it by a faint line. It becomes what the camera frames.', [shots[2]]],
-    ['The same picture, updated in place', 'A later line about the same array ("keep a table…") redraws that same card: one change, one calm glide only if it was out of view. No second card. Undo gives the old picture back.', [shots[3]]],
-    ['A new picture is a new card', 'A different array is a different subject, so it gets its own card, linked to the line it came from.', [shots[4]]],
+    ['The same picture, updated in place', 'The same kind of picture of the same numbers (here the same array with another target) redraws that same card: one change, one calm glide only if it was out of view. No second card. Undo gives the old picture back.', [shots[3]]],
+    ['A new picture is a new card', 'Another kind of picture ("keep a table…" draws the walk and its table) gets its own card, linked to the line it came from; the example\'s card keeps its picture. A picture never shows the answer pair until you have written it.', [shots[4]]],
     ['No shape, no drawing', 'A feeling or an opinion has no shape to draw. The Visualizer stays quiet and the board stays still.', [shots[5]]],
     ['A fitted box', 'The figure is drawn in its own bounds (dashed), and the card is the figure\'s width plus its padding (grey): no spare white space. The caption wraps under it.', [shots[6]]]
   ]

@@ -109,10 +109,12 @@ function withoutAnswer(st: BoardState, f: Fig, d: ExampleData): Fig {
 /**
  * The no-reveal guard every built-in passes, as Claude's figures do (agents/visual.ts checkFig): a label with a
  * number the board does not have is left out (leakFree, except that an index into the figure's own cells is allowed), a
- * caption sentence with one goes, and a figure whose labels still touch is not drawn.
+ * caption sentence with one goes, and a figure whose labels still touch is not drawn. `also`: words the learner is
+ * writing that are not on the board yet (a "draw …" being typed or placed): their numbers count as written.
  */
-export function guardBuiltin(f: Fig, st: BoardState): Fig | null {
+export function guardBuiltin(f: Fig, st: BoardState, also = ''): Fig | null {
   const have = boardNumbers(st)
+  for (const x of also.match(/\d+/g) ?? []) have.add(x)
   // an index into the figure's own cells (0 … cells − 1: the array's index labels, the memo table's `value → index`)
   const cells = f.els.filter((e) => e.t === 'rect').length
   const ok = (x: string) => have.has(x) || +x < cells
@@ -138,11 +140,11 @@ export function diagramFig(st: BoardState, desc: string): Fig | null {
     const f: Fig = { ...a, about: aboutOf('array', firstArray(desc + ' ')!) }
     if (justData(desc)) delete f.caption
     else f.caption = a.caption || desc
-    return guardBuiltin(f, st)
+    return guardBuiltin(f, st, desc)
   }
   const d = exampleData(st)
   const f = ideaFig(st, { id: '', type: 'i', kind: 'observation', text: desc, vis: true })
-  return f && d ? guardBuiltin({ ...withoutAnswer(st, f, d), about: aboutOf(f.kind ?? 'figure', d.nums) }, st) : null
+  return f && d ? guardBuiltin({ ...withoutAnswer(st, f, d), about: aboutOf(f.kind ?? 'figure', d.nums) }, st, desc) : null
 }
 
 /** what a "draw …" card gets the moment it is placed (and the Pen's side panel shows): the built-in only when the

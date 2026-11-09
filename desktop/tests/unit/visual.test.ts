@@ -484,3 +484,11 @@ describe('drawings are cards (Plan 3 Task 2)', () => {
     expect('fig' in c ? c.fig.about : 'none').toBeUndefined()
   })
 })
+
+describe('a "draw …" drawn at once (Plan 3 Task 2, fix round 1)', () => {
+  it('keeps every number the learner is writing in that line, though the board does not have it yet', () => {
+    const st = derive([P('Find two numbers that add up to a target.')])
+    const f = placedFig(st, '[2, 7, 11, 15]')!
+    expect(f.els.filter((e) => e.t === 'text' && (e as { mono?: unknown }).mono).map((e) => String((e as { s: unknown }).s))).toEqual(['2', '7', '11', '15'])
+  })
+})
