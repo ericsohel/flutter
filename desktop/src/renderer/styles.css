@@ -232,9 +232,9 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .savemark { position: fixed; z-index: 6; top: 18px; right: 18px; font: 400 12px var(--sans); color: var(--red); pointer-events: none; }
 .savemark::before { content: '●'; margin-right: 6px; font-size: 8px; vertical-align: 1px; }
 /* the Pen: one line when empty, grows to at most 180 px */
-.penwrap { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: min(600px, calc(100% - 32px)); transition: width 0.35s ease; }
+.penwrap { position: fixed; z-index: 6; left: calc(var(--colw, 0px) + (100% - var(--colw, 0px)) / 2); transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: min(600px, calc(100% - var(--colw, 0px) - 32px)); transition: width 0.35s ease, left 0.35s ease; }
 /* the Pen grows into the code editor (Plan 3 Task 4a, app/living/pen/pen-states.png) in one widening */
-.penwrap.wide { width: min(980px, calc(100% - 32px)); }
+.penwrap.wide { width: min(980px, calc(100% - var(--colw, 0px) - 32px)); }
 @media (prefers-reduced-motion: reduce) { .penwrap { transition: none; } }
 .pen { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
 .pen:focus-within { border-color: var(--ink3); }
@@ -369,3 +369,72 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 }
 /* the top bar: Flutter offline, and the hint */
 .topbar .offline { font: 400 12px var(--sans); color: var(--ink3); white-space: nowrap; }
+
+/* the program column (Plan 3 Task 4b, sheets app/living/real/column-states.png and layout/code-handoff.png): on the
+   left under the top bar, 320 px; half the screen while code is written there; a 48 px rail of piece names closed.
+   Its width changes in one glide; it slides in once when the pieces first make a program */
+.column { position: fixed; z-index: 5; top: 48px; bottom: 0; left: 0; box-sizing: border-box; padding: 10px 16px 18px 20px; border-right: 1px solid var(--rule); background: var(--paper); overflow-x: hidden; overflow-y: auto; transition: width 0.35s ease; contain: layout paint; }
+.column.slide { animation: colin 0.35s ease; box-shadow: 12px 0 24px -18px rgba(27, 25, 22, 0.35); }
+@keyframes colin { from { transform: translateX(-100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .column { transition: none; } .column.slide { animation: none; } }
+.column .hd { display: flex; align-items: baseline; gap: 8px; font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 10px; }
+.column .hd i { font: italic 400 12.5px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); }
+.column .hd .close { all: unset; cursor: pointer; margin-left: auto; font: 400 15px var(--sans); color: var(--ink3); padding: 0 4px; }
+.column .hd .close:hover, .column .ed:hover, .column .tg:hover { color: var(--ink); }
+.column .pc { border-top: 1px solid var(--rule); padding: 8px 0 9px; }
+.column .ph { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+.column .nm { all: unset; cursor: pointer; font: 400 13px var(--mono); color: var(--ink); }
+.column .vs { display: flex; gap: 7px; }
+.column .vs button { all: unset; cursor: pointer; font: 400 11px var(--sans); color: var(--ink3); }
+.column .vs button.on { color: var(--ink); text-decoration: underline 1px; text-underline-offset: 3px; }
+.column .vs button.struck { text-decoration: line-through 1px; }
+.column .vs button.struck.on { text-decoration: underline line-through 1px; }
+.column .ed { all: unset; cursor: pointer; margin-left: auto; font: 400 11px var(--sans); color: var(--ink3); }
+.column .tag { margin-left: auto; font: 500 10px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink2); }
+.column .tg { all: unset; cursor: pointer; font-size: 11px; color: var(--ink3); }
+.column .new .tag { margin-left: 0; }
+.column pre.code { margin: 6px 0 0; font: 400 11px/1.6 var(--mono); background: var(--codebg); border-left: 2px solid var(--ink); padding: 4px 0 4px 10px; white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); }
+.column pre.code span { display: block; }
+.column pre.code.old { border-left-color: var(--ink3); color: var(--ink2); }
+.column .note { font: italic 12px var(--serif); color: var(--ink3); margin-top: 4px; }
+.column .fold { margin-top: 4px; font: 400 11px var(--mono); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.column .fold code { font: inherit; }
+.column .fold i { font: italic 12px var(--serif); color: var(--ink3); }
+.column .run { border-top: 1px solid var(--rule); padding-top: 9px; margin-top: 2px; }
+.column .run .lb { font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 7px; }
+.column .run pre.out { margin: 5px 0 0; font: 400 11px/1.5 var(--mono); color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: hidden; }
+.column .run pre.out.err { color: var(--red); }
+.column svg.grid { display: block; overflow: visible; }
+.column svg.grid rect { fill: none; stroke: var(--ink); stroke-width: 1; }
+.column svg.grid .g rect { stroke-width: 1.8; }
+.column svg.grid .n rect { stroke: var(--ink3); }
+.column svg.grid .x rect { stroke: var(--red); }
+.column svg.grid text { font: 400 12.5px var(--mono); fill: var(--ink); }
+.column svg.grid .n text { fill: var(--ink3); }
+.column svg.grid circle { fill: var(--ink); }
+.column .say { margin-top: 8px; font: 400 12px var(--sans); color: var(--ink3); }
+.column .tucked { margin-top: 10px; }
+.column .codebox.incol { grid-template-columns: minmax(0, 1fr); margin-top: 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
+.column .codebox.incol .bar { display: none; }
+.column .codebox.incol .cm-host .cm-editor { max-height: 58vh; }
+.column .codebox.incol .side { border-left: 0; border-top: 1px solid var(--rule); max-height: none; }
+.column.closed { padding: 14px 0; overflow: hidden; }
+.column .rail { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.column .rail .rl { font: 500 9px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); writing-mode: vertical-rl; transform: rotate(180deg); }
+.column .rail .rn { all: unset; cursor: pointer; font: 400 11.5px var(--mono); color: var(--ink); writing-mode: vertical-rl; transform: rotate(180deg); }
+.column .rail .rn:hover { text-decoration: underline 1px; }
+/* the editor: the piece that makes a program is flagged before it is placed; a clean edit asks "small fix or new idea?" */
+.codebox .flag { margin-top: 10px; padding-left: 8px; border-left: 2px solid var(--ink); font: italic 13px/1.4 var(--serif); color: var(--ink2); }
+.codebox .choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.codebox .choice .put { margin-top: 0; }
+.codebox .put.sm { font-size: 11px; padding: 3px 8px; }
+.codebox .put.alt { background: var(--ink); color: var(--paper); }
+/* a piece's card on the board, once there is a program: one line (its code is in the column) */
+.card.code.line { max-width: 340px; }
+.card.line .piece { all: unset; cursor: pointer; display: block; font: 400 15px/1.4 var(--serif); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.line .piece code { font: 400 13px var(--mono); }
+.card.line .piece .pv { font: italic 14px var(--serif); color: var(--ink2); }
+.card.line .piece .st { color: var(--ink2); }
+.card.line .piece .st.err { color: var(--red); }
+.card.line .piece:hover code { text-decoration: underline 1px; text-underline-offset: 3px; }
+.column .codebox .lb { font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 6px; }

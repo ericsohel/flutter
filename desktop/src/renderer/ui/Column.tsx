@@ -1,0 +1,332 @@
+/**
+ * The program column (Plan 3 Task 4b; app/living/DECISIONS.md "Code", sheets app/living/layout/code-handoff.png and
+ * app/living/real/column-states.png). Small problems keep code on the board; once the pieces make a program
+ * (model/program.ts `programOf`) the column on the left holds every piece:
+ *  - 320 px wide; each piece is a section: its name, its versions (the newest underlined, an older one a click away),
+ *    its code read-only with the gallery's syntax colours. One piece is open at a time (the newest one changed, or the
+ *    one asked for); the others fold to their first line;
+ *  - the last run, drawn as the thing being built (a word and its marks become squares), else its plain output;
+ *  - writing: code typed in the Pen hands off here (ui/columnControl.ts), and `edit` on a piece opens it here. The
+ *    section becomes the editor in place (ui/CodeBox.tsx, its run panel under it) and the column widens to half the
+ *    screen; placing it, or Esc, ends writing and the column returns to 320 px, in one glide each way;
+ *  - closed, it is a 48 px rail of piece names: a click opens the column at that piece. A board with no program has
+ *    no column and no rail.
+ * Whether it is open is per-board UI state, kept in memory (never an op). Its width is the camera's left keep-out
+ * (`onWidth`); opening, closing and widening move the camera only when its subject would be covered.
+ */
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { BoardSession } from '../model/session'
+import type { Agents } from '../agents/agents'
+import { pieceOf, programOf, runGrid, type Piece, type Program } from '../model/program'
+import { placeCode, placeFix, placeVersion } from '../pen/place'
+import { onLabel } from '../pen/label'
+import { pieceName, placedSource } from '../pen/editor'
+import { runOut, type EditorRun } from '../pen/runcode'
+import { hlLine } from '../render/cards'
+import { shownOut } from '../model/runs'
+import { CodeBox, type CodeBoxHandle, type PlaceMode } from './CodeBox'
+import { setColumnControl } from './columnControl'
+import { validTarget } from './Pen'
+
+export const COLUMN_W = 320
+export const RAIL_W = 48
+/** the column while code is written in it: half the screen */
+export const writingWidth = (w: number = innerWidth): number => Math.round(w / 2)
+
+/** per board: the column was closed to its rail (UI state, in memory only) */
+const closedOn = new Map<string, boolean>()
+
+interface Writing { key: number; src: string; editing: string | null; run: { src: string; r: EditorRun } | null }
+
+interface Props {
+  session: BoardSession
+  agents?: Agents | null
+  /** the Pen's target: a new piece goes on it */
+  target: string
+  onTarget(id: string): void
+  /** the column's width on screen (0: none), for the camera's left keep-out and the Pen's place */
+  onWidth(w: number): void
+  /** the piece being written here (null: none), for the Pen's slim line */
+  onWriting(name: string | null): void
+}
+
+/** a run's output as rows of squares (the sheet's Wordle grid): G a heavy square, Y a dot, `.` faint, X red */
+function Grid({ rows }: { rows: Array<{ word: string; marks: string }> }) {
+  const S = 26
+  const G = 4
+  const w = Math.max(...rows.map((r) => r.word.length)) * (S + G)
+  return (
+    <svg className="grid" width={w} height={rows.length * (S + G)} aria-hidden="true">
+      {rows.map((r, j) => [...r.word].map((c, i) => {
+        const k = r.marks[i]
+        const x = 1 + i * (S + G)
+        const y = 1 + j * (S + G)
+        const cls = k === 'G' ? 'g' : k === 'Y' ? 'y' : k === 'X' ? 'x' : 'n'
+        return (
+          <g key={j + '.' + i} className={cls}>
+            <rect x={x} y={y} width={S} height={S} rx={2} />
+            <text x={x + S / 2} y={y + S / 2 + 4.5} textAnchor="middle">{c}</text>
+            {k === 'Y' && <circle cx={x + S - 5} cy={y + 5} r={2} />}
+          </g>
+        )
+      }))}
+    </svg>
+  )
+}
+
+function Code({ src, old }: { src: string; old?: boolean }) {
+  return (
+    <pre className={'code' + (old ? ' old' : '')}>
+      {src.split('\n').map((l, i) => <span key={i} dangerouslySetInnerHTML={{ __html: hlLine(l) || ' ' }} />)}
+    </pre>
+  )
+}
+
+export function Column({ session, agents, target, onTarget, onWidth, onWriting }: Props) {
+  const [, rerender] = useReducer((x: number) => x + 1, 0)
+  const board = session.boardId
+  const prog: Program | null = board ? programOf(session.state) : null
+  const [writing, setWritingState] = useState<Writing | null>(null)
+  const writingRef = useRef(writing)
+  const setWriting = (w: Writing | null) => { writingRef.current = w; setWritingState(w) }
+  /** Esc kept this draft (and its last run): a dashed line in the column opens it again */
+  const [tucked, setTucked] = useState<Writing | null>(null)
+  /** the piece open (by name), and an older version shown in its place */
+  const [openName, setOpenName] = useState<string | null>(null)
+  const [older, setOlder] = useState<{ name: string; v: number } | null>(null)
+  const [say, setSay] = useState<string | null>(null)
+  const box = useRef<CodeBoxHandle | null>(null)
+  const keyRef = useRef(0)
+  const targetRef = useRef(target)
+  targetRef.current = target
+
+  // another board: nothing carries over but its own closed-or-open
+  const shownBoard = useRef(board)
+  /** the board had no program at the last render: the column slides in (it was just made) */
+  const hadProgram = useRef<boolean>(!!prog)
+  const slide = useRef(false)
+  if (shownBoard.current !== board) {
+    shownBoard.current = board
+    hadProgram.current = !!prog
+    slide.current = false
+  } else if (!!prog !== hadProgram.current) {
+    slide.current = !!prog
+    hadProgram.current = !!prog
+  }
+  useEffect(() => session.onChange(() => rerender()), [session])
+  useEffect(() => {
+    setWriting(null)
+    setTucked(null)
+    setOpenName(null)
+    setOlder(null)
+    setSay(null)
+    // the board switch is the session's change: the effect runs once per board
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board])
+  // the window's width sets the writing width
+  useEffect(() => {
+    const f = () => rerender()
+    addEventListener('resize', f)
+    return () => removeEventListener('resize', f)
+  }, [])
+
+  const closed = !!(board && closedOn.get(board))
+  const setClosed = (c: boolean) => {
+    if (!board) return
+    if (c) closedOn.set(board, true)
+    else closedOn.delete(board)
+    rerender()
+  }
+  // the program went away (an undo) while writing: the code goes back to nowhere but stays in the editor's draft
+  const shown = !!prog || !!writing
+  const width = !shown ? 0 : writing ? writingWidth() : closed ? RAIL_W : COLUMN_W
+  const widthRef = useRef(-1)
+  useLayoutEffect(() => {
+    if (width === widthRef.current) return
+    widthRef.current = width
+    document.documentElement.style.setProperty('--colw', width + 'px')
+    onWidth(width)
+  })
+  // gone (the board list): nothing on the left
+  useEffect(() => () => {
+    document.documentElement.style.setProperty('--colw', '0px')
+    onWidth(0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const writingName = writing ? pieceName(placedSource(box.current?.editor.value ?? writing.src)) : null
+  useEffect(() => { onWriting(writing ? writingName ?? 'code' : null) }, [writing, writingName, onWriting])
+
+  // the rest of the app reaches the column here
+  useEffect(() => {
+    setColumnControl({
+      write: (src, editing, run) => {
+        if (!session.boardId) return
+        setTucked(null)
+        setSay(null)
+        setClosed(false)
+        if (editing) {
+          const p = pieceOf(programOf(session.state)!, editing)
+          if (p) setOpenName(p.piece.name)
+        }
+        flushSync(() => setWriting({ key: ++keyRef.current, src, editing, run }))
+      },
+      show: (id) => {
+        const p = programOf(session.state)
+        const at = p ? pieceOf(p, id) : null
+        if (!at) return
+        setClosed(false)
+        setOpenName(at.piece.name)
+        setOlder(at.v === at.piece.v ? null : { name: at.piece.name, v: at.v })
+      },
+      editor: () => box.current?.editor ?? null
+    })
+    return () => setColumnControl(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, board])
+
+  if (!shown || !board) return null
+
+  const st = session.state
+  const pieces = prog?.pieces ?? []
+  // the piece open: the one asked for, else the one written in, else the newest run's, else the newest piece
+  const lastName = prog?.last?.name ?? null
+  const newest = pieces.slice().sort((a, b) => st.order.indexOf(b.id) - st.order.indexOf(a.id))[0]
+  const editingPiece = writing?.editing && prog ? pieceOf(prog, writing.editing)?.piece ?? null : null
+  const openNow = editingPiece?.name ?? (openName && pieces.some((p) => p.name === openName) ? openName : newest?.name ?? lastName)
+
+  // closed: the same element, narrowed to the rail (one glide), its pieces' names standing
+  if (closed && !writing) {
+    return (
+      <aside id="column" className={'column closed' + (slide.current ? ' slide' : '')} style={{ width }} aria-label="The program">
+        <nav id="rail" className="rail">
+          <div className="rl">program</div>
+          {pieces.map((p) => (
+            <button key={p.name} type="button" className="rn" onClick={() => { setOpenName(p.name); setOlder(null); setClosed(false) }}>{p.name}</button>
+          ))}
+        </nav>
+      </aside>
+    )
+  }
+
+  /** the editor places its code: a small fix or a new version of the card it edits, else a new piece on the target */
+  const place = (src: string, run: EditorRun | null, mode: PlaceMode) => {
+    const w = writingRef.current
+    if (!w || !session.boardId) return
+    if (session.ephemeral || session.playing) return setSay('This demo board is not saved. Go back to your board to write.')
+    const out = run ? runOut(run) : null
+    const old = w.editing ? session.state.nodes.get(w.editing) : undefined
+    if (old && old.vis && old.src != null) {
+      if (mode === 'fix') placeFix(session, src, old.id, out)
+      else placeVersion(session, src, old.id, out)
+    } else {
+      const r = placeCode(session, src, validTarget(session.state, targetRef.current), out)
+      onTarget(r.target)
+    }
+    setOpenName(pieceName(src))
+    setOlder(null)
+    setSay(null)
+    setWriting(null)
+  }
+  const leave = (src: string, run: Writing['run']) => {
+    const w = writingRef.current
+    setWriting(null)
+    setTucked(w && placedSource(src) ? { ...w, src, run } : null)
+  }
+
+  const editor = (w: Writing, ver?: number) => (
+    <CodeBox
+      key={w.key}
+      session={session}
+      doc={w.src}
+      editing={w.editing}
+      ver={ver}
+      where={onLabel(st, w.editing && st.nodes.get(w.editing)?.parent ? st.nodes.get(w.editing)!.parent! : validTarget(st, target))}
+      lastRun={w.run}
+      inColumn
+      onPlace={place}
+      onLeave={leave}
+      onRan={(src, r) => {
+        if (writingRef.current) writingRef.current = { ...writingRef.current, src, run: { src, r } }
+        agents?.editorRan(src, r)
+      }}
+      onSay={setSay}
+      handle={(h) => { box.current = h }}
+    />
+  )
+
+  const section = (p: Piece) => {
+    const isEditing = editingPiece?.name === p.name && writing
+    const open = p.name === openNow
+    const showV = older && older.name === p.name ? older.v : p.v
+    const ver = p.versions[showV - 1]
+    const lines = p.versions[p.v - 1].src.split('\n').length
+    const first = p.versions[p.v - 1].src.split('\n').find((l) => l.trim()) ?? ''
+    const toggle = () => { setOpenName(open ? '' : p.name); setOlder(null) }
+    return (
+      <section key={p.name} className={'pc' + (open ? ' open' : '') + (isEditing ? ' editing' : '')} data-piece={p.name}>
+        <div className="ph">
+          <button type="button" className="nm" onClick={toggle}>{p.name}</button>
+          <span className="vs">
+            {p.versions.map((v, i) => (
+              <button
+                key={v.id} type="button" className={'v' + (i + 1 === showV ? ' on' : '') + (v.struck ? ' struck' : '')}
+                onClick={() => { setOpenName(p.name); setOlder(i + 1 === p.v ? null : { name: p.name, v: i + 1 }) }}
+              >v{i + 1}</button>
+            ))}
+          </span>
+          {isEditing ? <span className="tag">editing</span> : (
+            !writing && <button type="button" className="ed" onClick={() => {
+              setOlder(null)
+              setTucked(null)
+              setWriting({ key: ++keyRef.current, src: p.versions[p.v - 1].src, editing: p.id, run: null })
+            }}>edit</button>
+          )}
+          <button type="button" className="tg" aria-label={open ? 'fold' : 'open'} onClick={toggle}>{open ? '▾' : '▸'}</button>
+        </div>
+        {isEditing ? editor(writing!, p.v) : open ? (
+          <>
+            <Code src={ver.src} old={showV !== p.v} />
+            {showV !== p.v && <div className="note">v{showV} · v{p.v} is the newest</div>}
+          </>
+        ) : (
+          <div className="fold"><code dangerouslySetInnerHTML={{ __html: hlLine(first) }} /> <i>· {lines} {lines === 1 ? 'line' : 'lines'}</i></div>
+        )}
+      </section>
+    )
+  }
+
+  const last = prog?.last ?? null
+  const grid = last && !last.err ? runGrid(last.out) : null
+  return (
+    <aside id="column" className={'column' + (writing ? ' writing' : '') + (slide.current ? ' slide' : '')} style={{ width }} aria-label="The program">
+      <div className="hd">
+        <span>program</span>
+        <i>{prog?.name ?? ''}</i>
+        <button type="button" className="close" aria-label="Close the program column" title="Close (the rail keeps the pieces' names)" onClick={() => setClosed(true)}>‹</button>
+      </div>
+      {pieces.map(section)}
+      {writing && !editingPiece && (
+        <section className="pc open editing new" data-piece="">
+          <div className="ph"><span className="nm">{writingName ?? 'code'}</span><span className="tag">new · writing</span></div>
+          {editor(writing)}
+        </section>
+      )}
+      {tucked && !writing && (
+        <button type="button" className="tucked" id="ctucked" onClick={() => { setTucked(null); setWriting({ ...tucked, key: ++keyRef.current }) }}>
+          <b>{pieceName(placedSource(tucked.src))}</b>
+          <span>{' · ' + placedSource(tucked.src).split('\n').length + ' lines · not placed'}</span>
+          <span className="open">open ↑</span>
+        </button>
+      )}
+      {say && <div className="say">{say}</div>}
+      {last && !writing && (
+        <div className="run" id="lastrun">
+          <div className="lb">last run · {last.name} v{last.v}</div>
+          {grid && <Grid rows={grid} />}
+          <pre className={'out' + (last.err ? ' err' : '')}>{shownOut(last.out)}</pre>
+        </div>
+      )}
+    </aside>
+  )
+}

@@ -417,3 +417,45 @@ describe('Camera with the dock', () => {
     expect(p.y).toBeCloseTo(FULL.y + FULL.h / 2, 3)
   })
 })
+
+describe('the program column on the left (Plan 3 Task 4b): chrome, not a change', () => {
+  const ko = (left: number): KeepOut => ({ top: 64, bottom: 140, right: 0, left })
+  it('the keep-out takes the column: 320 open, 48 the rail, half the screen while writing, none without code', () => {
+    expect(keepOut(W, null, 320).left).toBe(320)
+    expect(keepOut(W, null, 48).left).toBe(48)
+    expect(keepOut(W, null, W / 2).left).toBe(720)
+    expect(keepOut(W).left ?? 0).toBe(0)
+  })
+  it('no move while the subject stays clear of the column; one glide that frames it when the column would cover it', () => {
+    // a wide board, the subject at the right: opening the column leaves it in view, no move
+    const cards = [...row(5, -900, 0)]
+    const right = cards[4]
+    const c = cam(right.x - 100, 0, 1)
+    c.focus(right, { ...opts(cards, right, { keepOut: ko(0) }), board: undefined })
+    settle(c)
+    const before = { x: c.x, y: c.y, s: c.s }
+    c.chromeChanged(ko(320))
+    expect(c.step(1 / 120)).toBe(false)
+    expect({ x: c.x, y: c.y, s: c.s }).toEqual(before)
+    // the subject at the left edge: the column would cover it, one glide brings it out, clear of the column
+    const leftCard = cards[0]
+    const d = cam(leftCard.x + 300, 0, 1)
+    d.focus(leftCard, { ...opts(cards, leftCard, { keepOut: ko(0) }), board: undefined, cause: 'auto' })
+    settle(d)
+    expect(d.worldToScreen(leftCard.x, 0).x).toBeLessThan(320)
+    d.chromeChanged(ko(720))
+    settle(d)
+    expect(d.worldToScreen(leftCard.x, 0).x).toBeGreaterThanOrEqual(720)
+  })
+  it('never against the person\'s hold', () => {
+    const cards = row(3, 0, 0)
+    const c = cam(cards[0].x + 300, 0, 1)
+    c.focus(cards[0], { ...opts(cards, cards[0], { keepOut: ko(0) }), board: undefined })
+    settle(c)
+    c.userPan(5, 0)
+    const before = { x: c.x, y: c.y }
+    c.chromeChanged(ko(720))
+    expect(c.step(1 / 120)).toBe(false)
+    expect({ x: c.x, y: c.y }).toEqual(before)
+  })
+})

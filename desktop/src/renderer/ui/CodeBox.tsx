@@ -12,6 +12,15 @@
  *  - Esc leaves (the host tucks the code away).
  * The panel's checks come only from the learner's own example, counter and check cards (`checksFrom`), shown before a
  * run and then right or wrong. A version that runs but fails a check still places: it is a real attempt.
+ *
+ * Plan 3 Task 4b:
+ *  - the piece that would make the board's code a program (`makesProgram`) is flagged before it is placed: "placing it
+ *    makes a program, and its code moves to the left";
+ *  - an edit of a card already on the board that runs clean asks once, when placed, whether it is a small fix (that
+ *    version updates in place) or a new idea (a new version; the older one folds): sheet pen-states row 6. Enter (or
+ *    Enter on an empty last line again) takes the new idea; ⌘⇧↵ (placing anyway) is always a new version;
+ *  - the program column hosts the same box (`inColumn`: the run panel under the editor);
+ *  - code that calls other pieces runs with their newest definitions (model/program.ts `withPieces`).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BoardSession } from '../model/session'
@@ -19,6 +28,12 @@ import { langOf } from '../../shared/derive'
 import { createEditor, pieceName, placedSource, type CodeEditor } from '../pen/editor'
 import { checksFrom, errorText, runEditor, type EditorRun } from '../pen/runcode'
 import { shownOut } from '../model/runs'
+import { makesProgram, withPieces } from '../model/program'
+
+/** how an edit of a card on the board lands: a new version (the older one folds) or a small fix in place */
+export type PlaceMode = 'version' | 'fix'
+/** the flag before placing the piece that makes a program */
+export const PROGRAM_FLAG = 'placing it makes a program, and its code moves to the left'
 
 /** the Runner's card id for the editor's runs (one at a time: a new run stops the last) */
 export const PEN_RUN = 'pen'
@@ -39,23 +54,31 @@ interface Props {
   where: string
   /** the last run, kept while the box is tucked away */
   lastRun: { src: string; r: EditorRun } | null
-  onPlace(src: string, run: EditorRun | null): void
+  onPlace(src: string, run: EditorRun | null, mode: PlaceMode): void
   onLeave(src: string, run: { src: string; r: EditorRun } | null): void
   /** a run finished (the agents keep a failed one as context for Flutter) */
   onRan?(src: string, r: EditorRun): void
   /** a word for the Pen's line (the demo board is not saved, …) */
   onSay?(s: string): void
   handle?(h: CodeBoxHandle | null): void
+  /** hosted in the program column (the run panel under the editor) */
+  inColumn?: boolean
+  /** the edited card's version number, when the host counts it (the column: its piece's versions) */
+  ver?: number
 }
 
 const tag = (k: string) => (k === 'counter' ? 'your counter' : k === 'check' ? 'your check' : 'your example')
 
-export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeave, onRan, onSay, handle }: Props) {
+export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeave, onRan, onSay, handle, inColumn, ver }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const ed = useRef<CodeEditor | null>(null)
   const [src, setSrc] = useState(doc)
   const [run, setRun] = useState<{ src: string; r: EditorRun } | null>(lastRun)
   const [busy, setBusy] = useState(false)
+  /** a clean edit asked to be placed: "a small fix or a new idea?" (the code it asks about) */
+  const [asking, setAsking] = useState<string | null>(null)
+  const askingRef = useRef(asking)
+  askingRef.current = asking
   const busyRef = useRef(false)
   const runRef = useRef(run)
   runRef.current = run
@@ -68,7 +91,9 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
     const code = placedSource(e.value)
     if (!code.trim()) return
     const last = runRef.current && runRef.current.src === code ? runRef.current.r : null
-    if (then === 'anyway') return props.current.onPlace(code, last)
+    if (then === 'anyway') return props.current.onPlace(code, last, 'version')
+    // asked already: Enter (on an empty last line, or the button) takes the new idea
+    if (then === 'place' && askingRef.current === code && last && !last.err) return props.current.onPlace(code, last, 'version')
     const board = session.boardId
     if (!board || session.ephemeral || session.playing) return props.current.onSay?.('This demo board is not saved. Go back to your board to write.')
     let r = then === 'place' ? last : null
@@ -76,7 +101,14 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
       busyRef.current = true
       setBusy(true)
       try {
-        r = await runEditor(window.flutter, PEN_RUN, code, langOf(code), board, checksFrom(code, session.state))
+        // the pieces it calls run with it (their newest definitions first); the error's line is the code's own
+        const full = withPieces(session.state, code, editing)
+        r = await runEditor(window.flutter, PEN_RUN, full.src, langOf(code), board, checksFrom(code, session.state))
+        if (full.offset && r.line != null) {
+          const line = r.line - full.offset
+          if (line > 0) r = { ...r, line }
+          else { r = { ...r }; delete r.line }
+        }
       } finally {
         busyRef.current = false
         setBusy(false)
@@ -88,7 +120,12 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
     }
     // the error's line is underlined (again, when only blank lines changed since the run)
     e.markError(r.err ? r.line ?? null : null)
-    if (then === 'place' && !r.err) props.current.onPlace(code, r)
+    if (then === 'place' && !r.err) {
+      // an edit of a card on the board: ask once, a small fix or a new idea?
+      const ed = editing ? session.state.nodes.get(editing) : undefined
+      if (ed && ed.vis && ed.src != null) setAsking(code)
+      else props.current.onPlace(code, r, 'version')
+    }
   }
   const goRef = useRef(go)
   goRef.current = go
@@ -120,10 +157,13 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
   const code = placedSource(src)
   const name = pieceName(code)
   const ed0 = editing ? session.state.nodes.get(editing) : undefined
-  const v = ed0 ? (ed0.versions?.length ?? 0) + 1 : 0
+  const v = ed0 ? ver ?? (ed0.versions?.length ?? 0) + 1 : 0
   const fresh = run && run.src === code ? run.r : null
   const stale = run && !fresh ? run.r : null
   const checks = fresh ? fresh.checks : checksFrom(code, session.state)
+  const ask = asking != null && asking === code && fresh && !fresh.err && !busy
+  // the piece that makes a program: said before it is placed
+  const flag = !busy && code.trim() && makesProgram(session.state, { src: code, editing })
 
   let state: React.ReactNode
   if (busy) state = <div className="st">running…</div>
@@ -145,9 +185,9 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
   }
 
   return (
-    <div className="codebox">
+    <div className={'codebox' + (inColumn ? ' incol' : '')}>
       <div className="bar">
-        editor <b className="piece">{name}</b>{ed0 && <i className="ver">v{v + 1}</i>}
+        editor <b className="piece">{name}</b>{ed0 && <i className="ver">{ask ? 'v' + v + ' → ?' : 'v' + (v + 1)}</i>}
         <span className="on">{where}</span>
       </div>
       <div className="cm-host" ref={host} />
@@ -172,7 +212,17 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
             })}
           </div>
         )}
-        {fresh && !fresh.err && !busy && (
+        {flag && <div className="flag" id="flag">{PROGRAM_FLAG}</div>}
+        {ask ? (
+          <div className="choice" id="choice">
+            <button type="button" className="put sm" id="fix" onMouseDown={(e) => e.preventDefault()} onClick={() => props.current.onPlace(code, fresh!, 'fix')}>
+              Small fix · update v{v}
+            </button>
+            <button type="button" className="put sm alt" id="newv" onMouseDown={(e) => e.preventDefault()} onClick={() => props.current.onPlace(code, fresh!, 'version')}>
+              New idea · v{v + 1} ↵
+            </button>
+          </div>
+        ) : fresh && !fresh.err && !busy && (
           <button type="button" className="put" onMouseDown={(e) => e.preventDefault()} onClick={() => void go('place')}>
             {ed0 ? 'Put v' + (v + 1) + ' on the board ↵' : 'Put ' + name + ' on the board ↵'}
           </button>

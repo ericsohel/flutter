@@ -487,3 +487,69 @@ test('⌥⌘P (View › Performance Overlay) shows fps, p95 frame time and the l
   await expect(page.locator('#perf')).toHaveCount(0)
   await close()
 })
+
+test(`opening the editor, then the program column widening to half the screen and back: p95 frame work ≤ ${FRAME_BUDGET_MS} ms, no long task or long animation frame`, async () => {
+  const { app, page, errors, close } = await launch()
+  // a 60-op Fermat board (about a dozen cards)
+  const base = (flt.ops as unknown as Op[]).slice(0, 60)
+  await page.evaluate(({ ops }) => window.__test!.loadOps(ops), { ops: base })
+  await waitForRest(page)
+  await front(app)
+  const measure = async (label: string, act: () => Promise<void>) => {
+    await startProbe(page)
+    await page.evaluate(() => window.__test!.perf.start())
+    await act()
+    await waitForRest(page)
+    const probe = await stopProbe(page)
+    const f = await page.evaluate(() => { const s = window.__test!.perf.samples().frame; window.__test!.perf.stop(); return s })
+    const d = dist(f)
+    console.log(label, JSON.stringify({ frameWork: d, frames: f.length, longtasks: probe.longtasks.map((x) => r2(x[1])), loafs: probe.loafs.map((x) => ({ ms: r2(x[1]), top: x[3] })) }))
+    return { d, probe }
+  }
+  const results: Array<{ label: string; d: ReturnType<typeof dist>; probe: Probe }> = []
+  // the Pen's editor (Task 4a): ⌘E grows the Pen into it (0.35 s), Esc tucks it away; three times
+  results.push({ label: 'editor', ...(await measure('the Pen editor opening and closing', async () => {
+    for (let i = 0; i < 3; i++) {
+      await page.locator('#pen').click()
+      await page.keyboard.press('Meta+e')
+      await expect(page.locator('.penwrap .codebox')).toBeVisible()
+      await page.waitForTimeout(600)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(600)
+    }
+  })) })
+  // a program on this board: three pieces (the column at 320 px, their cards one line each)
+  const t = Date.now()
+  const pieces: Op[] = [
+    { t, op: 'idea', id: 'u900', on: 'P', kind: 'attempt', text: 'def a(n):\n    return n + 1', fig: null },
+    { t, op: 'idea', id: 'u901', on: 'P', kind: 'attempt', text: 'def b(n):\n    return a(n) * 2', fig: null },
+    { t, op: 'idea', id: 'u902', on: 'P', kind: 'attempt', text: 'def c(n):\n    return b(a(n))', fig: null }
+  ]
+  await page.evaluate((ops) => window.__test!.apply(ops), pieces)
+  await expect(page.locator('#column')).toBeVisible()
+  await waitForRest(page)
+  await page.waitForTimeout(500)
+  // code typed in the Pen hands off: the column widens to half the screen (0.35 s), Esc narrows it back; three times
+  results.push({ label: 'column', ...(await measure('the program column widening and narrowing', async () => {
+    for (let i = 0; i < 3; i++) {
+      await page.locator('#pen').click()
+      await page.keyboard.type('def d(n):')
+      await expect(page.locator('#column .codebox')).toBeVisible()
+      await page.waitForTimeout(600)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(600)
+      await expect(page.locator('#ctucked')).toBeVisible() // the draft is kept in the column
+      await page.locator('#column .hd .close').click()
+      await page.waitForTimeout(500)
+      await page.locator('#rail .rn').first().click()
+      await page.waitForTimeout(500)
+    }
+  })) })
+  await close()
+  for (const r of results) {
+    expect.soft(r.d.p95, `${r.label}: p95 frame work`).toBeLessThanOrEqual(FRAME_BUDGET_MS)
+    expect.soft(maxOf(r.probe.longtasks.map((x) => x[1])), `${r.label}: no long task`).toBeLessThanOrEqual(LONG_TASK_MS)
+    expect.soft(r.probe.loafs.map((x) => x[1]), `${r.label}: no long animation frame`).toEqual([])
+  }
+  expect(errors).toEqual([])
+})

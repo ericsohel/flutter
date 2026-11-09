@@ -12,6 +12,8 @@ import { frameMeter } from '../motion/meter'
 import { Agents, type AgentsStatus } from '../agents/agents'
 import { CodeRuns } from '../model/runs'
 import { Dock } from './Dock'
+import { Column } from './Column'
+import { columnShow, columnWrite } from './columnControl'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -41,6 +43,9 @@ export function App() {
   const [status, setStatus] = useState<AgentsStatus>({ online: true, thinking: false })
   const [demo, setDemo] = useState<DemoState>('off')
   const [demoTitle, setDemoTitle] = useState(TWO_SUM_TITLE)
+  // the piece being written in the program column (Plan 3 Task 4b), for the Pen's slim line
+  const [writingLeft, setWritingLeft] = useState<string | null>(null)
+  const onColumnWidth = useCallback((w: number) => { stageRef.current?.setLeft(w) }, [])
   const gate = useRef(new Gate())
   const run = useRef<AbortController | null>(null)
   const home = useRef<string | null>(null)
@@ -61,6 +66,8 @@ export function App() {
     stage.onRun = (id) => { runs.run(id) }
     // a code card's `edit`: the Pen opens it in the editor (a clean run places a new version)
     stage.onEdit = (id) => editCode(id)
+    // a piece's one-line card: the program column opens that piece
+    stage.onPiece = (id) => columnShow(id)
     setStage(stage)
     setAgents(agents)
     // typing or touching the board: Resting ends, the idle clock starts again
@@ -239,7 +246,12 @@ export function App() {
           session={session} ready={ready} target={target} onTarget={setTarget} agents={agents}
           dock={ready ? <Dock session={session} agents={agents} stage={stage} /> : null}
           onEditing={(id) => stage?.focusCard(id)}
+          onHandOff={(src, editing, run) => columnWrite(src, editing, run)}
+          writingLeft={writingLeft}
         />
+      )}
+      {session && ready && (
+        <Column session={session} agents={agents} target={target} onTarget={setTarget} onWidth={onColumnWidth} onWriting={setWritingLeft} />
       )}
       <PerfOverlay solveMs={solveMs} />
       {session && !ready && <BoardList boards={boards} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} />}

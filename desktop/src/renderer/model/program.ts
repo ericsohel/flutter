@@ -5,10 +5,12 @@
  *  - A piece is a named piece of code (`def score`, `function valid`, `const play = (…) =>`): every code card with that
  *    name, and the earlier versions folded behind them, are its versions, oldest first. Code with no name (a loose
  *    `for` loop, a `print`) is not a piece: it stays a code card on the board.
+ *  - Pieces run together: code that calls other pieces runs with their newest definitions before it (`withPieces`).
  *  - `makesProgram` is Eric's open question (a): "a third piece, or one piece calling another". It is the one place
  *    that rule lives.
  */
 import type { BoardNode, BoardState } from '../../shared/types'
+import { langOf } from '../../shared/derive'
 import { pieceName } from '../pen/editor'
 
 export interface PieceVersion { id: string; src: string; out?: string; err?: boolean; struck?: boolean }
@@ -170,7 +172,7 @@ export function cardLine(prog: Program | null, n: BoardNode): CardLine | null {
   if (n.out != null && n.err) status = 'an error'
   else if (n.out != null) {
     const first = n.out.split('\n').find((l) => l.trim()) ?? ''
-    status = first ? 'runs → ' + (first.length > LINE_OUT ? first.slice(0, LINE_OUT - 1) + '…' : first) : 'runs'
+    status = first && first !== '(no output)' ? 'runs → ' + (first.length > LINE_OUT ? first.slice(0, LINE_OUT - 1) + '…' : first) : 'runs clean'
   }
   return { name: at.piece.name, v: at.v, status, err: !!(n.out != null && n.err) }
 }
@@ -188,4 +190,38 @@ export function runGrid(out: string): Array<{ word: string; marks: string }> | n
     rows.push({ word: m[1].toUpperCase(), marks: m[2] })
   }
   return rows.length ? rows : null
+}
+
+/** a top-level call statement (`print(…)`, `console.log(…)`, `main()`): a piece's own demo, not part of its definition */
+const TOP_CALL = /^[A-Za-z_$][\w$.]*\s*\(.*\)\s*;?\s*$/
+
+/**
+ * The source a piece runs with: the newest definitions of the pieces it calls (and the ones they call), each without
+ * its own top-level calls, then the code itself. `offset` is how many lines come before it (an error's line is given
+ * back in the code's own numbering). Pieces in another language, and the piece being edited, are left out.
+ */
+export function withPieces(st: BoardState, src: string, editing: string | null = null): { src: string; offset: number } {
+  const self = codeName(src)
+  const ed = editing ? st.nodes.get(editing) : undefined
+  const edName = ed?.src != null ? codeName(ed.src) : null
+  const lang = langOf(src)
+  const pool = new Map<string, string>()
+  for (const p of piecesOf(st)) {
+    const s = p.versions[p.v - 1].src
+    if (p.name !== self && p.name !== edName && langOf(s) === lang) pool.set(p.name, s)
+  }
+  const need: string[] = []
+  const seen = new Set<string>()
+  const visit = (s: string, own: string | null) => {
+    for (const n of callsIn(s, own, pool.keys())) {
+      if (seen.has(n)) continue
+      seen.add(n)
+      visit(pool.get(n)!, n)
+      need.push(n)
+    }
+  }
+  visit(src, self)
+  if (!need.length) return { src, offset: 0 }
+  const prefix = need.map((n) => pool.get(n)!.split('\n').filter((l) => !TOP_CALL.test(l)).join('\n').replace(/\s+$/, '')).join('\n\n') + '\n\n'
+  return { src: prefix + src, offset: prefix.split('\n').length - 1 }
 }

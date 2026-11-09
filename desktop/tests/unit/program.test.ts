@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { derive } from '../../src/shared/derive'
 import type { Op } from '../../src/shared/types'
-import { cardLine, makesProgram, programOf } from '../../src/renderer/model/program'
+import { cardLine, makesProgram, programOf, withPieces } from '../../src/renderer/model/program'
 import { placeCode, placeFix, placeVersion, type PlaceSession } from '../../src/renderer/pen/place'
 import { markup } from '../../src/renderer/render/cards'
 
@@ -113,6 +113,7 @@ describe('a board code card folds to one line once there is a program', () => {
     expect(cardLine(p, st.nodes.get('u2')!)).toEqual({ name: 'score', v: 1, status: 'runs → .GGYG', err: false })
     expect(cardLine(p, st.nodes.get('u3')!)).toEqual({ name: 'valid', v: 1, status: 'an error', err: true })
     expect(cardLine(p, st.nodes.get('u4')!)).toEqual({ name: 'play', v: 1, status: 'not run', err: false })
+    expect(cardLine(p, { ...st.nodes.get('u4')!, out: '(no output)', err: false })!.status).toBe('runs clean')
   })
 
   it('one line, a click opens its piece in the column: no code, no run or edit buttons', () => {
@@ -164,5 +165,21 @@ describe('a small fix or a new version?', () => {
     const s = start()
     s.apply({ t: 40, op: 'text', id: 'u2', text: 'Score each letter.' })
     expect(s.state.nodes.get('u2')!.src).toBe(SCORE)
+  })
+})
+
+describe('pieces run together', () => {
+  it('code that calls other pieces runs with their newest definitions first (their own demo calls left out), its error line in its own numbering', () => {
+    const st = derive([...base, idea('u2', SCORE + "\nprint(score('A', 'A'))"), idea('u3', VALID)])
+    const r = withPieces(st, PLAY, null)
+    expect(r.src.endsWith(PLAY)).toBe(true)
+    expect(r.src).toContain('def score(')
+    expect(r.src).not.toContain("print(score('A', 'A'))")
+    expect(r.src).not.toContain('def valid(')
+    expect(r.src.split('\n')[r.offset]).toBe(PLAY.split('\n')[0])
+    // nothing called: the code alone
+    expect(withPieces(st, VALID, null)).toEqual({ src: VALID, offset: 0 })
+    // the piece being edited is never prepended to itself
+    expect(withPieces(st, SCORE + '\n# v2', 'u2').offset).toBe(0)
   })
 })

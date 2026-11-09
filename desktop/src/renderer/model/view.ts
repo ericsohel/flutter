@@ -30,10 +30,12 @@ export interface DockExtent { line: number; open: number }
  * right any more: the board has the full width. Every framing (a change, its settle and re-centre, a reshape, a
  * resize, a click on a note) uses this same area, so a change made with the fold open frames once, above the fold.
  * The dock only stores what it measures (BoardStage.setDock): opening the fold never moves the camera by itself.
+ * On the left, the program column (Plan 3 Task 4b): 320 px open, 48 px as its rail, half the screen while code is
+ * written there, nothing on a board with no program (`left`).
  */
-export const keepOut = (_w: number, dock: DockExtent | null = null): KeepOut => {
+export const keepOut = (_w: number, dock: DockExtent | null = null, left = 0): KeepOut => {
   const top = dock ? Math.max(dock.line, dock.open) + DOCK_GAP : 0
-  return { top: 64, bottom: Math.max(PEN_KEEP, top), right: 0 }
+  return { top: 64, bottom: Math.max(PEN_KEEP, top), right: 0, ...(left ? { left } : {}) }
 }
 
 /** a layout result still not back after this long is given up on (a new request is queued behind it) */
@@ -60,6 +62,8 @@ function readColors(): LinkColors {
 export class BoardStage {
   /** what Flutter's dock covers at the window's bottom (measured by the dock; null before it is drawn) */
   private dock: DockExtent | null = null
+  /** the program column's width on the left (0: none) */
+  private left = 0
   readonly el: HTMLElement
   private world: HTMLElement
   private canvas: HTMLCanvasElement
@@ -167,13 +171,31 @@ export class BoardStage {
     return this.view.retargets
   }
 
+  /** the chrome's keep-out now: the top bar, the dock, the program column */
+  private ko(): KeepOut {
+    return keepOut(innerWidth, this.dock, this.left)
+  }
+
+  /**
+   * The program column's width changed (Plan 3 Task 4b: it appeared, widened while code is written, narrowed back,
+   * closed to its rail, or went away). Like the dock it is chrome: the camera moves only when its subject would be
+   * covered, then in one glide, and never against the person's hold. A change still waiting for its layout frames
+   * with this keep-out when it lands (no second glide).
+   */
+  setLeft(px: number): void {
+    if (px === this.left) return
+    this.left = px
+    if (this.session.subject.v !== this.subjectV) return
+    this.camera.chromeChanged(this.ko())
+  }
+
   /** a test hook: the camera's state, the card it frames and the visible area */
   cameraState(): CameraState {
     const c = this.camera
-    const ko = keepOut(innerWidth, this.dock)
+    const ko = this.ko()
     return {
       x: c.x, y: c.y, s: c.s, target: c.targetView, hold: c.userHold, overview: c.overviewOn, subject: this.subjectId,
-      area: { x: 0, y: ko.top, w: innerWidth - ko.right, h: innerHeight - ko.top - ko.bottom }
+      area: { x: ko.left ?? 0, y: ko.top, w: innerWidth - ko.right - (ko.left ?? 0), h: innerHeight - ko.top - ko.bottom }
     }
   }
 
@@ -193,6 +215,8 @@ export class BoardStage {
   onRun: ((id: string) => void) | null = null
   /** a code card's `edit` was clicked (the Pen opens it in the editor) */
   onEdit: ((id: string) => void) | null = null
+  /** a piece's one-line card was clicked (the program column opens that piece) */
+  onPiece: ((id: string) => void) | null = null
 
   /** ring the Pen's target */
   select(id: string | null): void {
@@ -203,7 +227,7 @@ export class BoardStage {
   lookAt(id: string): void {
     const b = this.view.cardBox(id)
     if (!b) return
-    this.camera.lookAt(b, keepOut(innerWidth, this.dock), this.session.state.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE)
+    this.camera.lookAt(b, this.ko(), this.session.state.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE)
   }
 
   /**
@@ -227,7 +251,7 @@ export class BoardStage {
     this.settling = false
     this.camera.focus(sub, {
       minScale: st.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE,
-      keepOut: keepOut(innerWidth, this.dock),
+      keepOut: this.ko(),
       board: union(cards) ?? sub,
       subject: sub,
       group: boxes(group),
@@ -387,7 +411,7 @@ export class BoardStage {
       this.settling = true
     }
     // clear of everything the dock shows (the note line, the Pen and an open fold), the same for every pass
-    const ko = keepOut(innerWidth, this.dock)
+    const ko = this.ko()
     if (!board) {
       // an empty board: back to where its problem will appear, under the Pen
       this.subjectId = null
@@ -448,6 +472,7 @@ export class BoardStage {
         return
       }
       if (id && t.closest?.('button.edit')) return void this.onEdit?.(id)
+      if (id && t.closest?.('button.piece')) return void this.onPiece?.(id)
       // `N earlier versions` opens the earlier versions inside the card, or folds them again
       if (id && t.closest?.('button.vers')) {
         this.view.toggleVersions(id)

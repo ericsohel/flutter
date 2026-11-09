@@ -386,11 +386,14 @@ test('the camera after every change: every row of the transition table, then Eri
     expect.soft(clear.bottom, 'the edited card ends above the editor').toBeLessThanOrEqual(clear.penTop)
     expect.soft(clear.top, 'the edited card is below the top bar').toBeGreaterThanOrEqual(48)
   }
-  await row('a code version: a clean run places it and the old one folds behind it (a new card)', 'any', async () => {
+  await row('a code version: a clean run, a new idea, and the old one folds behind it (a new card)', 'any', async () => {
     await page.keyboard.press('Meta+End')
     await page.keyboard.press('Enter')
     await page.keyboard.type('print(9)')
     await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    // a clean edit asks once: a small fix or a new idea (Enter: the new idea, Plan 3 Task 4b)
+    await expect(page.locator('#choice')).toBeVisible({ timeout: 10000 })
     await page.keyboard.press('Enter')
     await expect(page.locator(`.n[data-id="${ran}"]`)).toHaveCount(0, { timeout: 10000 })
   })
@@ -522,12 +525,55 @@ test('the camera after every change: every row of the transition table, then Eri
   expect.soft(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(1)
   expect.soft(Math.abs(after.s - before.s)).toBeLessThan(1e-3)
 
+  // the program column (Plan 3 Task 4b): chrome on the left. Placing the piece that makes a program is a change (its
+  // card the subject, framed clear of the column); widening, narrowing, closing to the rail and reopening move the
+  // camera only when the subject would be covered, then in one glide
+  const left = () => page.evaluate(() => window.__test!.camera().area.x)
+  const colW = (w: number) => expect.poll(() => page.evaluate(() => Math.round(document.getElementById('column')?.getBoundingClientRect().width ?? 0)), { timeout: 4000 }).toBe(w)
+  await page.locator('.n[data-id="P"]').click()
+  await page.locator('#pen').fill('def step(node):\n    return node.next')
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect(page.locator('#column')).toHaveCount(0)
+  await waitForRest(page)
+  await row('the column appears: placing the piece that makes a program slides it in (its card the subject, clear of the column)', 'any', async () => {
+    await page.locator('#pen').fill('def meet(head):\n    return step(step(head))')
+    await expect(page.locator('#flag')).toBeVisible()
+    await page.keyboard.press('Meta+Shift+Enter')
+    await expect(page.locator('#column')).toBeVisible()
+    await colW(320)
+  })
+  expect.soft(await left(), 'the column keeps out 320 px').toBe(320)
+  await row('writing widens the column to half the screen (code typed in the Pen hands off): one glide only if the subject would be covered', 'any', async () => {
+    await page.locator('#pen').fill('def gap(a, b):')
+    await expect(page.locator('#column .codebox')).toBeVisible()
+    await colW(W / 2)
+  })
+  expect.soft(await left(), 'writing keeps out half the screen').toBe(W / 2)
+  await row('writing ends (Esc): the column narrows back to 320 px: no camera move', 'still', async () => {
+    await page.keyboard.press('Escape')
+    await colW(320)
+  })
+  await row('close the column to its rail: no camera move', 'still', async () => {
+    await page.locator('#column .hd .close').click()
+    await expect(page.locator('#rail')).toBeVisible()
+    await colW(48)
+  })
+  expect.soft(await left(), 'the rail keeps out 48 px').toBe(48)
+  await row('reopen it from the rail: 320 px, one glide only if the subject would be covered', 'any', async () => {
+    await page.locator('#rail .rn').first().click()
+    await colW(320)
+  })
+
   // a new problem, and undo back to an empty board
   await row('new problem: as open (an empty board)', 'any', async () => {
     await page.click('#bNew')
     await page.waitForSelector('.penwrap[data-ready="1"]')
   }, false)
   await row('write the problem', 'any', () => write(page, 'Why does a ball thrown up take as long to rise as to fall?'))
+  await row('a board with no code: no column, no rail, the full width (no camera move)', 'still', async () => {
+    await expect(page.locator('#column')).toHaveCount(0)
+  })
+  expect.soft(await left(), 'a board with no code keeps nothing out on the left').toBe(0)
   await row('undo to an empty board: the Pen area, scale ≤ 1', 'any', () => menu(app, 'undo'), false)
   const home = await page.evaluate(() => {
     const c = window.__test!.camera()

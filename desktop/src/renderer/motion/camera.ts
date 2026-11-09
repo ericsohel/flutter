@@ -22,6 +22,8 @@ export interface KeepOut {
   top: number
   bottom: number
   right: number
+  /** the program column (Plan 3 Task 4b); none when absent */
+  left?: number
 }
 /**
  * Why the camera is asked to frame: it decides who may move it.
@@ -231,6 +233,20 @@ export class Camera {
     this.lt[0] = this.l[0]
   }
 
+  /**
+   * The chrome changed (the program column opened, widened, narrowed or closed): later framings use `keepOut`. No move
+   * unless the latest focus's subject would be covered, then one glide that frames it again; never against the
+   * person's hold or in overview.
+   */
+  chromeChanged(keepOut: KeepOut): void {
+    if (!this.last) return
+    this.last = { box: this.last.box, opts: { ...this.last.opts, keepOut } }
+    if (this.inOverview || this.userHold) return
+    const { box, opts } = this.last
+    if (this.visible(opts.subject ?? box, this.targetView, keepOut, 0)) return
+    this.frame(box, { ...opts, cause: 'auto' })
+  }
+
   /** double-click empty space or ⌘0: the camera takes over again and frames the latest focus */
   recentre(): void {
     this.userHold = false
@@ -386,7 +402,8 @@ export class Camera {
   }
 
   private area(ko: KeepOut): Box {
-    return { x: 0, y: ko.top, w: Math.max(1, this.vw - ko.right), h: Math.max(1, this.vh - ko.top - ko.bottom) }
+    const l = ko.left ?? 0
+    return { x: l, y: ko.top, w: Math.max(1, this.vw - ko.right - l), h: Math.max(1, this.vh - ko.top - ko.bottom) }
   }
 
   /** how far box b's centre sits from the visible area's centre in view v (screen px, the larger axis) */

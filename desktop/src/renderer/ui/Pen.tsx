@@ -16,13 +16,19 @@
  *    step; Redo right after a text undo redoes the text, even when that undo emptied the Pen. Off macOS, Chromium may handle Ctrl+Z in a text field before the menu sees it, so a keydown handler takes
  *    Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y itself (by key code, any layout) and the menu's echo just after is ignored.
  * `typeInto` types a line into the mounted Pen for the replay player.
+ *
+ * Once the board's code is a program (Plan 3 Task 4b) the Pen never opens its editor: code typed here, ⌘E, a tucked
+ * draft and a card's `edit` hand off to the program column (`onHandOff`), which widens to half the screen while it is
+ * written; the slim line says where it went. Never an editor in both places.
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { BoardState } from '../../shared/types'
 import type { BoardSession } from '../model/session'
 import type { Agents } from '../agents/agents'
-import { place, placeCode, placeVersion } from '../pen/place'
+import { place, placeCode, placeFix, placeVersion } from '../pen/place'
+import { programOf } from '../model/program'
+import { columnEditor } from './columnControl'
 import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
 import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
@@ -30,7 +36,7 @@ import { autoFig } from '../render/figs'
 import { figHTML } from '../render/rich'
 import { pieceName, placedSource } from '../pen/editor'
 import { runOut, type EditorRun } from '../pen/runcode'
-import { CodeBox, PEN_RUN, type CodeBoxHandle } from './CodeBox'
+import { CodeBox, PEN_RUN, type CodeBoxHandle, type PlaceMode } from './CodeBox'
 
 export { onLabel }
 
@@ -87,6 +93,10 @@ interface Props {
   dock?: React.ReactNode
   /** the editor opened on a code card (its id), or closed (null): the camera frames that card clear of the editor */
   onEditing?(id: string | null): void
+  /** the board's code is a program: code goes to the column (its source, the card it edits, its last run) */
+  onHandOff?(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void
+  /** the piece being written in the program column, if any (the slim line says so) */
+  writingLeft?: string | null
 }
 
 /** the editor's draft: its code, the card it edits, and its last run; `open` while the editor shows */
@@ -95,7 +105,7 @@ const NO_DRAFT: Draft = { src: '', editing: null, run: null, open: false, key: 0
 
 const partsHTML = (ps: Part[]) => ps.map((p, i) => <span key={i} className={p.c ?? undefined}>{p.t}</span>)
 
-export function Pen({ session, ready, target, onTarget, agents, dock, onEditing }: Props) {
+export function Pen({ session, ready, target, onTarget, agents, dock, onEditing, onHandOff, writingLeft }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   /** a kind set by the replay (typeInto), never by the person: the line is read afresh as they type */
   const kindManual = useRef<PenKind | null>(null)
@@ -128,8 +138,16 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing 
   }, [])
   useLayoutEffect(() => { sync() }, [sync])
 
-  /** the editor opens (`src`: its code; `editing`: the card it edits), in one widening of the Pen */
+  const handOff = useRef(onHandOff)
+  handOff.current = onHandOff
+  /** the editor opens (`src`: its code; `editing`: the card it edits), in one widening of the Pen; on a board whose
+   *  code is a program it opens in the column instead (the Pen keeps nothing: never an editor in both places) */
   const openEditor = (src: string, editing: string | null = null, run: Draft['run'] = null, sync_ = false) => {
+    if (handOff.current && programOf(session.state)) {
+      if (draftRef.current.open || draftRef.current.src) setDraft({ ...NO_DRAFT, key: draftRef.current.key + 1 })
+      handOff.current(src, editing, run)
+      return
+    }
     const d = { src, editing, run, open: true, key: draftRef.current.key + 1 }
     if (sync_) flushSync(() => setDraft(d))
     else setDraft(d)
@@ -230,7 +248,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing 
   }
 
   /** the editor places its code: a new version of the card it edits, else a code card on the target */
-  const placeFromEditor = (src: string, run: EditorRun | null) => {
+  const placeFromEditor = (src: string, run: EditorRun | null, mode: PlaceMode) => {
     if (!session.boardId) return
     if (session.ephemeral || session.playing) return setFlash('This demo board is not saved. Go back to your board to write.')
     const out = run ? runOut(run) : null
@@ -238,7 +256,10 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing 
     const old = ed ? session.state.nodes.get(ed) : undefined
     setFlash(null)
     setLastPlace(null)
-    if (old && old.vis && old.src != null) placeVersion(session, src, old.id, out)
+    if (old && old.vis && old.src != null) {
+      if (mode === 'fix') placeFix(session, src, old.id, out)
+      else placeVersion(session, src, old.id, out)
+    }
     else {
       const r = placeCode(session, src, validTarget(session.state, targetRef.current), out)
       onTarget(r.target)
@@ -305,7 +326,8 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing 
     const route = (cmd: 'undo' | 'redo') => {
       const el = ta.current
       const a = document.activeElement
-      const ed = box.current?.editor
+      // the Pen's editor, or the program column's (only one is ever open)
+      const ed = box.current?.editor ?? columnEditor()
       if (ed && ed.hasFocus && (ed.value || (cmd === 'redo' && ed.canRedo))) {
         if (cmd === 'undo') ed.undo()
         else ed.redo()
@@ -361,7 +383,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing 
         sync()
         if (kind === 'attempt' && (looksLikeCode(text) || text.includes('\n'))) {
           openEditor('', null, null, true)
-          const ed = box.current?.editor
+          const ed = box.current?.editor ?? columnEditor()
           if (!ed) throw new Error('The editor is not mounted')
           await typeText(text, (v) => ed.set(v), { signal, ...(sleep ? { sleep } : {}) })
           return
@@ -402,6 +424,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing 
   let line: React.ReactNode = null
   let enter = false
   if (flash) line = <span className="say">{flash}</span>
+  else if (writingLeft && !value.trim()) line = <span className="say">→ writing <b className="m">{writingLeft}</b> in the program on the left</span>
   else if (!code) {
     if (moved && movedTo)
       line = (

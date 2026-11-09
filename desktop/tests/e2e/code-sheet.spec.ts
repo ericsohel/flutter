@@ -137,6 +137,8 @@ test('the Pen and editor review sheet', async () => {
   await page.keyboard.press('Meta+End')
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
+  await expect(page.locator('#choice')).toBeVisible({ timeout: 10000 })
+  await page.keyboard.press('Enter')
   await expect(page.locator(`.n[data-id="${v1}"]`)).toHaveCount(0, { timeout: 10000 })
   await page.locator('.n.card.code button.vers').click()
   await expect(page.locator('.n.card.code .vlist .v')).toHaveCount(1)
