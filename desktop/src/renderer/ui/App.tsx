@@ -47,6 +47,8 @@ export function App() {
   const [status, setStatus] = useState<AgentsStatus>({ online: true, thinking: false })
   const [demo, setDemo] = useState<DemoState>('off')
   const [demoTitle, setDemoTitle] = useState(TWO_SUM_TITLE)
+  // the open board's problem: the top bar's title
+  const [boardTitle, setBoardTitle] = useState<string | null>(null)
   const demoTitleRef = useRef(demoTitle)
   demoTitleRef.current = demoTitle
   // the piece being written in the program column (Plan 3 Task 4b), for the Pen's slim line
@@ -107,6 +109,7 @@ export function App() {
     // a closed, undone or folded target hands the Pen to the nearest question that can still take writing
     const offTarget = session.onChange((st) => {
       setTarget((t) => validTarget(st, t))
+      setBoardTitle(st.nodes.get('P')?.text ?? null)
       setReady(session.boardId !== null)
     })
     // click a question (or a card on it) to write on it
@@ -293,7 +296,7 @@ export function App() {
     <main className="app">
       {ready && (
         <TopBar
-          demo={demo} demoTitle={demoTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList}
+          demo={demo} demoTitle={demoTitle} boardTitle={boardTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList}
           online={status.online} onHint={agents ? () => agents.hint(target) : undefined}
           theme={theme} onTheme={() => session?.setTheme(theme === 'dark' ? 'light' : 'dark')}
         />

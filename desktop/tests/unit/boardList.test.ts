@@ -51,3 +51,16 @@ describe('the trash', () => {
     expect(daysLeft(now - 10 * DAY - 1, now)).toBe('20 days left')
   })
 })
+
+describe('the top bar\'s title', () => {
+  it('the TopBar title shows the board title (its problem, on one line), not "Flutter" (P1 L136)', async () => {
+    const { topTitle } = await import('../../src/renderer/ui/boards')
+    expect(topTitle('off', 'Two Sum demo', 'Why is the  sky\nblue, and $x^2$?')).toBe('Why is the sky blue, and x^2?')
+    // a new board with no problem yet
+    expect(topTitle('off', 'Two Sum demo', null)).toBe('Flutter')
+    expect(topTitle('off', 'Two Sum demo', '   ')).toBe('Flutter')
+    // the demo and a played recording say what plays
+    expect(topTitle('playing', 'Two Sum demo', 'Given an array…')).toBe('Flutter · Two Sum demo')
+    expect(topTitle('done', 'Two Sum demo', null)).toBe('Flutter · Two Sum demo')
+  })
+})

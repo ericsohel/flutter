@@ -30,6 +30,13 @@ export function daysLeft(deleted: number, now: number = Date.now(), keep = 30): 
   return left <= 0 ? 'goes today' : left === 1 ? '1 day left' : left + ' days left'
 }
 
+/** the top bar's title: the board's own (its problem on one line), "Flutter" before it has one; the demo or a
+ *  played recording says what plays */
+export function topTitle(demo: 'off' | 'playing' | 'paused' | 'done', demoTitle: string, problem: string | null): string {
+  if (demo !== 'off') return 'Flutter · ' + demoTitle
+  return problem && problem.trim() ? shownTitle(problem) : 'Flutter'
+}
+
 /** where the Pen resumes on a restored board: the question the newest card went on (or the newest question) */
 export function lastTarget(st: BoardState): string {
   for (let i = st.order.length - 1; i >= 0; i--) {

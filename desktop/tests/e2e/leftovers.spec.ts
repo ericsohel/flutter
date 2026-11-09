@@ -294,3 +294,17 @@ test('delete a board asks first and moves it to a 30-day trash', async () => {
   await again.close()
   rmSync(profile, { recursive: true, force: true })
 })
+
+test('the TopBar title shows the board title', async () => {
+  const { page, errors, close } = await open()
+  await page.click('#bNewBoard')
+  await page.waitForSelector('.penwrap[data-ready="1"]')
+  await expect(page.locator('#title')).toHaveText('Flutter')
+  await write(page, 'Why does a  ball thrown up take as long to rise as to fall?')
+  await expect(page.locator('#title')).toHaveText('Why does a ball thrown up take as long to rise as to fall?')
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-8').ops.slice(0, 6))
+  const p = (fixture('run-8').ops.find((o) => o.op === 'problem') as { text: string }).text.replace(/\s+/g, ' ').trim()
+  await expect(page.locator('#title')).toHaveText(p)
+  expect(errors).toEqual([])
+  await close()
+})
