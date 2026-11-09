@@ -3,7 +3,7 @@ import type { BoardMeta } from '../../shared/api'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, titleOf, type SaveIssue, type SaveState } from '../model/session'
 import { exportRefusal, recordingOf } from '../../shared/recording'
-import { Pen, clearPen, editCode, typeInto, validTarget } from './Pen'
+import { Pen, clearPen, editCode, penHolds, penSay, penTuck, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
 import { PerfOverlay } from './PerfOverlay'
@@ -14,10 +14,12 @@ import { Agents, type AgentsStatus } from '../agents/agents'
 import { CodeRuns } from '../model/runs'
 import { Dock } from './Dock'
 import { Column } from './Column'
-import { columnShow, columnWrite } from './columnControl'
+import { columnHeld, columnShow, columnTuck, columnWrite, columnWriting, penEditorOpen } from './columnControl'
+import { ESC_CODE, ESC_WORDS, closeClaim, escAction, escClaimed } from './esc'
+import type { MenuCommand } from '../../shared/api'
 import { withPieces } from '../model/program'
 import { prewarmEditor } from '../pen/editor'
-import { applyTheme, useEffectiveTheme } from './theme'
+import { applyTheme } from './theme'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -231,7 +233,6 @@ export function App() {
   const restoreBoard = (id: string) => {
     window.flutter.store.restoreBoard(id).then(loadList, (e) => console.error('Flutter could not restore the board:', e))
   }
-  const theme = useEffectiveTheme(session)
   const stopDemo = () => {
     run.current?.abort()
     run.current = null
@@ -307,13 +308,62 @@ export function App() {
     else if (to === 'new') newBoard()
     else toList()
   }
+  // the app menu (File › New Problem, Open Two Sum Demo, Boards…; View › Theme; Help › Ask Flutter for a Hint) and
+  // Esc (ui/esc.ts): the latest closures, heard by listeners set once
+  const onMenu = (cmd: MenuCommand) => {
+    if (!session) return
+    if (cmd === 'new') return newBoard()
+    if (cmd === 'demo') return void replay()
+    if (!ready) return
+    if (cmd === 'boards') return toList()
+    if (cmd === 'theme-light') return session.setTheme('light')
+    if (cmd === 'theme-dark') return session.setTheme('dark')
+    if (cmd === 'theme-system') return session.setTheme(null)
+    if (cmd === 'hint' && demo === 'off' && !session.ephemeral && !session.playing) agents?.hint(validTarget(session.state, target))
+  }
+  const onEsc = (): boolean => {
+    if (!session) return false
+    const held = penHolds()
+    const act = escAction({
+      board: ready,
+      demo: demo !== 'off' || session.ephemeral,
+      editor: penEditorOpen() || columnWriting(),
+      claimed: escClaimed(),
+      overview: !!stage?.cameraState().overview,
+      words: held.words,
+      tucked: held.tucked || columnHeld()
+    })
+    if (act === 'none') return false
+    if (act === 'editor') { if (!penTuck()) columnTuck() }
+    else if (act === 'claim') closeClaim()
+    else if (act === 'overview') stage?.overview(false)
+    else if (act === 'stay-words') penSay(ESC_WORDS)
+    else if (act === 'stay-code') penSay(ESC_CODE)
+    else toList()
+    return true
+  }
+  const keys = useRef({ onMenu, onEsc })
+  keys.current = { onMenu, onEsc }
+  useEffect(() => {
+    const off = window.flutter.onMenu((cmd) => keys.current.onMenu(cmd))
+    // an editor's own Esc (CodeMirror's keymap) has already run on its way here, and prevented the default
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (keys.current.onEsc()) e.preventDefault()
+    }
+    addEventListener('keydown', onKey)
+    return () => { off(); removeEventListener('keydown', onKey) }
+  }, [])
+  // the menu enables the board's items (Boards…, Theme, the hint) for what shows
+  useEffect(() => {
+    try { window.flutter.setMenuWhere(!ready ? 'list' : demo !== 'off' || session?.ephemeral ? 'demo' : 'own') } catch (e) { console.error('Flutter could not set the menu:', e) }
+  }, [ready, demo, session, boardTitle])
   return (
     <main className="app">
       {ready && (
         <TopBar
-          demo={demo} demoTitle={demoTitle} boardTitle={boardTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()} onNew={newBoard} onBoards={toList}
-          online={status.online} onHint={agents ? () => agents.hint(target) : undefined}
-          theme={theme} onTheme={() => session?.setTheme(theme === 'dark' ? 'light' : 'dark')}
+          demo={demo} demoTitle={demoTitle} boardTitle={boardTitle} onReplay={() => void replay()} onToggle={toggle} onBack={() => void back()}
+          online={status.online}
         />
       )}
       {/* the stage mounts here, outside React's children */}

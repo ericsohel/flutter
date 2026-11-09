@@ -240,6 +240,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
         flushSync(() => setWriting({ key: ++keyRef.current, src, editing, run, cursor }))
       },
       writing: () => !!writingRef.current,
+      held: () => tuckedRef.current.length > 0,
       tuck: () => {
         const w = liveWriting()
         if (!w) return false

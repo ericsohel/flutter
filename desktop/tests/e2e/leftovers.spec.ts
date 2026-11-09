@@ -108,7 +108,7 @@ test('View › Overview (⌘\\) glides out to the whole board and back; a pinch 
   expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(1)
   expect(after.s).toBeCloseTo(before.s, 3)
   // on the board list the key does nothing
-  await page.click('#bBoards')
+  await menu(app, 'boards')
   await page.waitForSelector('#boards')
   await menu(app, 'overview')
   expect((await page.evaluate(() => window.__test!.camera())).overview).toBe(false)
@@ -138,7 +138,7 @@ test('File › Export Recording… writes the open board as {title, ops}, withou
   expect(rec.ops.slice(0, 12).map((o) => o.op)).toEqual(fixture('run-2').ops.slice(0, 12).map((o) => o.op))
   // on the board list there is nothing to export
   rmSync(out)
-  await page.click('#bBoards')
+  await menu(app, 'boards')
   await page.waitForSelector('#boards')
   await menu(app, 'export-recording')
   await page.waitForTimeout(300)
@@ -168,7 +168,7 @@ test('File › Open Recording… plays a recording onto a new board of one\'s ow
   expect(boards).toHaveLength(1)
   await write(page, 'My own line after the recording')
   await expect.poll(() => ids(page).then((x) => x.length)).toBe(all.length + 1)
-  await page.click('#bBoards')
+  await menu(app, 'boards')
   await page.click(`#boards button.board[data-id="${boards[0].id}"]`)
   await expect.poll(() => ids(page).then((x) => x.length)).toBe(all.length + 1)
   // a file that is not a recording: refused, nothing opens
@@ -209,11 +209,11 @@ test('replay run-8, then type: no id collision', async () => {
 })
 
 test('My board after a demo from an unsaved board opens a fresh board, not the list', async () => {
-  const { page, errors, close } = await open()
+  const { app, page, errors, close } = await open()
   await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await page.evaluate(() => { window.__test!.demoSpeed = 20; window.__test!.demoOps = 6 })
-  await page.click('#bRe')
+  await menu(app, 'open-demo')
   await expect(page.locator('#bBack')).toBeVisible()
   await page.click('#bBack')
   await expect(page.locator('#boards')).toHaveCount(0)
@@ -255,10 +255,10 @@ test('redo does not count as new for the camera hold', async () => {
 test('delete a board asks first and moves it to a 30-day trash', async () => {
   // one profile for both launches (a launch given a profile leaves it in place)
   const profile = mkdtempSync(path.join(tmpdir(), 'flutter-test-'))
-  const { page, errors, close } = await open({}, profile)
+  const { app, page, errors, close } = await open({}, profile)
   await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-2').ops.slice(0, 10))
   await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-8').ops.slice(0, 10))
-  await page.click('#bBoards')
+  await menu(app, 'boards')
   await expect(page.locator('#boards button.board')).toHaveCount(2)
   const [keep, gone] = await page.evaluate(() => window.flutter.store.listBoards().then((b) => b.map((x) => x.id)))
   // delete asks first: "Keep it" keeps it

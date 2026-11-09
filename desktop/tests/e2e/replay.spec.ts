@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { derive } from '../../src/shared/derive'
@@ -35,7 +35,7 @@ const rec = twoSum.ops as unknown as Op[]
 const visible = (ops: Op[]) => [...derive(ops).nodes.values()].filter((n) => n.vis).length
 
 test('Replay demo at speed 20 finishes with no console errors, on the same board as the recording derives to, unsaved', async () => {
-  const { page, errors, close } = await launch(20)
+  const { app, page, errors, close } = await launch(20)
   const before = await page.evaluate(() => window.flutter.store.listBoards().then((b) => b.length))
   // every card that gets drawn at any time during the replay
   await page.evaluate(() => {
@@ -45,7 +45,7 @@ test('Replay demo at speed 20 finishes with no console errors, on the same board
       for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement && n.dataset.id) seen.add(n.dataset.id)
     }).observe(document.getElementById('world')!, { childList: true })
   })
-  await page.click('#bRe')
+  await menuClick(app, 'open-demo')
   await expect(page.locator('#bPlay')).toHaveText('Pause')
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
@@ -64,7 +64,7 @@ test('Replay demo at speed 20 finishes with no console errors, on the same board
 
 test('Undo works on a replayed board once it has finished (a step at a time)', async () => {
   const { app, page, close } = await launch(40)
-  await page.click('#bRe')
+  await menuClick(app, 'open-demo')
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   const n0 = await page.locator('.n').count()
@@ -78,7 +78,7 @@ type Sample = [number, number, number, number, number] // frame time (ms), centr
 
 /** Motion of every card (its centre: the transform anchors the centre, so a resize moves nothing) while the demo plays. */
 async function motion(speed: number, ops?: number) {
-  const { page, errors, close } = await launch(speed)
+  const { app, page, errors, close } = await launch(speed)
   if (ops) await page.evaluate((n) => { window.__test!.demoOps = n }, ops)
   await page.evaluate(() => {
     const w = window as unknown as { __s: Record<string, Sample[]>; __stop: boolean }
@@ -95,7 +95,7 @@ async function motion(speed: number, ops?: number) {
     }
     requestAnimationFrame(frame)
   })
-  await page.click('#bRe')
+  await menuClick(app, 'open-demo')
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 140000 })
   await waitForRest(page)
   const { samples, retargets } = await page.evaluate(() => {
@@ -182,8 +182,8 @@ test('the whole Two Sum demo at speed 2: cards move smoothly: bounded velocity c
 })
 
 test('a card that changes size does not move: the centre stays put', async () => {
-  const { page, close } = await launch(40)
-  await page.click('#bRe')
+  const { app, page, close } = await launch(40)
+  await menuClick(app, 'open-demo')
   await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
   await waitForRest(page)
   const hop = await page.evaluate(async () => {
@@ -204,9 +204,9 @@ test('a card that changes size does not move: the centre stays put', async () =>
 
 test('pressing Replay demo twice quickly: undo stays blocked while the second run plays, and the camera follows its cards', async () => {
   const { app, page, errors, close } = await launch(10)
-  await page.click('#bRe')
+  await menuClick(app, 'open-demo')
   await page.waitForFunction(() => document.querySelectorAll('.n').length >= 3, null, { timeout: 30000 })
-  await page.click('#bRe')
+  await page.click('#bRe') // the demo's own Replay
   await page.waitForTimeout(300) // the first run's abort has settled by now
   const count = () => page.locator('.n').count()
   const n0 = await count()
@@ -228,8 +228,8 @@ test('pressing Replay demo twice quickly: undo stays blocked while the second ru
 })
 
 test('Pause stops new ops within 200 ms, Play goes on', async () => {
-  const { page, close } = await launch(4)
-  await page.click('#bRe')
+  const { app, page, close } = await launch(4)
+  await menuClick(app, 'open-demo')
   await page.waitForFunction(() => document.querySelectorAll('.n').length >= 2, null, { timeout: 30000 })
   await page.click('#bPlay')
   await expect(page.locator('#bPlay')).toHaveText('Play')

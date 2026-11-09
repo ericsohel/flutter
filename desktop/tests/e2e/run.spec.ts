@@ -10,7 +10,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 
 test.setTimeout(120000)
 
@@ -91,11 +91,11 @@ test('code cards run on python3 and JavaScript: ▶ run, running…, the output,
   const s = await code(page, 'import time\ntime.sleep(3)\nprint("late")')
   await card(page, s).locator('button.run').click()
   await expect(card(page, s).locator('.out')).toHaveText('running…')
-  await page.click('#bNew')
+  await menuClick(app, 'new-problem')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await page.waitForTimeout(3500)
   await expect(page.locator('.n')).toHaveCount(0)
-  await page.click('#bBoards')
+  await menuClick(app, 'boards')
   await page.locator('button.board').filter({ hasText: 'square numbers' }).click()
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await expect(card(page, s)).toHaveCount(1)

@@ -1,6 +1,10 @@
 import type { BoardState, StoredOp } from './types'
 import type { Recording } from './recording'
 
+/** the app menu's commands the page carries out (main/menu.ts sends them as `menu:cmd`) */
+export const MENU_COMMANDS = ['new', 'demo', 'boards', 'theme-light', 'theme-dark', 'theme-system', 'hint'] as const
+export type MenuCommand = (typeof MENU_COMMANDS)[number]
+
 /** a board's own theme; null: it follows the system */
 export type Theme = 'light' | 'dark'
 export interface BoardMeta { id: string; title: string; created: number; updated: number; theme: Theme | null }
@@ -83,6 +87,10 @@ export interface FlutterApi extends FlutterRunApi {
   test: boolean
   /** the theme now showing (a board's own; null: the system's): main sets the OS theme and the window's background */
   setWindowTheme(theme: Theme | null): void
+  /** what the window shows (the board list, an own board, the demo): main enables the menu's board items for it */
+  setMenuWhere(where: 'list' | 'own' | 'demo'): void
+  /** File › New Problem / Open Two Sum Demo / Boards…, View › Theme, Help › Ask Flutter for a Hint; returns an unsubscribe */
+  onMenu(fn: (cmd: MenuCommand) => void): () => void
   /** Edit › Undo / Redo (⌘Z / ⇧⌘Z) from the app menu; returns an unsubscribe */
   onEdit(fn: (cmd: 'undo' | 'redo') => void): () => void
   /** View › Performance Overlay (⌥⌘P); returns an unsubscribe */

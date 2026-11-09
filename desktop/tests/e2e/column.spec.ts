@@ -9,7 +9,7 @@
  *  - closed, the column is a 48 px rail of piece names; a board with no code has nothing on the left.
  */
 import { test, expect, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 
 test.setTimeout(120000)
 
@@ -244,7 +244,7 @@ test('the red pen in the column: a check from the learner\'s counter fails on a 
 })
 
 test('closing the column makes the rail of piece names; a click reopens it at that piece; a board with no code has no rail', async () => {
-  const { page, errors, close } = await launch()
+  const { app, page, errors, close } = await launch()
   await twoPieces(page)
   await piece(page, PLAY)
   await page.keyboard.press('Meta+Shift+Enter')
@@ -264,7 +264,7 @@ test('closing the column makes the rail of piece names; a click reopens it at th
   const board = await page.evaluate(() => document.title)
 
   // a board with no code: nothing on the left, the full width for the board
-  await page.click('#bNew')
+  await menuClick(app, 'new-problem')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await write(page, 'Why does a ball take as long to rise as to fall?')
   await write(page, 'The speed going up mirrors the speed coming down')
@@ -273,7 +273,7 @@ test('closing the column makes the rail of piece names; a click reopens it at th
   expect(await areaX(page)).toBe(0)
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.penwrap')!).getPropertyValue('--colw').trim())).toBe('0px')
   // back to the Wordle board: its rail, as it was left
-  await page.click('#bBoards')
+  await menuClick(app, 'boards')
   await page.locator('button.board').filter({ hasText: 'Build Wordle' }).click()
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await expect(page.locator('#rail')).toBeVisible()

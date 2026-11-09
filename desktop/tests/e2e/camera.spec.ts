@@ -11,7 +11,7 @@
  * test-results/camera-walk.mp4 and writes test-results/camera-walk.txt (each row's time in the clip).
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -259,7 +259,7 @@ test('the camera after every change: every row of the transition table, then Eri
   await waitForRest(page)
 
   await row('open a board (from the board list): its newest card\'s group, the whole board if it fits', 'any', async () => {
-    await page.click('#bBoards')
+    await menuClick(app, 'boards')
     await page.locator('button.board').filter({ hasText: 'n(n+1)/2' }).click()
     await page.waitForSelector('.penwrap[data-ready="1"]')
   })
@@ -267,7 +267,7 @@ test('the camera after every change: every row of the transition table, then Eri
   expect.soft(outside(opened), 'the small board is shown whole').toEqual([])
 
   await row('switch board: as open', 'any', async () => {
-    await page.click('#bBoards')
+    await menuClick(app, 'boards')
     await page.locator('button.board').filter({ hasText: 'linked list' }).click()
     await page.waitForSelector('.penwrap[data-ready="1"]')
   })
@@ -578,7 +578,7 @@ test('the camera after every change: every row of the transition table, then Eri
 
   // a new problem, and undo back to an empty board
   await row('new problem: as open (an empty board)', 'any', async () => {
-    await page.click('#bNew')
+    await menuClick(app, 'new-problem')
     await page.waitForSelector('.penwrap[data-ready="1"]')
   }, false)
   await row('write the problem', 'any', () => write(page, 'Why does a ball thrown up take as long to rise as to fall?'))

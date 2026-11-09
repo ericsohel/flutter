@@ -6,7 +6,7 @@
  * Only with THEME_SHEET=1 (it is a picture, not a test): writes review/themes.png.
  */
 import { test, expect, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
@@ -67,8 +67,8 @@ test('the themes review sheet', async () => {
   await expect(page.locator('.n[data-id="u4"]')).toBeVisible()
   await page.waitForTimeout(1800)
   const light = await shoot(page)
-  await page.click('#bTheme')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
+  await menuClick(app, 'theme-dark')
+  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark')
   await page.waitForTimeout(1200)
   const dark = await shoot(page)
 
@@ -92,7 +92,7 @@ test('the themes review sheet', async () => {
       #__sheet figcaption{font:500 12px var(--sans);color:var(--ink3);margin-top:6px;text-transform:uppercase;letter-spacing:.08em}
       #__sheet .st.small .pair{display:grid;grid-template-columns:auto auto;justify-content:start}#__sheet .st.small img{width:auto;max-width:100%}
     </style><h1>One board, light and dark</h1>
-    <p class="lede">Each board keeps its own theme: the Dark / Light button sits in the top bar, the list and new boards follow the Mac. The window under the page takes the same paper, so nothing flashes. Both sides are the real app, with the same board: the dock, an example, a drawing card, a code card and a red pen.</p>
+    <p class="lede">Each board keeps its own theme: View › Theme sets it (Light, Dark or Match System), the list and new boards follow the Mac. The window under the page takes the same paper, so nothing flashes. Both sides are the real app, with the same board: the dock, an example, a drawing card, a code card and a red pen.</p>
     ${row(1, 'The whole board', 'The same board in both themes. Ink, rules, links, the fog and the red all come from the same tokens, so they are the same colours seen the other way round.', light.full, dark.full)}
     ${row(2, 'The dock and the Pen', 'Flutter\'s line, the red pen\'s question and the Pen, at true size.', light.dock, dark.dock).replace('class="st"', 'class="st small"')}
     ${row(3, 'Drawing and code', 'The highlighted cell is only a heavier stroke in light; in dark it is also lightly filled, so it still stands out. The code keeps its quiet colours and the red pen underlines the line in red.', light.cards, dark.cards).replace('class="st"', 'class="st small"')}`

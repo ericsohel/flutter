@@ -43,3 +43,10 @@ export async function launchApp(
     }
   }
 }
+
+/** click an app menu item by its id (main/menu.ts), as the person would from the menu bar */
+export const menuClick = (app: ElectronApplication, id: string): Promise<void> =>
+  app.evaluate(({ Menu }, id) => { Menu.getApplicationMenu()!.getMenuItemById(id)!.click() }, id)
+/** an app menu item's checked and enabled state */
+export const menuItem = (app: ElectronApplication, id: string): Promise<{ checked: boolean; enabled: boolean }> =>
+  app.evaluate(({ Menu }, id) => { const i = Menu.getApplicationMenu()!.getMenuItemById(id)!; return { checked: i.checked, enabled: i.enabled } }, id)

@@ -80,7 +80,7 @@ test.describe('packaged Flutter.app', () => {
     await page.click('#bNewBoard')
     await page.waitForSelector('.penwrap[data-ready="1"]')
     await page.evaluate(() => { window.__test!.demoSpeed = 20 })
-    await page.click('#bRe')
+    await app.evaluate(({ Menu }) => { Menu.getApplicationMenu()!.getMenuItemById('open-demo')!.click() })
     await expect(page.locator('#bPlay')).toHaveText('Pause')
     await page.waitForSelector('#bPlay', { state: 'detached', timeout: 90000 })
     await waitForRest(page)

@@ -19,6 +19,8 @@ export interface ColumnControl {
   tuck(): boolean
   /** keep a draft among the column's tucked ones (code the Pen would otherwise drop) */
   keep(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void
+  /** drafts tucked in the column, not placed */
+  held(): boolean
   /** stop writing and drop the tucked drafts (the replay: a played line is placed, nothing of it stays open) */
   end(): void
 }
@@ -54,6 +56,9 @@ export function columnTuck(): boolean {
 }
 export function columnKeep(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void {
   control?.keep(src, editing, run)
+}
+export function columnHeld(): boolean {
+  return control?.held() ?? false
 }
 export function columnEnd(): void {
   control?.end()

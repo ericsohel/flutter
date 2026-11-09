@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 
 async function waitForRest(page: Page): Promise<void> {
   // two frames first: a change made just now has not yet cleared a data-rest="1" left from before it
@@ -272,7 +272,7 @@ test('switching boards resets the Pen: the draft and its words do not carry over
   await page.keyboard.type('half a thought')
   await expect(page.locator('#lands')).toContainText('lands as – observation')
   // "Your own problem": another board, the Pen stays shown
-  await page.click('#bNew')
+  await menuClick(app, 'new-problem')
   await expect(page.locator('.n.problem')).toHaveCount(0)
   await expect(pen(page)).toHaveValue('')
   await expect(page.locator('#lands')).toHaveCount(0)

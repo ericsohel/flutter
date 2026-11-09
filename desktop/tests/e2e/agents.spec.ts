@@ -13,7 +13,7 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 
 test.setTimeout(120000)
 
@@ -114,13 +114,13 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   // a new problem while the Scribe reads a line: nothing lands, on the new board or the old one
   await write(page, 'switching wins two times out of three')
   const left = await tidyingId(page)
-  await page.click('#bNew')
+  await menuClick(app, 'new-problem')
   await expect(page.locator('#fnow')).toContainText('He speaks when there is something worth saying.')
   await expect(page.locator('.n.tidying')).toHaveCount(0)
   await page.waitForTimeout(4500) // past the Scribe's 4 s reply
   await expect(page.locator('.n')).toHaveCount(0)
   expect(await notes(page)).toEqual([])
-  await page.click('#bBoards')
+  await menuClick(app, 'boards')
   await page.locator('button.board').filter({ hasText: 'monty hall' }).click()
   await page.waitForSelector('.penwrap[data-ready="1"]')
   const kept = await card(page, left)

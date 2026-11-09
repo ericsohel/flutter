@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { FlutterApi } from '../shared/api'
+import { MENU_COMMANDS, type FlutterApi, type MenuCommand } from '../shared/api'
 import type { Recording } from '../shared/recording'
 
 const inv = <T>(ch: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(ch, ...a) as Promise<T>
@@ -43,6 +43,13 @@ const api: FlutterApi = {
   // main passes this flag only when FLUTTER_TEST=1
   test: process.argv.includes('--flutter-test'),
   setWindowTheme: (theme) => { ipcRenderer.send('app:theme', theme) },
+  setMenuWhere: (where) => { ipcRenderer.send('app:where', where) },
+  onMenu: (fn) => {
+    // one fixed channel; only a known command's name reaches the page
+    const f = (_e: unknown, cmd: unknown) => { if ((MENU_COMMANDS as readonly unknown[]).includes(cmd)) fn(cmd as MenuCommand) }
+    ipcRenderer.on('menu:cmd', f)
+    return () => { ipcRenderer.removeListener('menu:cmd', f) }
+  },
   onEdit: (fn) => {
     // two fixed channels, no payload: nothing from main reaches the page but the command's name
     const undo = () => fn('undo')

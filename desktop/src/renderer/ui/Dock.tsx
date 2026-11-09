@@ -23,6 +23,7 @@ import { splitSentences } from '../agents/coach'
 import type { BoardSession } from '../model/session'
 import type { BoardStage } from '../model/view'
 import { figHTML, rich } from '../render/rich'
+import { claimEsc } from './esc'
 
 /** at most this many earlier notes are kept in the fold */
 export const EARLIER_MAX = 6
@@ -302,13 +303,11 @@ export function Dock({ session, agents, stage }: Props) {
     addEventListener('resize', measure)
     return () => { ro.disconnect(); removeEventListener('resize', measure); stage?.setDock(null) }
   }, [stage])
-  // Esc closes the sketch
-  useEffect(() => {
-    if (!sketch) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSketch(false) }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [sketch])
+  // Esc closes the sketch, the whole note and the earlier notes, the newest opened first (ui/esc.ts: Esc goes to the
+  // board list only once nothing is open)
+  useEffect(() => (sketch ? claimEsc(() => setSketch(false)) : undefined), [sketch])
+  useEffect(() => (full ? claimEsc(() => setFull(false)) : undefined), [full])
+  useEffect(() => (showOld ? claimEsc(() => setShowOld(false)) : undefined), [showOld])
 
   const onPick = (id: string, el: HTMLElement, line: boolean) => {
     stage?.lookAt(id)

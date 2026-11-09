@@ -13,7 +13,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 
 test.setTimeout(120000)
 
@@ -295,7 +295,7 @@ test('⌘⇧↵ places a failing card; editing makes a version and folds 1 earli
 })
 
 test('Esc tucks the editor away and a click opens it again; ⌘/ asks Flutter for a hint, and he sees the failed runs', async () => {
-  const { page, profile, errors, close } = await launch()
+  const { app, page, profile, errors, close } = await launch()
   await write(page, 'Count the letters of a word')
   await pen(page).click()
   await page.keyboard.type('def count(w):')
@@ -333,7 +333,7 @@ test('Esc tucks the editor away and a click opens it again; ⌘/ asks Flutter fo
   expect(await editorText(page)).toBe('def count(w):\n    return len(wrd)\nprint(count("abc"))')
   await expect(page.locator('.n.problem')).toHaveCount(1)
   // another board starts the Pen afresh: no editor, nothing tucked
-  await page.click('#bNew')
+  await menuClick(app, 'new-problem')
   await expect(page.locator('.codebox')).toHaveCount(0)
   await expect(page.locator('#tucked')).toHaveCount(0)
   expect(errors).toEqual([])

@@ -66,6 +66,9 @@ interface PenControl {
   clear(): void
   edit(id: string): void
   words(text: string): boolean
+  tuck(): boolean
+  holds(): { words: boolean; tucked: boolean }
+  say(text: string): void
 }
 let control: PenControl | null = null
 
@@ -88,6 +91,18 @@ export function editCode(id: string): void {
  *  false when the Pen cannot take it (it holds words of its own) */
 export function penWords(text: string): boolean {
   return control?.words(text) ?? false
+}
+/** Esc with the Pen's editor open but not focused: it tucks away, as ⌘E does (kept); false when it is not open */
+export function penTuck(): boolean {
+  return control?.tuck() ?? false
+}
+/** what the Pen holds that is not placed: words, and code (tucked under it or kept on its shelf) */
+export function penHolds(): { words: boolean; tucked: boolean } {
+  return control?.holds() ?? { words: false, tucked: false }
+}
+/** a short word on the Pen's slim line */
+export function penSay(text: string): void {
+  control?.say(text)
 }
 
 interface Props {
@@ -486,7 +501,19 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
         el.focus()
         el.setSelectionRange(text.length, text.length)
         return true
-      }
+      },
+      tuck: () => {
+        const d = draftRef.current
+        if (!d.open) return false
+        closeEditor({ ...d, src: box.current?.editor.value ?? d.src })
+        return true
+      },
+      holds: () => {
+        const d = draftRef.current
+        const src = d.open ? box.current?.editor.value ?? d.src : d.src
+        return { words: !!ta.current?.value.trim(), tucked: !!placedSource(src) || shelfRef.current.length > 0 }
+      },
+      say: (text) => setFlash(text)
     }
     return () => { control = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps

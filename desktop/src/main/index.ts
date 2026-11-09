@@ -10,7 +10,7 @@ import { runClaude } from './brain/cli'
 import { loadFake } from './brain/fake'
 import { execQuiet, resolveBin } from './brain/path'
 import type { Store } from './store'
-import { appMenuTemplate, type OnEdit, type OnFile, type OnView } from './menu'
+import { appMenuTemplate, menuState, type OnEdit, type OnFile, type OnMenu, type OnView, type Where } from './menu'
 import { QuitGuard } from './quit'
 import { appUrl, isAppUrl } from './nav'
 import { checkTheme } from './validate'
@@ -106,7 +106,33 @@ function applyTheme(win: BrowserWindow, theme: 'light' | 'dark' | null): void {
 ipcMain.on('app:theme', (e, theme: unknown) => {
   if (!isAppUrl(e.senderFrame?.url)) return
   const win = BrowserWindow.fromWebContents(e.sender)
-  try { if (win) applyTheme(win, checkTheme(theme)) } catch (err) { console.error('app:theme', err) }
+  try {
+    const t = checkTheme(theme)
+    if (win) applyTheme(win, t)
+    menuNow.theme = t
+    syncMenu()
+  } catch (err) { console.error('app:theme', err) }
+})
+
+/** the menu follows the page: what it shows (the list, an own board, the demo) and the open board's own theme */
+const menuNow: { where: Where; theme: 'light' | 'dark' | null } = { where: 'list', theme: null }
+function syncMenu(): void {
+  const menu = Menu.getApplicationMenu()
+  if (!menu) return
+  for (const [id, st] of Object.entries(menuState(menuNow.where, menuNow.theme))) {
+    const item = menu.getMenuItemById(id)
+    if (!item) continue
+    item.enabled = st.enabled
+    // a radio item is only ever checked: Electron unchecks the others in its group (unchecking one by hand checks
+    // the group's first again)
+    if (st.checked) item.checked = true
+  }
+}
+ipcMain.on('app:where', (e, where: unknown) => {
+  if (!isAppUrl(e.senderFrame?.url)) return
+  if (where !== 'list' && where !== 'own' && where !== 'demo') return console.error("app:where: must be 'list', 'own' or 'demo'")
+  menuNow.where = where
+  syncMenu()
 })
 
 /** the Brain: the person's `claude` CLI, or in test mode canned replies from tests/fixtures/brain/<FLUTTER_TEST_BRAIN
@@ -239,6 +265,13 @@ const sendView: OnView = (cmd, win) => {
   menuWindow(win)?.webContents.send(cmd === 'overview' ? 'view:overview' : 'view:perf')
 }
 
+/** File › New Problem, Open Two Sum Demo, Boards…; View › Theme; Help › Ask Flutter for a Hint: the page does them */
+const sendMenu: OnMenu = (cmd, win) => {
+  menuWindow(win)?.webContents.send('menu:cmd', cmd)
+  // a radio item checks itself on a click: the page's answer (app:theme) sets the checks; until then they stay as were
+  syncMenu()
+}
+
 /** File › Export Recording… (the renderer builds it and asks main to save it) and Open Recording… */
 const sendFile: OnFile = (cmd, win) => {
   const w = menuWindow(win)
@@ -253,7 +286,8 @@ const sendFile: OnFile = (cmd, win) => {
 if (QUIET && process.platform === 'darwin') app.setActivationPolicy('prohibited')
 
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView, sendFile)))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView, sendFile, sendMenu)))
+  syncMenu()
   const store = registerStoreIpc()
   if (store) registerBrainIpc(makeBrain(store))
   registerRecordingIpc()

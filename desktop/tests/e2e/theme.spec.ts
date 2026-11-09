@@ -1,7 +1,8 @@
 /**
  * Themes, per board (Plan 3 Task 6), in quiet test mode:
- *  - the top bar says `Dark` on a light board and `Light` on a dark one; the choice is the board's own, kept with it
- *    (another board, the list and a new board follow the system), and survives a quit;
+ *  - View › Theme › Light, Dark, Match System (radio items, the board's own choice checked) sets this board's theme;
+ *    the choice is the board's own, kept with it (another board, the list and a new board follow the system), and
+ *    survives a quit;
  *  - the window under the page has the page's paper in both themes (no white flash), from the first frame;
  *  - the figures' `hl` cells are filled in dark, the editor and the cards read their colours from the tokens;
  *  - both themes' screenshots are kept in tests/e2e/__screens__.
@@ -10,7 +11,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick, menuItem } from './support/launch'
 import type { ElectronApplication } from '@playwright/test'
 
 test.setTimeout(120000)
@@ -25,6 +26,12 @@ const paper = (page: Page) => page.evaluate(() => getComputedStyle(document.docu
 const bodyBg = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 const rgb = (hex: string): string => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
 const theme = (page: Page) => page.evaluate(() => document.documentElement.getAttribute('data-theme'))
+/** View › Theme: which item is checked ('light', 'dark' or 'system') */
+const checkedTheme = async (app: ElectronApplication): Promise<string> => {
+  for (const t of ['light', 'dark', 'system']) if ((await menuItem(app, 'theme-' + t)).checked) return t
+  return 'none'
+}
+const setTheme = (app: ElectronApplication, t: 'light' | 'dark' | 'system') => menuClick(app, 'theme-' + t)
 
 const fig = {
   w: 214, h: 70,
@@ -54,26 +61,33 @@ async function open(env: Record<string, string> = {}, profile?: string) {
   return { ...l, page, errors }
 }
 
-test('the top bar switches this board between light and dark; the window takes the page\'s paper both ways', async () => {
+test('View › Theme switches this board between light, dark and the system\'s; the window takes the page\'s paper each way', async () => {
   const { app, page, errors, close } = await open()
   // the first frame: the window under the page is the system's paper, the page is too
   expect(await winBg(app)).toBe(LIGHT_PAPER)
   expect(await bodyBg(page)).toBe(rgb(LIGHT_PAPER))
-  await expect(page.locator('#bTheme')).toHaveCount(0) // the list has no switch: it is not a board
+  // the list is not a board: the theme items are off there
+  await expect.poll(() => menuItem(app, 'theme-dark').then((i) => i.enabled)).toBe(false)
   await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
-  await expect(page.locator('#bTheme')).toHaveText('Dark')
+  await expect.poll(() => menuItem(app, 'theme-dark').then((i) => i.enabled)).toBe(true)
+  await expect(page.locator('#bTheme')).toHaveCount(0) // no switch in the top bar
+  expect(await checkedTheme(app)).toBe('system')
   expect(await theme(page)).toBeNull()
-  await page.click('#bTheme')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
-  expect(await theme(page)).toBe('dark')
+  await setTheme(app, 'dark')
+  await expect.poll(() => theme(page)).toBe('dark')
+  await expect.poll(() => checkedTheme(app)).toBe('dark')
   expect(await paper(page)).toBe(DARK_PAPER)
   expect(await bodyBg(page)).toBe(rgb(DARK_PAPER))
   await expect.poll(() => winBg(app)).toBe(DARK_PAPER)
-  await page.click('#bTheme')
-  await expect(page.locator('#bTheme')).toHaveText('Dark')
-  expect(await theme(page)).toBe('light')
+  await setTheme(app, 'light')
+  await expect.poll(() => theme(page)).toBe('light')
+  await expect.poll(() => checkedTheme(app)).toBe('light')
   await expect.poll(() => winBg(app)).toBe(LIGHT_PAPER)
+  // Match System: no theme of its own
+  await setTheme(app, 'system')
+  await expect.poll(() => theme(page)).toBeNull()
+  await expect.poll(() => checkedTheme(app)).toBe('system')
   expect(errors).toEqual([])
   await close()
 })
@@ -86,10 +100,10 @@ test('a board keeps its own theme: other boards, the list and new boards follow 
   await page.keyboard.type('First problem')
   await page.keyboard.press('Enter')
   await expect(page.locator('.n.problem')).toHaveCount(1)
-  await page.click('#bTheme') // this board: dark
-  await expect(page.locator('#bTheme')).toHaveText('Light')
+  await setTheme(first.app, 'dark') // this board: dark
+  await expect.poll(() => theme(page)).toBe('dark')
   // the list follows the system, and a second board starts there too
-  await page.click('#bBoards')
+  await menuClick(first.app, 'boards')
   await expect(page.locator('#boards')).toBeVisible()
   expect(await theme(page)).toBeNull()
   await expect.poll(() => winBg(first.app)).toBe(LIGHT_PAPER)
@@ -98,13 +112,13 @@ test('a board keeps its own theme: other boards, the list and new boards follow 
   await page.keyboard.type('Second problem')
   await page.keyboard.press('Enter')
   await expect(page.locator('.n.problem')).toHaveCount(1)
-  await expect(page.locator('#bTheme')).toHaveText('Dark')
+  await expect.poll(() => checkedTheme(first.app)).toBe('system')
   expect(await theme(page)).toBeNull()
   // back to the first: dark again, at once with its board
-  await page.click('#bBoards')
+  await menuClick(first.app, 'boards')
   await page.locator('#boards .board', { hasText: 'First problem' }).click()
   await page.waitForSelector('.penwrap[data-ready="1"]')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
+  await expect.poll(() => checkedTheme(first.app)).toBe('dark')
   expect(await theme(page)).toBe('dark')
   await expect.poll(() => winBg(first.app)).toBe(DARK_PAPER)
   // a quit, a relaunch on the same profile: the list is light, the first board dark, the second light
@@ -117,12 +131,12 @@ test('a board keeps its own theme: other boards, the list and new boards follow 
   await page.locator('#boards .board', { hasText: 'First problem' }).click()
   await page.waitForSelector('.penwrap[data-ready="1"]')
   expect(await theme(page)).toBe('dark')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
-  await page.click('#bBoards')
+  await expect.poll(() => checkedTheme(second.app)).toBe('dark')
+  await menuClick(second.app, 'boards')
   await page.locator('#boards .board', { hasText: 'Second problem' }).click()
   await page.waitForSelector('.penwrap[data-ready="1"]')
   expect(await theme(page)).toBeNull()
-  await expect(page.locator('#bTheme')).toHaveText('Dark')
+  await expect.poll(() => checkedTheme(second.app)).toBe('system')
   expect(second.errors).toEqual([])
   await second.close()
 })
@@ -132,7 +146,8 @@ test('a new board\'s theme is kept once it is stored; the demo takes one for its
   const { page } = first
   await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
-  await page.click('#bTheme') // before a word is written: the board does not exist yet
+  await setTheme(first.app, 'dark') // before a word is written: the board does not exist yet
+  await expect.poll(() => theme(page)).toBe('dark')
   await page.locator('#pen').click()
   await page.keyboard.type('Dark from the start')
   await page.keyboard.press('Enter')
@@ -141,12 +156,14 @@ test('a new board\'s theme is kept once it is stored; the demo takes one for its
   const rows = await page.evaluate(async () => (await window.flutter.store.listBoards()).map((b) => b.theme))
   expect(rows).toEqual(['dark'])
   // the demo: a theme for its time, nothing stored, and My board is back as it was
-  await page.click('#bRe')
-  await expect(page.locator('#bTheme')).toHaveText('Dark') // the demo follows the system
-  await page.click('#bTheme')
-  expect(await theme(page)).toBe('dark')
+  await menuClick(first.app, 'open-demo')
+  await expect(page.locator('#bBack')).toBeVisible()
+  await expect.poll(() => checkedTheme(first.app)).toBe('system') // the demo follows the system
+  await setTheme(first.app, 'dark')
+  await expect.poll(() => theme(page)).toBe('dark')
   await page.click('#bBack')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
+  await expect(page.locator('#bBack')).toHaveCount(0)
+  await expect.poll(() => checkedTheme(first.app)).toBe('dark')
   expect(await theme(page)).toBe('dark')
   expect(await page.evaluate(async () => (await window.flutter.store.listBoards()).length)).toBe(1)
   await first.close()
@@ -157,7 +174,7 @@ test('a dark system starts the window dark, on the list too', async () => {
   expect(await winBg(app)).toBe(DARK_PAPER)
   await page.click('#bNewBoard')
   await page.waitForSelector('.penwrap[data-ready="1"]')
-  await page.click('#bBoards')
+  await menuClick(app, 'boards')
   await expect(page.locator('#boards')).toBeVisible()
   await expect.poll(() => winBg(app)).toBe(DARK_PAPER)
   await close()
@@ -189,8 +206,8 @@ test('both themes: the cards, the figure\'s hl cells, the code and the editor re
   const light = await probe()
   writeFileSync(path.join(SCREENS, 'theme-light.png'), await page.screenshot())
   // dark
-  await page.click('#bTheme')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
+  await setTheme(app, 'dark')
+  await expect.poll(() => theme(page)).toBe('dark')
   await page.waitForTimeout(600)
   const f = await hlFill()
   expect(f).not.toBe('none')

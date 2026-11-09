@@ -5,7 +5,7 @@
  * Only with GLYPH_SHEET=1 (it is a picture, not a test): writes review/pen-glyphs.png.
  */
 import { test, expect, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
@@ -42,8 +42,8 @@ test('the Pen glyphs review sheet', async () => {
   await expect(page.locator('#lands .ent')).toHaveText('Enter ↵')
   await page.waitForTimeout(1200)
   const light = await shoot(page)
-  await page.click('#bTheme')
-  await expect(page.locator('#bTheme')).toHaveText('Light')
+  await menuClick(app, 'theme-dark')
+  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark')
   await page.locator('#pen').click()
   await page.waitForTimeout(1200)
   const dark = await shoot(page)

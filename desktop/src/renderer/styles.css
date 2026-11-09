@@ -314,7 +314,8 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .topbar { position: fixed; z-index: 6; top: 0; left: 0; right: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; font: 400 13px var(--sans); color: var(--ink2); pointer-events: none; }
 .topbar > * { pointer-events: auto; }
 .topbar .grow { flex: 1; pointer-events: none; }
-.topbar #title { min-width: 0; max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the board's title: quiet, only words (the bar holds no buttons on the person's own board) */
+.topbar #title { min-width: 0; max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); pointer-events: none; }
 .topbar button { font: inherit; color: var(--ink2); background: none; border: 1px solid var(--rule); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .topbar button:hover { color: var(--ink); border-color: var(--ink3); }
 

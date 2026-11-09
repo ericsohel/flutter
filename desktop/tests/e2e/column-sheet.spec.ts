@@ -6,7 +6,7 @@
  * Only with COLUMN_SHEET=1 (it is a picture, not a test): writes review/column-states.png.
  */
 import { test, expect, type Page } from '@playwright/test'
-import { launchApp } from './support/launch'
+import { launchApp, menuClick } from './support/launch'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
@@ -132,7 +132,7 @@ test('the program column review sheet', async () => {
   shots[5] = await full(page)
 
   // 8. a math board: nothing on the left
-  await page.click('#bNew')
+  await menuClick(app, 'new-problem')
   await page.waitForSelector('.penwrap[data-ready="1"]')
   await write(page, 'Why is 1 + 2 + … + n equal to n(n+1)/2?')
   await write(page, 'What happens if I write the sum twice, once backwards?')
