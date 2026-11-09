@@ -30,6 +30,13 @@
 - **The empty-box Pen keeps no hint line.** Kind and place are decided after Enter. `⌘/` asks Flutter for a hint.
 - **Code becomes a card only after a clean run**, with Eric's approved code rules (P1 L119-121). `⌘⇧↵` places a failing version on purpose.
 
+**Review sheets for Eric** (his request, 2026-11-08): when a task needs his feedback, render a single PNG in the style of `app/living/pen/pen-states.png` (builder: `app/living/pen/build.js`).
+- One row per state or option, at true size in the real ink style.
+- Each row has a number, a short title and a 2–3 line plain description on the left.
+- Send it with SendUserFile.
+
+**Task 4 input:** the spike's Pen and editor states (`app/living/pen/pen-states.png`) are a design proposal for the empty-box Pen and the code editor. Use what Eric approves from it.
+
 ## Global Constraints
 
 - Everything from Plans 1–2 holds:
