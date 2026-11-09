@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkAskOpts, checkCallId, checkCancel, checkFlags, checkId, checkOps, checkPrompt, checkSeqs, checkTitle } from '../../src/main/validate'
+import { checkAskOpts, checkCallId, checkCardId, checkLang, checkSrc, checkCancel, checkFlags, checkId, checkOps, checkPrompt, checkSeqs, checkTitle } from '../../src/main/validate'
 import { checkModel, checkRole } from '../../src/main/brain/brain'
 
 const good = { seq: 1, step: 1, undone: false, dead: false, op: { op: 'phase', p: 'x', t: 0 } }
@@ -31,5 +31,15 @@ describe('validate', () => {
     expect(checkModel('claude-sonnet-5-5')).toBe('claude-sonnet-5-5')
     expect(checkModel('claude-opus-5-5[1m]')).toBe('claude-opus-5-5[1m]')
     for (const x of ['-p', '--model', 'a b', '', 'x'.repeat(101), 5]) expect(() => checkModel(x)).toThrow(/model/)
+  })
+  it('runs', () => {
+    expect(checkCardId('a1')).toBe('a1')
+    for (const x of ['', 'x'.repeat(201), 1, null]) expect(() => checkCardId(x)).toThrow(/card id/)
+    expect(checkLang('py')).toBe('py')
+    expect(checkLang('js')).toBe('js')
+    for (const x of ['python', '', null, 1]) expect(() => checkLang(x)).toThrow(/lang/)
+    expect(checkSrc('')).toBe('')
+    expect(checkSrc('print(1)')).toBe('print(1)')
+    for (const x of [null, 3, 'x'.repeat(256 * 1024 + 1)]) expect(() => checkSrc(x)).toThrow(/source/)
   })
 })

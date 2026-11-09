@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, utilityProcess } from 'electron'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { registerBrainIpc, registerStoreIpc } from './ipc'
+import { registerBrainIpc, registerRunIpc, registerStoreIpc } from './ipc'
+import { Runner, type JsChild } from './runner'
 import { Brain, checkClaude } from './brain/brain'
 import { runClaude } from './brain/cli'
 import { loadFake } from './brain/fake'
@@ -133,6 +134,17 @@ function keepOffscreen(win: BrowserWindow): void {
   win.center = () => { center(); back() }
 }
 
+/** the JavaScript runner's process (runjs.ts, built beside index.js): a utilityProcess, no window, killed per run */
+function forkJs(): JsChild {
+  const c = utilityProcess.fork(join(__dirname, 'runjs.js'), ['--flutter-runjs'], { serviceName: 'Flutter code runner', stdio: 'ignore' })
+  return {
+    send: (m) => c.postMessage(m),
+    onMessage: (fn) => { c.on('message', fn) },
+    onExit: (fn) => { c.on('exit', (code) => fn(code)) },
+    kill: () => { c.kill() }
+  }
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     // off every display, and without the OS title bar: macOS pulls a framed window back until part of it shows
@@ -212,6 +224,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView)))
   const store = registerStoreIpc()
   if (store) registerBrainIpc(makeBrain(store))
+  registerRunIpc(new Runner({ python: () => resolveBin('python3'), forget: () => resolveBin.forget('python3'), forkJs }))
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

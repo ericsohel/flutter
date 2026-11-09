@@ -69,3 +69,19 @@ export function checkCancel(m: unknown): { board: string; step?: number; id?: st
     ...(x!.id !== undefined ? { id: x!.id as string } : {})
   }
 }
+
+/** a code run's card id (the renderer's name for the card) */
+export function checkCardId(id: unknown): string {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 200) bad('card id must be a string of 1 to 200 characters')
+  return id as string
+}
+export function checkLang(l: unknown): 'py' | 'js' {
+  if (l !== 'py' && l !== 'js') bad("lang must be 'py' or 'js'")
+  return l as 'py' | 'js'
+}
+const SRC_MAX = 256 * 1024
+/** a code card's source: a string of at most 256 KB */
+export function checkSrc(s: unknown): string {
+  if (typeof s !== 'string' || s.length > SRC_MAX) bad('source must be a string of at most 256 KB')
+  return s as string
+}

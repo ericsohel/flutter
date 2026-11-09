@@ -16,7 +16,11 @@ const devCsp = (): Plugin => ({
 })
 
 export default defineConfig({
-  main: { plugins: [externalizeDepsPlugin()] },
+  // runjs: the JavaScript runner's utilityProcess entry (src/main/runner.ts starts it), built beside index.js
+  main: {
+    plugins: [externalizeDepsPlugin()],
+    build: { rollupOptions: { input: { index: 'src/main/index.ts', runjs: 'src/main/runjs.ts' } } }
+  },
   preload: { plugins: [externalizeDepsPlugin()] },
   // fonts (KaTeX's included) stay files: the CSP allows no data: fonts
   renderer: { plugins: [react(), devCsp()], build: { assetsInlineLimit: 0 } }

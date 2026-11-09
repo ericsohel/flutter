@@ -33,6 +33,8 @@ const api: FlutterApi = {
     models: () => inv('brain:models'),
     setModel: (role, model) => inv('brain:setModel', role, model)
   },
+  run: (id, src, lang, board) => inv('run:run', id, src, lang, board),
+  cancelRun: (board, id) => { ipcRenderer.send('run:cancel', board, id) },
   // main passes this flag only when FLUTTER_TEST=1
   test: process.argv.includes('--flutter-test'),
   onEdit: (fn) => {

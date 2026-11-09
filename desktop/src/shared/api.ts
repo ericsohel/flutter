@@ -51,7 +51,21 @@ export interface FlutterBrainApi {
   setModel(role: Role, model: string): Promise<void>
 }
 
-export interface FlutterApi {
+/** a code card's language: python3 or JavaScript */
+export type RunLang = 'py' | 'js'
+/** a run's result: what it printed (`out`), its error line (`err`: shown after the output, in red), or `cancelled`
+ *  (stopped by `cancelRun`, or by a second run of the same card: nothing to show) */
+export interface RunResult { out: string; err?: string; cancelled?: boolean }
+
+/** code cards run on this Mac, in main (Plan 3 Task 1): python3 or a JavaScript process, 10 s, 64 KB of output */
+export interface FlutterRunApi {
+  /** run card `id`'s source on `board`; never rejects. A second run of the same card stops the first */
+  run(id: string, src: string, lang: RunLang, board: string): Promise<RunResult>
+  /** stop the board's runs (a board switch), or card `id`'s (its run was undone) */
+  cancelRun(board: string, id?: string): void
+}
+
+export interface FlutterApi extends FlutterRunApi {
   store: FlutterStoreApi
   brain: FlutterBrainApi
   /** true only when the app was started with FLUTTER_TEST=1 (the e2e suite): the renderer then installs `window.__test` */

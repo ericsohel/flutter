@@ -2,9 +2,10 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'el
 import { isAppUrl } from './nav'
 import { join } from 'node:path'
 import { Store } from './store'
-import { checkAskOpts, checkCallId, checkCancel, checkFlags, checkId, checkOps, checkPrompt, checkRecovery, checkSeqs, checkTitle } from './validate'
+import { checkAskOpts, checkCallId, checkCancel, checkCardId, checkFlags, checkId, checkLang, checkOps, checkPrompt, checkRecovery, checkSeqs, checkSrc, checkTitle } from './validate'
 import { checkModel, checkRole, type Brain } from './brain/brain'
 import { writeRecovery } from './recovery'
+import type { Runner } from './runner'
 
 // only the app's own page may use the store and the Brain (never a page the window was somehow navigated to)
 const handle = (ch: string, fn: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) =>
@@ -62,4 +63,14 @@ export function registerBrainIpc(brain: Brain): void {
   })
   // no claude process outlives the app
   app.on('will-quit', () => brain.shutdown())
+}
+
+/** `window.flutter.run` / `cancelRun`: a code card's run on this Mac (runner.ts); every run stops when the app quits */
+export function registerRunIpc(runner: Runner): void {
+  handle('run:run', (_e, id, src, lang, board) => runner.run(checkId(board), checkCardId(id), checkSrc(src), checkLang(lang)))
+  ipcMain.on('run:cancel', (e, board: unknown, id: unknown) => {
+    if (!isAppUrl(e.senderFrame?.url)) return
+    try { runner.cancel(checkId(board), id === undefined ? undefined : checkCardId(id)) } catch (err) { console.error('run:cancel', err) }
+  })
+  app.on('will-quit', () => runner.shutdown())
 }
