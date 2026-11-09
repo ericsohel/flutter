@@ -2,14 +2,15 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, utility
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { registerBrainIpc, registerRunIpc, registerStoreIpc } from './ipc'
+import { registerBrainIpc, registerRecordingIpc, registerRunIpc, registerStoreIpc } from './ipc'
+import { openRecording } from './recordings'
 import { Runner, type JsChild } from './runner'
 import { Brain, checkClaude } from './brain/brain'
 import { runClaude } from './brain/cli'
 import { loadFake } from './brain/fake'
 import { execQuiet, resolveBin } from './brain/path'
 import type { Store } from './store'
-import { appMenuTemplate, type OnEdit, type OnView } from './menu'
+import { appMenuTemplate, type OnEdit, type OnFile, type OnView } from './menu'
 import { QuitGuard } from './quit'
 import { appUrl, isAppUrl } from './nav'
 import { checkTheme } from './validate'
@@ -238,15 +239,24 @@ const sendView: OnView = (cmd, win) => {
   menuWindow(win)?.webContents.send(cmd === 'overview' ? 'view:overview' : 'view:perf')
 }
 
+/** File › Export Recording… (the renderer builds it and asks main to save it) and Open Recording… */
+const sendFile: OnFile = (cmd, win) => {
+  const w = menuWindow(win)
+  if (!w) return
+  if (cmd === 'export') w.webContents.send('file:export')
+  else void openRecording(w)
+}
+
 // macOS: a prohibited app (no Dock icon, no menu bar) can never be activated, by its launch or by anything else that
 // tries to bring it in front (an accessory app still was, now and then, while other apps were switched); set before
 // ready, so the launch itself never activates it. Its windows still render, off-screen.
 if (QUIET && process.platform === 'darwin') app.setActivationPolicy('prohibited')
 
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView)))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView, sendFile)))
   const store = registerStoreIpc()
   if (store) registerBrainIpc(makeBrain(store))
+  registerRecordingIpc()
   registerRunIpc(new Runner({ python: () => resolveBin('python3'), forget: () => resolveBin.forget('python3'), forkJs }))
   createWindow()
   app.on('activate', () => {

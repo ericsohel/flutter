@@ -6,6 +6,7 @@ import { checkAskOpts, checkCallId, checkCancel, checkCardId, checkFlags, checkI
 import { checkModel, checkRole, type Brain } from './brain/brain'
 import { writeRecovery } from './recovery'
 import type { Runner } from './runner'
+import { saveRecording } from './recordings'
 
 // only the app's own page may use the store and the Brain (never a page the window was somehow navigated to)
 const handle = (ch: string, fn: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) =>
@@ -74,4 +75,9 @@ export function registerRunIpc(runner: Runner): void {
     try { runner.cancel(checkId(board), id === undefined ? undefined : checkCardId(id)) } catch (err) { console.error('run:cancel', err) }
   })
   app.on('will-quit', () => runner.shutdown())
+}
+
+/** `window.flutter.saveRecording`: File › Export Recording…'s file (recordings.ts) */
+export function registerRecordingIpc(): void {
+  handle('file:saveRecording', (e, rec) => saveRecording(BrowserWindow.fromWebContents(e.sender), rec))
 }

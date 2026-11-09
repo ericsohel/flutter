@@ -44,5 +44,17 @@ describe('app menu', () => {
       ov.click!({}, 'win')
       expect(calls).toEqual([['overview', 'win']])
     })
+
+    it(`${platform}: File › Export Recording… (⇧⌘E) and Open Recording… (⌘O) call onFile`, () => {
+      const calls: unknown[] = []
+      const items = flat(appMenuTemplate(platform, () => {}, () => {}, (cmd, win) => calls.push([cmd, win])) as Item[])
+      const ex = items.find((i) => i.id === 'export-recording')!
+      const op = items.find((i) => i.id === 'open-recording')!
+      expect(ex.accelerator).toBe('Shift+CmdOrCtrl+E')
+      expect(op.accelerator).toBe('CmdOrCtrl+O')
+      ex.click!({}, 'win')
+      op.click!({}, 'win')
+      expect(calls).toEqual([['export', 'win'], ['open', 'win']])
+    })
   }
 })

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { FlutterApi } from '../shared/api'
+import type { Recording } from '../shared/recording'
 
 const inv = <T>(ch: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(ch, ...a) as Promise<T>
 
@@ -61,6 +62,18 @@ const api: FlutterApi = {
     const f = () => fn()
     ipcRenderer.on('view:overview', f)
     return () => { ipcRenderer.removeListener('view:overview', f) }
+  },
+  saveRecording: (rec) => inv('file:saveRecording', rec),
+  onExportRecording: (fn) => {
+    const f = () => fn()
+    ipcRenderer.on('file:export', f)
+    return () => { ipcRenderer.removeListener('file:export', f) }
+  },
+  onOpenRecording: (fn) => {
+    // main checked it (shared/recording.ts checkRecording)
+    const f = (_e: unknown, rec: Recording) => fn(rec)
+    ipcRenderer.on('file:open', f)
+    return () => { ipcRenderer.removeListener('file:open', f) }
   },
   onFlushRequest: (fn) => {
     ipcRenderer.removeAllListeners('app:flush')

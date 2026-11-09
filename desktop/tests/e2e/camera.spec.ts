@@ -660,6 +660,30 @@ test('the camera after every change: every row of the transition table, then Eri
     }
   })
 
+  await test.step('open a recording (File › Open Recording…): a new board of one\'s own, each played step its subject, one glide per step', async () => {
+    const rec = { title: 'Why is 1 + 2 + … + n = n(n+1)/2?', ops: fixture('run-2').ops.slice(0, 24) }
+    const file = path.join(OUT, 'camera-recording.json')
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(file, JSON.stringify(rec))
+    await caption(page, `${++n}. open a recording: played onto a new board, one glide per played step`)
+    at = (Date.now() - t0) / 1000
+    await page.evaluate(() => { window.__test!.demoSpeed = 4 })
+    await app.evaluate((_e, f) => { process.env['FLUTTER_TEST_RECORDING_IN'] = f }, file)
+    await watch(page)
+    await app.evaluate(({ Menu }) => { Menu.getApplicationMenu()!.getMenuItemById('open-recording')!.click() })
+    await expect(page.locator('#bPlay')).toBeVisible()
+    await expect(page.locator('#bPlay')).toHaveCount(0, { timeout: 60000 })
+    await waitForRest(page)
+    await page.waitForTimeout(600)
+    m = analyse(await stop(page))
+    const sub = await subjectInView(page)
+    log.push({ n, row: 'open a recording', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: sub.id })
+    expect.soft(m.glides, 'a recording: at most one glide per played step').toBeLessThanOrEqual(subjects(rec.ops))
+    expect.soft(sub.ok, 'a recording: the last step\'s subject in view').toBe(true)
+    expect.soft(outside(await cards(page)), 'a recording: the board in view').toEqual([])
+    await page.evaluate(() => { window.__test!.demoSpeed = 1 })
+  })
+
   await test.step('fermat end: stays close up at readable scale, the view full', async () => {
     const flt = fixture('flt')
     await caption(page, `${++n}. replay: the whole Fermat board`)

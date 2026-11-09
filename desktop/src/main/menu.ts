@@ -8,6 +8,7 @@
  * frame-time overlay (hidden by default). View › Overview (⌘\\) calls `onView('overview')`, sent as `view:overview`: the
  * board glides out to the whole board, and the same key glides back to where the person was. A menu accelerator only
  * (the page has no key handler of its own for it), so one press toggles once.
+ * File › Open Recording… / Export Recording… call `onFile` (main reads or writes the file; see recordings.ts).
  * Plain data (no electron import), so it is unit-tested.
  */
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron'
@@ -16,6 +17,14 @@ export type EditCommand = 'undo' | 'redo'
 export type OnEdit = (cmd: EditCommand, win: BaseWindow | undefined) => void
 export type ViewCommand = 'perf' | 'overview'
 export type OnView = (cmd: ViewCommand, win: BaseWindow | undefined) => void
+export type FileCommand = 'export' | 'open'
+export type OnFile = (cmd: FileCommand, win: BaseWindow | undefined) => void
+
+/** File › Export Recording… (⇧⌘E: the open board as {title, ops}) and Open Recording… (⌘O: played onto a new board) */
+const fileItems = (onFile: OnFile): MenuItemConstructorOptions[] => [
+  { id: 'open-recording', label: 'Open Recording…', accelerator: 'CmdOrCtrl+O', click: (_i, win) => onFile('open', win) },
+  { id: 'export-recording', label: 'Export Recording…', accelerator: 'Shift+CmdOrCtrl+E', click: (_i, win) => onFile('export', win) }
+]
 
 const view = (onView: OnView): MenuItemConstructorOptions => ({
   label: 'View',
@@ -40,7 +49,7 @@ const edit = (onEdit: OnEdit): MenuItemConstructorOptions => ({
 })
 
 export function appMenuTemplate(
-  platform: NodeJS.Platform = process.platform, onEdit: OnEdit = () => {}, onView: OnView = () => {}
+  platform: NodeJS.Platform = process.platform, onEdit: OnEdit = () => {}, onView: OnView = () => {}, onFile: OnFile = () => {}
 ): MenuItemConstructorOptions[] {
   if (platform === 'darwin') {
     return [
@@ -48,10 +57,11 @@ export function appMenuTemplate(
         label: 'Flutter',
         submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }]
       },
+      { label: 'File', submenu: fileItems(onFile) },
       edit(onEdit),
       view(onView),
       { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] }
     ]
   }
-  return [{ label: 'File', submenu: [{ role: 'quit' }] }, edit(onEdit), view(onView)]
+  return [{ label: 'File', submenu: [...fileItems(onFile), { type: 'separator' }, { role: 'quit' }] }, edit(onEdit), view(onView)]
 }

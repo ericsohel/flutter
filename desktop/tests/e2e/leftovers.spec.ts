@@ -2,10 +2,29 @@
  * Plan 3 Task 7 in quiet test mode: the overview key, recordings and the user-facing leftovers.
  *  - View › Overview (⌘\) glides out to the whole board and back; a pinch out after pinching in from the overview
  *    goes on out (P1 L81).
+ *  - File › Export Recording… writes the open board as {title, ops} without undone ops; File › Open Recording… plays a
+ *    recording onto a new board of the person's own, at its pace; writing on after it never reuses an id.
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchApp } from './support/launch'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import type { Op } from '../../src/shared/types'
+
+const fixture = (n: string): { title: string; ops: Op[] } =>
+  JSON.parse(readFileSync(path.join(__dirname, '../fixtures', `${n}.json`), 'utf8'))
+/** a scratch folder for files a test writes and reads */
+const scratch = () => mkdtempSync(path.join(tmpdir(), 'flutter-rec-'))
+const setEnv = (app: ElectronApplication, k: string, v: string) =>
+  app.evaluate((_e, [k, v]) => { process.env[k] = v }, [k, v] as const)
+/** every card id on the open board */
+const ids = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#world .n')].map((e) => e.dataset.id!))
+async function write(page: Page, text: string): Promise<void> {
+  await page.locator('#pen').click()
+  await page.keyboard.type(text, { delay: 2 })
+  await page.keyboard.press('Enter')
+}
 
 test.setTimeout(120000)
 
@@ -92,4 +111,96 @@ test('View › Overview (⌘\\) glides out to the whole board and back; a pinch 
   expect((await page.evaluate(() => window.__test!.camera())).overview).toBe(false)
   expect(errors).toEqual([])
   await close()
+})
+
+test('File › Export Recording… writes the open board as {title, ops}, without undone ops', async () => {
+  const { app, page, errors, close } = await open()
+  const dir = scratch()
+  const out = path.join(dir, 'board.json')
+  await setEnv(app, 'FLUTTER_TEST_RECORDING_OUT', out)
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-2').ops.slice(0, 12))
+  await write(page, 'An example that is undone again before the export')
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#world .n').length)).toBeGreaterThan(3)
+  await menu(app, 'undo')
+  await write(page, 'An example that stays on the board')
+  await menu(app, 'export-recording')
+  await expect.poll(() => existsSync(out), { timeout: 5000 }).toBe(true)
+  const rec = JSON.parse(readFileSync(out, 'utf8')) as { title: string; ops: Op[] }
+  expect(Object.keys(rec)).toEqual(['title', 'ops'])
+  expect(rec.title).toBe((fixture('run-2').ops.find((o) => o.op === 'problem') as { text: string }).text.replace(/\s+/g, ' ').trim())
+  const texts = rec.ops.map((o) => (o as { text?: string }).text)
+  expect(texts).toContain('An example that stays on the board')
+  expect(texts).not.toContain('An example that is undone again before the export')
+  expect(rec.ops[0].t).toBe(0)
+  expect(rec.ops.slice(0, 12).map((o) => o.op)).toEqual(fixture('run-2').ops.slice(0, 12).map((o) => o.op))
+  // on the board list there is nothing to export
+  rmSync(out)
+  await page.click('#bBoards')
+  await page.waitForSelector('#boards')
+  await menu(app, 'export-recording')
+  await page.waitForTimeout(300)
+  expect(existsSync(out)).toBe(false)
+  expect(errors).toEqual([])
+  await close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('File › Open Recording… plays a recording onto a new board of one\'s own, at its pace; a bad file is refused', async () => {
+  const { app, page, errors, close } = await open()
+  const dir = scratch()
+  const fx = fixture('run-2')
+  const file = path.join(dir, 'run-2.json')
+  writeFileSync(file, JSON.stringify({ title: fx.title, ops: fx.ops.slice(0, 20) }))
+  await page.evaluate(() => { window.__test!.demoSpeed = 6 })
+  await setEnv(app, 'FLUTTER_TEST_RECORDING_IN', file)
+  await menu(app, 'open-recording')
+  await expect(page.locator('#title')).toHaveText('Flutter · ' + fx.title.replace(/\s+/g, ' ').trim())
+  // paced: the cards come one by one, not all at once
+  const early = (await ids(page)).length
+  await expect(page.locator('#bPlay')).toHaveCount(0, { timeout: 60000 })
+  const all = await ids(page)
+  expect(early).toBeLessThan(all.length)
+  // the board is stored, under the recording's problem, and the person writes on it
+  const boards = await page.evaluate(() => window.flutter.store.listBoards())
+  expect(boards).toHaveLength(1)
+  await write(page, 'My own line after the recording')
+  await expect.poll(() => ids(page).then((x) => x.length)).toBe(all.length + 1)
+  await page.click('#bBoards')
+  await page.click(`#boards button.board[data-id="${boards[0].id}"]`)
+  await expect.poll(() => ids(page).then((x) => x.length)).toBe(all.length + 1)
+  // a file that is not a recording: refused, nothing opens
+  const badFile = path.join(dir, 'bad.json')
+  writeFileSync(badFile, JSON.stringify({ title: 'x', ops: [{ op: 'problem' }] }))
+  await setEnv(app, 'FLUTTER_TEST_RECORDING_IN', badFile)
+  await menu(app, 'open-recording')
+  await page.waitForTimeout(400)
+  expect((await page.evaluate(() => window.flutter.store.listBoards())).length).toBe(1)
+  expect(errors).toEqual([])
+  await close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('replay run-8, then type: no id collision', async () => {
+  const { app, page, errors, close } = await open()
+  const dir = scratch()
+  const fx = fixture('run-8')
+  const file = path.join(dir, 'run-8.json')
+  writeFileSync(file, JSON.stringify(fx))
+  await page.evaluate(() => { window.__test!.demoSpeed = 20 })
+  await setEnv(app, 'FLUTTER_TEST_RECORDING_IN', file)
+  await menu(app, 'open-recording')
+  await expect(page.locator('#bPlay')).toBeVisible()
+  await expect(page.locator('#bPlay')).toHaveCount(0, { timeout: 90000 })
+  const used = new Set(fx.ops.flatMap((o) => (o.op === 'idea' || o.op === 'question' ? [o.id] : [])))
+  const before = await ids(page)
+  await write(page, 'What if the list is empty?')
+  await write(page, 'For example an empty list has no cycle at all')
+  await expect.poll(() => ids(page).then((x) => x.length)).toBe(before.length + 2)
+  const fresh = (await ids(page)).filter((id) => !before.includes(id))
+  expect(fresh).toHaveLength(2)
+  for (const id of fresh) expect(used.has(id), `${id} is new`).toBe(false)
+  expect(new Set(await ids(page)).size).toBe((await ids(page)).length)
+  expect(errors).toEqual([])
+  await close()
+  rmSync(dir, { recursive: true, force: true })
 })

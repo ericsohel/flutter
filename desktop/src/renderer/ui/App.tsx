@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BoardMeta } from '../../shared/api'
 import type { Op } from '../../shared/types'
-import { BoardSession, BoardStage, type SaveIssue, type SaveState } from '../model/session'
+import { BoardSession, BoardStage, titleOf, type SaveIssue, type SaveState } from '../model/session'
+import { recordingOf } from '../../shared/recording'
 import { Pen, clearPen, editCode, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
@@ -46,6 +47,8 @@ export function App() {
   const [status, setStatus] = useState<AgentsStatus>({ online: true, thinking: false })
   const [demo, setDemo] = useState<DemoState>('off')
   const [demoTitle, setDemoTitle] = useState(TWO_SUM_TITLE)
+  const demoTitleRef = useRef(demoTitle)
+  demoTitleRef.current = demoTitle
   // the piece being written in the program column (Plan 3 Task 4b), for the Pen's slim line
   const [writingLeft, setWritingLeft] = useState<string | null>(null)
   // the program column's width: the camera's left keep-out and the Pen's place (set on the Pen alone, never on the
@@ -82,6 +85,17 @@ export function App() {
     stage.onPiece = (id) => columnShow(id)
     // the board's own theme shows while it is open (the list and a new board follow the system)
     const offTheme = session.onTheme(applyTheme)
+    // File › Export Recording…: the open board's live ops as {title, ops} (nothing on the list or an empty board)
+    const offExport = window.flutter.onExportRecording(() => {
+      if (!session.boardId) return
+      const rec = recordingOf(session.ephemeral ? demoTitleRef.current : titleOf(session.state) ?? '', session.storedOps())
+      if (!rec.ops.length) return
+      window.flutter.saveRecording(rec).catch((e) => console.error('Flutter could not export the recording:', e))
+    })
+    // File › Open Recording…: played onto a new board of the person's own, at the recorded pace
+    const offOpen = window.flutter.onOpenRecording((rec) => {
+      void playRef.current(rec.ops, window.__test?.demoSpeed ?? 1, recordingTitle(rec.ops, rec.title || undefined), true)
+    })
     // View › Overview (⌘\\): the whole board, and back (only while a board is open)
     const offOverview = window.flutter.onToggleOverview(() => { if (session.boardId) stage.toggleOverview() })
     setStage(stage)
@@ -168,6 +182,8 @@ export function App() {
       offTarget()
       offTheme()
       offOverview()
+      offExport()
+      offOpen()
       stage.dispose()
       stageRef.current = null
       stopPerf?.()
@@ -215,11 +231,16 @@ export function App() {
     home.current = null
     session.close()
   }
-  /** a recorded session (the bundled Two Sum one by default), typed into the Pen on a fresh board that is never stored */
+  /**
+   * A recorded session (the bundled Two Sum one by default), typed into the Pen. The demo plays on a fresh board that
+   * is never stored; an opened recording (`stored`, File › Open Recording…) plays onto a new board of the person's own,
+   * stored as it plays (no agent hears it), which is theirs to write on once it ends.
+   */
   const replay = (
     ops: Op[] = DEMO_OPS.slice(0, window.__test?.demoOps ?? DEMO_OPS.length),
     speed = window.__test?.demoSpeed ?? 1,
-    title = TWO_SUM_TITLE
+    title = TWO_SUM_TITLE,
+    stored = false
   ): Promise<void> => {
     if (!session) return Promise.resolve()
     run.current?.abort()
@@ -227,12 +248,13 @@ export function App() {
     run.current = ac
     if (!session.ephemeral) home.current = session.boardId
     gate.current.paused = false
-    session.openEphemeral()
+    if (stored) session.openNew()
+    else session.openEphemeral()
     setTarget('P')
     setDemoTitle(title)
     setDemo('playing')
     return playOps(session, ops, { speed, signal: ac.signal, gate: gate.current, onTarget: setTarget, type: typeInto, clear: clearPen })
-      .then(() => { if (run.current === ac) setDemo('done') })
+      .then(() => { if (run.current === ac) { if (stored) run.current = null; setDemo(stored ? 'off' : 'done') } })
       .catch((e) => { if (e?.name !== 'AbortError') console.error('The replay failed:', e) })
   }
   // the e2e plays its own recordings through the same path

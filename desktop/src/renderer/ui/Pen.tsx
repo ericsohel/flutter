@@ -108,6 +108,10 @@ const NO_DRAFT: Draft = { src: '', editing: null, run: null, open: false, key: 0
 
 const partsHTML = (ps: Part[]) => ps.map((p, i) => <span key={i} className={p.c ?? undefined}>{p.t}</span>)
 
+/** why the Pen cannot write now: the demo is never stored; a recording opened as a board is still playing */
+const notNow = (s: BoardSession): string =>
+  s.ephemeral ? 'This demo board is not saved. Go back to your board to write.' : 'The recording is still playing. Write once it ends.'
+
 export function Pen({ session, ready, target, onTarget, agents, dock, onEditing, onHandOff, writingLeft, colW = 0 }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   /** a kind set by the replay (typeInto), never by the person: the line is read afresh as they type */
@@ -253,7 +257,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   const commit = () => {
     const el = ta.current
     if (!el || !session.boardId) return
-    if (session.ephemeral || session.playing) return setFlash('This demo board is not saved. Go back to your board to write.')
+    if (session.ephemeral || session.playing) return setFlash(notNow(session))
     const v = el.value.replace(/\s+$/, '')
     if (!v.trim()) return
     const kind = kindNow()
@@ -271,7 +275,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   /** the editor places its code: a new version of the card it edits, else a code card on the target */
   const placeFromEditor = (src: string, run: EditorRun | null, mode: PlaceMode) => {
     if (!session.boardId) return
-    if (session.ephemeral || session.playing) return setFlash('This demo board is not saved. Go back to your board to write.')
+    if (session.ephemeral || session.playing) return setFlash(notNow(session))
     const out = run ? { ...runOut(run), checks: run.checks } : null
     const ed = draftRef.current.editing
     const old = ed ? session.state.nodes.get(ed) : undefined

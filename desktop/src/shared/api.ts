@@ -1,4 +1,5 @@
 import type { BoardState, StoredOp } from './types'
+import type { Recording } from './recording'
 
 /** a board's own theme; null: it follows the system */
 export type Theme = 'light' | 'dark'
@@ -82,6 +83,12 @@ export interface FlutterApi extends FlutterRunApi {
   onTogglePerf(fn: () => void): () => void
   /** View › Overview (⌘\\): the whole board, and back; returns an unsubscribe */
   onToggleOverview(fn: () => void): () => void
+  /** save a recording of the open board (File › Export Recording…): where it went, or null when the person cancelled */
+  saveRecording(rec: Recording): Promise<string | null>
+  /** File › Export Recording… was chosen; returns an unsubscribe */
+  onExportRecording(fn: () => void): () => void
+  /** File › Open Recording…: a checked recording to play onto a new board; returns an unsubscribe */
+  onOpenRecording(fn: (rec: Recording) => void): () => void
   /** main asks before closing: `fn` resolves true when every write is stored */
   onFlushRequest(fn: () => Promise<boolean>): void
 }

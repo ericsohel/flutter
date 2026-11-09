@@ -99,6 +99,8 @@ export class BoardSession {
     }
     return this.current
   }
+  /** the open board's log: every op with its flags (a recording keeps the live ones) */
+  storedOps(): StoredOp[] { return this.history.all() }
   /** every card id in the board's log, undone and dead ops included */
   usedIds(): string[] {
     const ids: string[] = []
