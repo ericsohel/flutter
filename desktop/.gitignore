@@ -3,3 +3,4 @@ out
 test-results
 tests/e2e/__screens__
 review/
+dist/

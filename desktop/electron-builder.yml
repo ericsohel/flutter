@@ -1,0 +1,33 @@
+# Unsigned arm64 .dmg for this Mac (Plan 3 Task 8). `npm run dist` writes dist/Flutter-<version>-arm64.dmg and dist/mac-arm64/Flutter.app
+appId: com.ericsohel.flutter
+productName: Flutter
+copyright: Copyright © 2026 Eric Sohel
+directories:
+  output: dist
+  buildResources: resources
+# all of out/ (runjs.js needs out/main/chunks/); the fonts and the Two Sum demo are bundled into out/renderer by Vite,
+# so resources/ is not shipped as files. Production dependencies (better-sqlite3) are added by electron-builder.
+files:
+  - out/**
+  - package.json
+asar: true
+# the fonts are bundled into the renderer; their licences (OFL) travel beside the app in Resources/licenses
+extraResources:
+  - from: resources/fonts
+    to: licenses
+    filter: ['OFL-*.txt']
+# better-sqlite3 ships N-API prebuilds that load in Electron (npm run test:main proves it): nothing to rebuild
+npmRebuild: false
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  icon: resources/icon.icns
+  category: public.app-category.education
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  minimumSystemVersion: '12.0'
+dmg:
+  title: Flutter
+  sign: false

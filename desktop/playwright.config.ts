@@ -5,6 +5,8 @@ process.env.FLUTTER_TEST = '1'
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // the packaged-app check needs `npm run dist` first: it runs on its own (npm run e2e:packaged)
+  testIgnore: 'packaged.spec.ts',
   timeout: 30000,
   workers: 1,
   reporter: 'list'
