@@ -67,8 +67,8 @@ async function shownState(app: ElectronApplication, page: Page) {
   return { ...win, ...doc, ok: win.visible && !win.minimized && doc.visibility === 'visible' && doc.hasFocus }
 }
 
-async function launch() {
-  const { app, close } = await launchApp()
+async function launch(brain?: string) {
+  const { app, close } = await launchApp(brain ? { env: { FLUTTER_TEST_BRAIN: brain } } : {})
   const page = await app.firstWindow()
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -194,8 +194,24 @@ const maxOf = (xs: number[]) => xs.reduce((m, x) => (x > m ? x : m), 0)
 const r2 = (x: number) => Math.round(x * 100) / 100
 const dist = (xs: number[]) => ({ p50: r2(q(xs, 0.5)), p95: r2(q(xs, 0.95)), p99: r2(q(xs, 0.99)), max: r2(maxOf(xs)), over: xs.filter((x) => x > FRAME_BUDGET_MS).length })
 
-async function measureFermat() {
-  const { app, page, errors, close } = await launch()
+/** a run to measure: the fake Brain fixture it uses, what it does (resolves when its last op is applied), the cards
+ *  it must leave at least, and checks of its own once it rests */
+interface Run {
+  brain?: string
+  drive(page: Page): Promise<void>
+  minCards: number
+  check?(page: Page): Promise<string[]>
+  label: Record<string, unknown>
+}
+
+const fermatRun: Run = {
+  drive: (page) => page.evaluate(({ ops, speed }) => window.__test!.play(ops, speed), { ops: flt.ops as unknown as Op[], speed: SPEED }),
+  minCards: 16,
+  label: { speed: SPEED }
+}
+
+async function measureFermat(run: Run = fermatRun) {
+  const { app, page, errors, close } = await launch(run.brain)
   const timing: string[] = []
   const other: string[] = []
   try {
@@ -209,7 +225,7 @@ async function measureFermat() {
     await startProbe(page)
     await page.evaluate(() => window.__test!.perf.start())
     const t0 = Date.now()
-    await page.evaluate(({ ops, speed }) => window.__test!.play(ops, speed), { ops: flt.ops as unknown as Op[], speed: SPEED })
+    await run.drive(page)
     await waitForRest(page)
     const wall = Date.now() - t0
     const probe = await stopProbe(page)
@@ -228,7 +244,7 @@ async function measureFermat() {
     const med = q(iv, 0.5)
     const dropped = iv.filter((x) => x > 1.5 * med).length
     const report = {
-      speed: SPEED,
+      ...run.label,
       budgetMs: FRAME_BUDGET_MS,
       wallMs: wall,
       window: { ...env, start, end },
@@ -243,7 +259,8 @@ async function measureFermat() {
     }
 
     // what must hold whatever the machine
-    if (!(cards > 15)) other.push(`only ${cards} cards on the board`)
+    if (!(cards >= run.minCards)) other.push(`only ${cards} cards on the board (want ${run.minCards})`)
+    if (run.check) other.push(...(await run.check(page)))
     if (!(f.length > 1000)) other.push(`only ${f.length} frames metered`)
     if (Math.abs(f.length - stats.ticks) > 2) other.push(`frame samples ${f.length} ≠ ticks ${stats.ticks}: the meter lost samples`)
     if (Math.abs(trace.marks - (iv.length + 1)) > 2) other.push(`trace marks ${trace.marks} ≠ probe frames ${iv.length + 1}`)
@@ -266,20 +283,89 @@ async function measureFermat() {
   }
 }
 
-test(`the Fermat session at speed ${SPEED}: p95 main-thread busy and frame work ≤ ${FRAME_BUDGET_MS} ms, no long task or long frame, ≤ 1% dropped, layout only in the worker`, async () => {
+/** measure `run`; a run that failed only on timing gets one retry; both attempts are reported */
+async function gated(run: Run, name: string): Promise<void> {
   const attempts: Array<Awaited<ReturnType<typeof measureFermat>>> = []
   for (let i = 0; i < 2; i++) {
-    const a = await measureFermat()
+    const a = await measureFermat(run)
     attempts.push(a)
-    console.log(`perf attempt ${i + 1}`, JSON.stringify(a.report, null, 1))
-    if (a.timing.length || a.other.length) console.log(`perf attempt ${i + 1} failed:`, [...a.other, ...a.timing].join('\n  '))
+    console.log(`${name} attempt ${i + 1}`, JSON.stringify(a.report, null, 1))
+    if (a.timing.length || a.other.length) console.log(`${name} attempt ${i + 1} failed:`, [...a.other, ...a.timing].join('\n  '))
     // only a run that failed on timing alone is retried (once)
     if (a.other.length || !a.timing.length) break
   }
-  test.info().annotations.push({ type: 'perf attempts', description: JSON.stringify(attempts.map((a) => ({ busy: a.report.busy, frameWork: a.report.frameWork, raf: a.report.raf, failed: [...a.other, ...a.timing] }))) })
+  test.info().annotations.push({ type: `${name} attempts`, description: JSON.stringify(attempts.map((a) => ({ busy: a.report.busy, frameWork: a.report.frameWork, raf: a.report.raf, failed: [...a.other, ...a.timing] }))) })
   const last = attempts[attempts.length - 1]
   expect(last.other, 'checks that hold whatever the machine').toEqual([])
   expect(last.timing, `timing (attempt ${attempts.length} of at most 2)`).toEqual([])
+}
+
+test(`the Fermat session at speed ${SPEED}: p95 main-thread busy and frame work ≤ ${FRAME_BUDGET_MS} ms, no long task or long frame, ≤ 1% dropped, layout only in the worker`, async () => {
+  await gated(fermatRun, 'perf')
+})
+
+// --- 60 cards written while Flutter's replies stream --------------------------------------------------------------
+
+/** a person's steps for 60 cards: the Fermat session's cards and claims in order (the agents' own ops left out:
+ *  here the agents answer), then ideas on the problem up to 60 cards */
+function sixtyCardSteps(): Op[][] {
+  const steps: Op[][] = []
+  let cards = 0
+  for (const o of flt.ops as unknown as Op[]) {
+    if (o.op === 'problem' || o.op === 'question' || o.op === 'idea') { steps.push([o]); cards++ }
+    else if (o.op === 'close') steps.push([o])
+  }
+  for (let k = 1; cards < 60; k++, cards++) {
+    steps.push([{ t: 400000 + k * 1000, op: 'idea', id: 'u' + (900 + k), on: 'P', kind: 'observation', text: `Another look at the sums of powers, from a different side (${k}).` } as Op])
+  }
+  return steps
+}
+
+const STREAM_STEP_MS = 600
+
+const streamingRun: Run = {
+  // tests/fixtures/brain/perf.json: every agent answers after 300 ms; Flutter's notes stream one sentence every 300 ms
+  brain: 'perf',
+  // a claim folds its question's cards: 60 written, fewer shown (all 60 checked on the board below)
+  minCards: 30,
+  label: { run: '60 cards, a step every ' + STREAM_STEP_MS + ' ms, replies streaming every 300 ms' },
+  async drive(page) {
+    await page.evaluate(() => window.__test!.loadOps([]))
+    // every sentence that appears in the margin, while the run lasts
+    await page.evaluate(() => {
+      const w = window as unknown as { __sentences: number }
+      w.__sentences = 0
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement) w.__sentences += (n.matches('.s') ? 1 : 0) + n.querySelectorAll('.s').length
+      }).observe(document.getElementById('notes')!, { childList: true, subtree: true })
+    })
+    await page.evaluate(async ({ steps, gap }) => {
+      for (const s of steps) {
+        window.__test!.apply(s)
+        await new Promise((r) => setTimeout(r, gap))
+      }
+    }, { steps: sixtyCardSteps(), gap: STREAM_STEP_MS })
+    // the last replies: until Flutter is done thinking
+    await page.waitForFunction(() => document.getElementById('fstate')?.textContent !== 'thinking…', null, { timeout: 30000 })
+  },
+  async check(page) {
+    const out: string[] = []
+    const ids = sixtyCardSteps().flat().flatMap((o) => (o.op === 'question' || o.op === 'idea' ? [o.id] : o.op === 'problem' ? ['P'] : []))
+    const { notes, sentences, onBoard } = await page.evaluate((ids) => ({
+      notes: window.__test!.notes().length,
+      sentences: (window as unknown as { __sentences: number }).__sentences,
+      onBoard: ids.filter((id) => window.__test!.card(id)).length
+    }), ids)
+    console.log('streaming run:', JSON.stringify({ written: ids.length, onBoard, notes, sentences }))
+    if (ids.length !== 60 || onBoard !== 60) out.push(`${onBoard} of ${ids.length} cards written are on the board (want 60)`)
+    if (notes < 10) out.push(`only ${notes} of Flutter's notes landed`)
+    if (sentences < 30) out.push(`only ${sentences} streamed sentences appeared in the margin`)
+    return out
+  }
+}
+
+test(`60 cards written while Flutter's replies stream every 300 ms: p95 main-thread busy and frame work ≤ ${FRAME_BUDGET_MS} ms, no long task or long frame, ≤ 1% dropped`, async () => {
+  await gated(streamingRun, 'streaming perf')
 })
 
 test('the probes see what they should: a 70 ms task is a long task, a long animation frame and a 70 ms busy frame in the trace; a 12 ms rAF callback is a 12 ms frame', async () => {

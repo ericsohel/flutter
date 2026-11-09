@@ -1,0 +1,19 @@
+{
+ "//": "perf.spec's streaming run (Task 10): every agent answers after 300 ms; Flutter's note streams one sentence every 300 ms (no `about`: the note is about the card that set it off). The Scribe, Shape agent, Visualizer and drawings change nothing, so the frame cost measured is the stream, the margin and the cards.",
+ "delayMs": 300,
+ "scribe": ["{\"skip\":true}"],
+ "shape": ["{\"skip\":true}"],
+ "visual": ["{\"skip\":true}"],
+ "draw": ["{\"skip\":true}"],
+ "coach": [
+  {
+   "pieces": [
+    "{\"phase\":null,\"moves\":[{\"do\":\"note\",\"tone\":\"plain\",\"text\":\"Look again. ",
+    "What does it tell you? ",
+    "Say it in your own words. ",
+    "Then try the next case.\"}]}"
+   ],
+   "gapMs": 300
+  }
+ ]
+}
