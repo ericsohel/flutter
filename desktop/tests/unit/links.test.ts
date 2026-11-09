@@ -66,12 +66,13 @@ describe('drawLinks', () => {
     // a → q (ends near q, x ≈ 300 + 56), b → a (ends near a, x ≈ 500 + 56), never b → q
     const ends = serves.map((p) => Math.round(p.pts[p.pts.length - 1][0])).sort((x, y) => x - y)
     expect(ends).toEqual([356, 556])
-    // sub from q to P (a side link: faint), and the frontier trail from the open question
+    // sub from q to P (a side link: faint); no frontier trail from the open question (the open ○ marks it)
     expect(paths.some((p) => p.style === 'INK3' && p.width === 1 && p.alpha === SIDE_ALPHA)).toBe(true)
-    expect(paths.some((p) => p.style === 'INK3' && p.dash.join() === '2,6')).toBe(true)
+    expect(paths.some((p) => p.dash.join() === '2,6')).toBe(false)
+    expect(paths.length).toBe(3)
   })
 
-  it('skips links to hidden nodes and draws no trail from a closed question', () => {
+  it('skips links to hidden nodes; a closed question draws only its own line', () => {
     const s = derive(ops([
       { op: 'problem', text: 'p' },
       { op: 'question', id: 'q', parent: 'P', text: 'q' },
@@ -197,7 +198,7 @@ describe('drawLinks', () => {
       expect(l[0].segs[1].kind, far).toBe('C')
       for (const m of mids) expect(sample(l[0].segs).some((pt) => inside(pt, pos.get(m)!)), far + ' behind ' + m).toBe(false)
     }
-    // the near idea's line is the plain curve (the open question's dashed frontier trail also ends by a)
+    // the near idea's line is the plain curve
     const a = between(paths, pos.get('a')!, pos.get('q')!).filter((p) => p.dash.length === 0)
     expect(a.length).toBe(1)
     expect(a[0].segs[1].kind).toBe('Q')
@@ -267,7 +268,7 @@ describe('lines in two weights', () => {
     drawLinks(ctx, s, pos, colors, undefined, hover)
     return paths
   }
-  const kind = (p: ReturnType<typeof draw>[0]) => p.style === 'RED' ? 'refutes' : p.dash.join() === '5,4' ? 'uses' : p.dash.join() === '1,4' ? 'corrects' : p.dash.join() === '3,4' ? 'opens' : p.dash.join() === '2,6' ? 'frontier' : p.width === 1 ? 'sub' : 'serves'
+  const kind = (p: ReturnType<typeof draw>[0]) => p.style === 'RED' ? 'refutes' : p.dash.join() === '5,4' ? 'uses' : p.dash.join() === '1,4' ? 'corrects' : p.dash.join() === '3,4' ? 'opens' : p.width === 1 ? 'sub' : 'serves'
 
   it('side links are drawn faint by default and full on hover', () => {
     const off = draw()

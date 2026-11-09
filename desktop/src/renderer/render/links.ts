@@ -10,7 +10,7 @@
  * - at most one line per pair of cards: the tree lines (`serves`, `sub`) first, then the other links;
  * - route: a line that would pass through other cards bends (bulge at most 110 px), and if it still crosses cards,
  *   detours as a cubic leaving each card sideways; lines leaving a card at nearly one angle fan apart;
- * - an open question trails a dashed frontier line outward, away from its anchor;
+ * - no frontier trail (Eric: "lets remove the frontier trails"): the open ○ is what marks an open question;
  * - an open split question shows its divide: a dotted rule between what holds and what broke.
  * Routes are chosen from the settled (target) places and cached per layout (`LinkRouter`); each frame applies the
  * cached choice to the drawn places, so no hit-testing runs while cards glide.
@@ -384,23 +384,6 @@ export function drawLinks(ctx: LinkCtx, st: BoardState, pos: ReadonlyMap<string,
       ctx.moveTo(x1, y1)
       ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2)
     }
-    ctx.stroke()
-  }
-
-  for (const id of st.order) {
-    const qn = st.nodes.get(id)
-    if (!qn || qn.type !== 'q' || !qn.open || !qn.vis) continue
-    const q = pos.get(id)
-    const pn = anchorOf(st, qn)
-    const p = pn && pos.get(pn.id)
-    if (!q || !p) continue
-    // the frontier: a dashed trail leading on, away from where the question came from
-    const a = Math.atan2(q.y - p.y, q.x - p.x)
-    const [x, y] = edge(q, q.x + Math.cos(a) * 999, q.y + Math.sin(a) * 999)
-    style(ctx, col, { c: 'ink3', w: 0.8, dash: [2, 6] }, dev)
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.quadraticCurveTo(x + Math.cos(a + 0.3) * 60, y + Math.sin(a + 0.3) * 60, x + Math.cos(a) * 130, y + Math.sin(a) * 130)
     ctx.stroke()
   }
 
