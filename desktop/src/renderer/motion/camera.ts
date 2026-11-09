@@ -3,7 +3,7 @@
  * one glide or none (critically damped, speed-limited, never a bounce). It moves only when what it frames is not
  * already in view, and then centres it: the whole board when that fits, else the subject's group and as much around
  * it as fits. It never fights the person: a pan or zoom by hand holds it until they ask it back (recentre), or until
- * their own change (a line, undo, redo) has its subject off-screen.
+ * their own change (a line, undo; not a redo, which is no new work) has its subject off-screen.
  *
  * Transform: screen = world · s + (x, y). Internally the camera springs the world point at the centre of the
  * window and log(s), each on its own critically damped spring (ω = 7); x and y are derived from them.
@@ -27,7 +27,7 @@ export interface KeepOut {
 }
 /**
  * Why the camera is asked to frame: it decides who may move it.
- * - 'person': the person's own action (writing a line, undo or redo, opening a board). It may break a hold on the
+ * - 'person': the person's own action (writing a line, undo, opening a board; a redo is 'auto'). It may break a hold on the
  *   camera, but only when the subject would be off-screen.
  * - 'auto': any other change with a subject (an agent's): framed by the same rules, never breaks a hold.
  * - 'settle': the layout re-solved after a change (rows re-wrap, clusters move): one correction glide is allowed,

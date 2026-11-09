@@ -9,6 +9,8 @@ import { BoardSession, opSubject, subjectCard, surroundings } from '../../src/re
 import type { FlutterStoreApi } from '../../src/shared/api'
 import type { Op, StoredOp } from '../../src/shared/types'
 import { derive } from '../../src/shared/derive'
+import { focusCause } from '../../src/renderer/model/subject'
+import { Camera } from '../../src/renderer/motion/camera'
 
 function store(initial: StoredOp[] = []): FlutterStoreApi {
   return {
@@ -184,5 +186,31 @@ describe('subjectCard and surroundings', () => {
     expect(around).toContain(linked.b)
     expect(around).not.toContain(linked.a)
     for (const id of around) expect(vis).toContain(id)
+  })
+})
+
+describe('focusCause: who a change is, for the camera', () => {
+  it('the person\'s line, undo and opening a board may take a held camera back; an agent\'s change never does', () => {
+    expect(focusCause('write')).toBe('person')
+    expect(focusCause('undo')).toBe('person')
+    expect(focusCause('open')).toBe('person')
+    expect(focusCause('agent')).toBe('auto')
+    expect(focusCause('redraw')).toBe('layout')
+  })
+
+  it('redo does not count as new for the camera hold (P1 final review minor)', () => {
+    expect(focusCause('redo')).toBe('auto')
+    // a held camera, a redo whose card comes back off-screen: the hold stays and nothing moves
+    const c = new Camera(1440, 900)
+    c.userPan(-4000, -3000)
+    const at = [c.x, c.y, c.s]
+    const ko = { top: 64, bottom: 140, right: 0 }
+    c.focus({ x: 0, y: 0, w: 220, h: 90 }, { minScale: 0.9, keepOut: ko, cause: focusCause('redo') })
+    expect(c.userHold).toBe(true)
+    expect(c.step(1 / 120)).toBe(false)
+    expect([c.x, c.y, c.s]).toEqual(at)
+    // the person's own new line there does take it back
+    c.focus({ x: 0, y: 0, w: 220, h: 90 }, { minScale: 0.9, keepOut: ko, cause: focusCause('write') })
+    expect(c.userHold).toBe(false)
   })
 })

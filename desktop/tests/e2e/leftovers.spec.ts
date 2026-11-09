@@ -223,3 +223,28 @@ test('My board after a demo from an unsaved board opens a fresh board, not the l
   expect(errors).toEqual([])
   await close()
 })
+
+test('redo does not count as new for the camera hold', async () => {
+  const { app, page, errors, close } = await open()
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-2').ops.slice(0, 12))
+  await waitForRest(page)
+  await write(page, 'For example n = 4: 1 + 2 + 3 + 4 = 10, and 4 · 5 / 2 = 10')
+  await waitForRest(page)
+  await menu(app, 'undo')
+  await waitForRest(page)
+  // the person pans far away: the camera is theirs
+  await page.evaluate(() => {
+    document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { deltaX: 4000, deltaY: 3000, clientX: 500, clientY: 400, bubbles: true, cancelable: true }))
+  })
+  const held = await page.evaluate(() => window.__test!.camera())
+  expect(held.hold).toBe(true)
+  // redo brings the card back off-screen: no new work, so the hold stays and the camera does not move
+  await menu(app, 'redo')
+  await waitForRest(page)
+  await page.waitForTimeout(300)
+  const after = await page.evaluate(() => window.__test!.camera())
+  expect(after.hold).toBe(true)
+  expect(Math.abs(after.x - held.x) + Math.abs(after.y - held.y) + Math.abs(after.s - held.s)).toBeLessThan(0.5)
+  expect(errors).toEqual([])
+  await close()
+})

@@ -1,6 +1,7 @@
 /** What a change is about: the card the camera frames after it (Task 0's transition table). No DOM, no layout: the
  *  e2e reads it too. */
 import type { BoardState, Op } from '../../shared/types'
+import type { FocusCause } from '../motion/camera'
 
 /**
  * What a change was about: the card the camera frames after it (`id`; null: an empty board), who made the change
@@ -10,6 +11,16 @@ import type { BoardState, Op } from '../../shared/types'
  */
 export type SubjectCause = 'write' | 'undo' | 'redo' | 'open' | 'agent' | 'redraw'
 export interface Subject { id: string | null; cause: SubjectCause; v: number }
+
+/**
+ * Who a change with a new subject is, for the camera: the person's line, undo and opening a board may take a held
+ * camera back (when the subject would be off-screen); an agent's change never does; a picture redrawn in place is a
+ * reshape. A redo is not new work (P1 final review: a redone card counted as new and broke a pan or zoom hold): it is
+ * framed by the same rules as any change, but never against the person's hold.
+ */
+export function focusCause(c: SubjectCause): FocusCause {
+  return c === 'agent' || c === 'redo' ? 'auto' : c === 'redraw' ? 'layout' : 'person'
+}
 
 /** ops an agent writes (Flutter, the board): never the person's own change */
 const AGENT_OPS = new Set(['think', 'suggest', 'redpen', 'sig', 'livefig', 'phase'])

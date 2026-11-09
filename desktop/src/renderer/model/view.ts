@@ -6,7 +6,7 @@
 import type { CameraState } from '../../shared/api'
 import type { BoardNode, BoardState } from '../../shared/types'
 import type { BoardSession } from './session'
-import { focusGroup, subjectCard, surroundings } from './subject'
+import { focusCause, focusGroup, subjectCard, surroundings } from './subject'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
@@ -441,7 +441,7 @@ export class BoardStage {
     const at = this.editing && vis.includes(this.editing) ? this.editing : subjectCard(st, sub.id, vis)
     this.subjectId = at
     const cause: FocusCause = fresh
-      ? (sub.cause === 'agent' ? 'auto' : sub.cause === 'redraw' ? 'layout' : 'person')
+      ? focusCause(sub.cause)
       : this.resized ? 'resize' : this.settling ? 'settle' : 'layout'
     this.resized = false
     const group = focusGroup(st, at, vis)
