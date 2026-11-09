@@ -34,21 +34,29 @@ describe('the top bar', () => {
 
 describe('Esc', () => {
   const s = (o: Partial<EscState> = {}): EscState =>
-    ({ board: true, demo: false, editor: false, claimed: false, overview: false, words: false, tucked: false, ...o })
+    ({ board: true, demo: false, editor: false, claimed: false, overview: false, typing: false, words: false, unsaved: false, ...o })
   it('on an empty board with nothing open: the board list', () => {
     expect(escAction(s())).toBe('list')
   })
   it('closes what is open first, innermost first: an editor, then a claim (sketch, fold), then the overview', () => {
-    expect(escAction(s({ editor: true, claimed: true, overview: true, words: true }))).toBe('editor')
-    expect(escAction(s({ claimed: true, overview: true, words: true }))).toBe('claim')
-    expect(escAction(s({ overview: true, words: true }))).toBe('overview')
+    expect(escAction(s({ editor: true, claimed: true, overview: true, typing: true, words: true }))).toBe('editor')
+    expect(escAction(s({ claimed: true, overview: true, typing: true, words: true }))).toBe('claim')
+    expect(escAction(s({ overview: true, typing: true, words: true }))).toBe('overview')
   })
-  it('never leaves while the Pen holds words or unplaced code', () => {
-    expect(escAction(s({ words: true }))).toBe('stay-words')
-    expect(escAction(s({ tucked: true }))).toBe('stay-code')
+  it('words being typed: the first Esc only takes the caret out of the Pen (the words stay); the next one leaves', () => {
+    expect(escAction(s({ typing: true, words: true }))).toBe('blur')
+    expect(escAction(s({ words: true }))).toBe('list')
+  })
+  it('words and tucked code are kept with the board, so they never block Esc', () => {
+    expect(escAction(s({ words: true }))).toBe('list')
+  })
+  it('a new board not stored yet keeps nothing: its words keep it open', () => {
+    expect(escAction(s({ unsaved: true, words: true }))).toBe('stay-words')
+    expect(escAction(s({ unsaved: true, typing: true, words: true }))).toBe('blur')
+    expect(escAction(s({ unsaved: true }))).toBe('list')
   })
   it("on the demo the Pen's text is the replay's: it leaves", () => {
-    expect(escAction(s({ demo: true, words: true, tucked: true }))).toBe('list')
+    expect(escAction(s({ demo: true, typing: true, words: true, unsaved: true }))).toBe('list')
   })
   it('does nothing on the list', () => {
     expect(escAction(s({ board: false }))).toBe('none')

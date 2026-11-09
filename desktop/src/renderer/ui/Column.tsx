@@ -38,6 +38,7 @@ import { shownOut } from '../model/runs'
 import { CodeBox, type CodeBoxHandle, type PlaceMode } from './CodeBox'
 import { penEditorOpen, setColumnControl } from './columnControl'
 import { penWords, validTarget } from './Pen'
+import { keepDrafts, keptDrafts, liveDrafts, type KeptDraft } from './drafts'
 
 /** the column's word when its `edit` is refused: the Pen's editor is open */
 export const PEN_FIRST = 'finish or tuck the code in the Pen first'
@@ -123,7 +124,12 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
   }, [writing, wide])
   /** drafts kept unplaced (Esc, ⌘E, or another piece opened while one was written), newest first, each with its
    *  last run: a dashed line in the column opens each again. Typed code is never thrown away */
-  const [tucked, setTuckedState] = useState<Writing[]>([])
+  /** the board the column's drafts belong to (null: none, or the demo): another board keeps them with this one
+   *  (ui/drafts.ts) and brings its own back, tucked */
+  const owner = useRef<string | null>(session.boardId && !session.ephemeral ? session.boardId : null)
+  const keyRef = useRef(0)
+  const fromKept = (l: KeptDraft[]): Writing[] => l.map((t) => ({ ...t, key: ++keyRef.current }))
+  const [tucked, setTuckedState] = useState<Writing[]>(() => fromKept(keptDrafts(owner.current).column))
   const tuckedRef = useRef(tucked)
   const setTucked = (l: Writing[]) => { tuckedRef.current = l; setTuckedState(l) }
   /** keep draft `w` (unless it is empty), newest first; the same code for the same card is kept once */
@@ -137,7 +143,8 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
   const [older, setOlder] = useState<{ name: string; v: number } | null>(null)
   const [say, setSay] = useState<string | null>(null)
   const box = useRef<CodeBoxHandle | null>(null)
-  const keyRef = useRef(0)
+  /** a discarded draft, until the next thing the person does here: the column's line can bring it back */
+  const [discarded, setDiscarded] = useState<Writing | null>(null)
   const targetRef = useRef(target)
   targetRef.current = target
 
@@ -154,10 +161,37 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
     slide.current = !!prog
     hadProgram.current = !!prog
   }
-  useEffect(() => session.onChange(() => rerender()), [session])
+  /** what the column holds unplaced now: the draft being written, then the tucked ones */
+  const heldNow = (): KeptDraft[] => {
+    const w = liveWriting()
+    return [...(w ? [w] : []), ...tuckedRef.current]
+      .filter((t) => placedSource(t.src))
+      .map((t) => ({ src: t.src, editing: t.editing, run: t.run }))
+  }
+  useEffect(() => liveDrafts('column', () => (owner.current ? { board: owner.current, drafts: { column: heldNow() } } : null)))
   useEffect(() => {
-    setWriting(null)
-    setTucked([])
+    let seen = session.boardId
+    const off = session.onChange(() => {
+      const id = session.boardId && !session.ephemeral ? session.boardId : null
+      if (session.boardId !== seen) {
+        seen = session.boardId
+        // another board: the column's drafts stay with the one it leaves; the next one's come back, tucked
+        if (owner.current) keepDrafts(owner.current, { column: heldNow() })
+        owner.current = id
+        setWriting(null)
+        setTucked(fromKept(keptDrafts(id).column))
+        setDiscarded(null)
+      }
+      rerender()
+    })
+    return () => {
+      off()
+      // the column goes (the board list): what it holds stays with its board
+      if (owner.current) keepDrafts(owner.current, { column: heldNow() })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session])
+  useEffect(() => {
     setOpenName(null)
     setOlder(null)
     setSay(null)
@@ -216,6 +250,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
       write: (src, editing, run, cursor) => {
         if (!session.boardId) return
         setSay(null)
+        setDiscarded(null)
         setClosed(false)
         const cur = liveWriting()
         // the same code for the same card is already being written: it stays as it is
@@ -255,6 +290,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
       end: () => {
         if (writingRef.current) setWriting(null)
         if (tuckedRef.current.length) setTucked([])
+        setDiscarded(null)
       },
       show: (id) => {
         const p = programOf(session.state)
@@ -426,19 +462,33 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting, 
         </section>
       )}
       {!writing && tucked.map((t, i) => (
-        <button
-          key={t.key} type="button" className="tucked" id={i === 0 ? 'ctucked' : undefined}
-          onClick={() => {
-            setTucked(tuckedRef.current.filter((x) => x !== t))
-            setSay(null)
-            setWriting({ ...t, key: ++keyRef.current })
-          }}
-        >
-          <b>{pieceName(placedSource(t.src))}</b>
-          <span>{' · ' + placedSource(t.src).split('\n').length + ' lines · not placed'}</span>
-          <span className="open">open ↑</span>
-        </button>
+        <div className="tuckrow" key={t.key}>
+          <button
+            type="button" className="tucked" id={i === 0 ? 'ctucked' : undefined}
+            onClick={() => {
+              setTucked(tuckedRef.current.filter((x) => x !== t))
+              setSay(null)
+              setDiscarded(null)
+              setWriting({ ...t, key: ++keyRef.current })
+            }}
+          >
+            <b>{pieceName(placedSource(t.src))}</b>
+            <span>{' · ' + placedSource(t.src).split('\n').length + ' lines · not placed'}</span>
+            <span className="open">open ↑</span>
+          </button>
+          <button
+            type="button" className="discard" id={i === 0 ? 'ctuckedDiscard' : undefined} aria-label={'Discard ' + pieceName(placedSource(t.src))}
+            title="Discard this draft (it is not in the program)"
+            onClick={() => { setTucked(tuckedRef.current.filter((x) => x !== t)); setSay(null); setDiscarded(t) }}
+          >discard</button>
+        </div>
       ))}
+      {!writing && discarded && (
+        <div className="say" id="cdiscarded">
+          {'Discarded '}<b className="m">{pieceName(placedSource(discarded.src))}</b>{'. '}
+          <button type="button" className="back" onClick={() => { setTucked([{ ...discarded, key: ++keyRef.current }, ...tuckedRef.current]); setDiscarded(null) }}>bring it back</button>
+        </div>
+      )}
       {say && <div className="say">{say}</div>}
       {last && !writing && (
         <div className="run" id="lastrun">

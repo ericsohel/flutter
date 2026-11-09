@@ -3,7 +3,7 @@ import type { BoardMeta } from '../../shared/api'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, titleOf, type SaveIssue, type SaveState } from '../model/session'
 import { exportRefusal, recordingOf } from '../../shared/recording'
-import { Pen, clearPen, editCode, penHolds, penSay, penTuck, typeInto, validTarget } from './Pen'
+import { Pen, clearPen, editCode, penBlur, penHolds, penSay, penTuck, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
 import { PerfOverlay } from './PerfOverlay'
@@ -14,8 +14,9 @@ import { Agents, type AgentsStatus } from '../agents/agents'
 import { CodeRuns } from '../model/runs'
 import { Dock } from './Dock'
 import { Column } from './Column'
-import { columnHeld, columnShow, columnTuck, columnWrite, columnWriting, penEditorOpen } from './columnControl'
-import { ESC_CODE, ESC_WORDS, closeClaim, escAction, escClaimed } from './esc'
+import { columnShow, columnTuck, columnWrite, columnWriting, penEditorOpen } from './columnControl'
+import { ESC_BLUR, ESC_WORDS, closeClaim, escAction, escClaimed } from './esc'
+import { keepLiveDrafts, loadDrafts } from './drafts'
 import type { MenuCommand } from '../../shared/api'
 import { withPieces } from '../model/program'
 import { prewarmEditor } from '../pen/editor'
@@ -142,7 +143,13 @@ export function App() {
     const offSave = session.onSaveState((s, i) => { setSave(s); setIssue(i) })
     // main asks before the window closes: answer once everything is stored (main gives up after 3 s and asks); a
     // write held only in memory (the store and the recovery file both failed) answers false, so main asks too
-    window.flutter.onFlushRequest(() => session.flush())
+    // what the open board's Pen and column hold unplaced is kept with it first (ui/drafts.ts)
+    window.flutter.onFlushRequest(async () => {
+      try { await keepLiveDrafts() } catch (e) { console.error('Flutter could not keep the drafts:', e) }
+      return session.flush()
+    })
+    // every board's kept drafts, read once: a board opened later gets its own back
+    void loadDrafts(store)
     let stopPerf: (() => void) | null = null
     if (window.flutter.test) {
       window.__test = {
@@ -243,6 +250,7 @@ export function App() {
     if (!session) return
     stopDemo()
     try {
+      await loadDrafts(window.flutter.store)
       await session.open(id)
     } catch (e) {
       console.error('Flutter could not open the board:', e)
@@ -330,15 +338,16 @@ export function App() {
       editor: penEditorOpen() || columnWriting(),
       claimed: escClaimed(),
       overview: !!stage?.cameraState().overview,
+      typing: held.typing,
       words: held.words,
-      tucked: held.tucked || columnHeld()
+      unsaved: session.unsaved
     })
     if (act === 'none') return false
     if (act === 'editor') { if (!penTuck()) columnTuck() }
     else if (act === 'claim') closeClaim()
     else if (act === 'overview') stage?.overview(false)
+    else if (act === 'blur') { penBlur(); penSay(ESC_BLUR) }
     else if (act === 'stay-words') penSay(ESC_WORDS)
-    else if (act === 'stay-code') penSay(ESC_CODE)
     else toList()
     return true
   }

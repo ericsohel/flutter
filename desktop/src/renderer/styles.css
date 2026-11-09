@@ -310,6 +310,11 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .tucked .r { color: var(--red); }
 .tucked .open { margin-left: auto; color: var(--ink2); }
 .tucked:hover .open, .tucked:focus-visible .open { color: var(--ink); }
+/* a tucked line and its quiet discard: the word sits outside the dashed line, ink3 until pointed at */
+.tuckrow { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.tuckrow > .tucked { flex: 1; min-width: 0; width: auto; margin-top: 0; }
+.tuckrow > .discard { all: unset; cursor: pointer; padding: 5px 6px; border-radius: 4px; font: 400 11.5px var(--sans); color: var(--ink3); opacity: 0.75; }
+.tuckrow > .discard:hover, .tuckrow > .discard:focus-visible { color: var(--ink); opacity: 1; }
 
 /* ---------- the top bar ---------- */
 .topbar { position: fixed; z-index: 6; top: 0; left: 0; right: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; font: 400 13px var(--sans); color: var(--ink2); pointer-events: none; }
@@ -462,7 +467,8 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .column svg.grid .n text { fill: var(--ink3); }
 .column svg.grid circle { fill: var(--ink); }
 .column .say { margin-top: 8px; font: 400 12px var(--sans); color: var(--ink3); }
-.column .tucked { margin-top: 10px; }
+.column .tuckrow { margin-top: 10px; }
+.column .say button.back { all: unset; cursor: pointer; color: var(--ink2); text-decoration: underline 1px; text-underline-offset: 3px; }
 .column .codebox.incol { grid-template-columns: minmax(0, 1fr); margin-top: 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
 .column .codebox.incol .bar { display: none; }
 .column .codebox.incol .cm-host .cm-editor { max-height: 58vh; }

@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'el
 import { isAppUrl } from './nav'
 import { join } from 'node:path'
 import { Store } from './store'
-import { checkAskOpts, checkCallId, checkCancel, checkCardId, checkFlags, checkId, checkLang, checkOps, checkPrompt, checkRecovery, checkSeqs, checkSrc, checkTheme, checkTitle } from './validate'
+import { checkAskOpts, checkCallId, checkCancel, checkCardId, checkFlags, checkId, checkLang, checkOps, checkPrompt, checkRecovery, checkSeqs, checkDrafts, checkSrc, checkTheme, checkTitle } from './validate'
 import { checkModel, checkRole, type Brain } from './brain/brain'
 import { writeRecovery } from './recovery'
 import type { Runner } from './runner'
@@ -42,6 +42,9 @@ export function registerStoreIpc(): Store | null {
   // delete moves a board to the trash for 30 days (the list asks first); restore brings it back as it was
   handle('store:trashBoard', (_e, id) => s.trashBoard(exists(id)))
   handle('store:listTrash', () => s.listTrash())
+  // what a board holds unplaced (the Pen's words, tucked code): kept per board, not an edit
+  handle('store:listDrafts', () => s.listDrafts())
+  handle('store:setDrafts', (_e, id, json) => s.setDrafts(checkId(id), checkDrafts(json)))
   handle('store:restoreBoard', (_e, id) => s.restoreBoard(checkId(id)))
   // not tied to an existing board: the board may be the reason the write failed
   handle('store:writeRecovery', (_e, id, data) => writeRecovery(app.getPath('userData'), checkId(id), checkRecovery(data)))

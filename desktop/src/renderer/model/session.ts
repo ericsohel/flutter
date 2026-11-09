@@ -166,6 +166,9 @@ export class BoardSession {
     this.changed()
   }
 
+  /** the open board is new and not stored yet (it is stored with its first write) */
+  get unsaved(): boolean { return this.unborn }
+
   /** the open board's own theme: 'light', 'dark', or null (follows the system) */
   get theme(): Theme | null { return this.themeNow }
 

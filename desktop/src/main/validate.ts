@@ -89,3 +89,13 @@ export function checkSrc(s: unknown): string {
   if (typeof s !== 'string' || s.length > SRC_MAX) bad('source must be a string of at most 256 KB')
   return s as string
 }
+
+/** a board's kept drafts: their JSON (an object), or null to forget them */
+export function checkDrafts(j: unknown): string | null {
+  if (j === null) return null
+  if (typeof j !== 'string' || j.length > 4 * 1024 * 1024) bad('drafts must be a JSON string of at most 4 MB, or null')
+  let o: unknown
+  try { o = JSON.parse(j as string) } catch { bad('drafts must be JSON') }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) bad('drafts must be a JSON object')
+  return j as string
+}

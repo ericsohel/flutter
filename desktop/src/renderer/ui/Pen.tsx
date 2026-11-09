@@ -40,6 +40,7 @@ import { figHTML } from '../render/rich'
 import { pieceName, placedSource } from '../pen/editor'
 import { runOut, type EditorRun } from '../pen/runcode'
 import { CodeBox, PEN_RUN, type CodeBoxHandle, type PlaceMode } from './CodeBox'
+import { keepDrafts, keptDrafts, liveDrafts, type BoardDrafts } from './drafts'
 
 export { onLabel }
 
@@ -67,8 +68,9 @@ interface PenControl {
   edit(id: string): void
   words(text: string): boolean
   tuck(): boolean
-  holds(): { words: boolean; tucked: boolean }
+  holds(): { words: boolean; tucked: boolean; typing: boolean }
   say(text: string): void
+  blur(): void
 }
 let control: PenControl | null = null
 
@@ -96,9 +98,14 @@ export function penWords(text: string): boolean {
 export function penTuck(): boolean {
   return control?.tuck() ?? false
 }
-/** what the Pen holds that is not placed: words, and code (tucked under it or kept on its shelf) */
-export function penHolds(): { words: boolean; tucked: boolean } {
-  return control?.holds() ?? { words: false, tucked: false }
+/** what the Pen holds that is not placed: words, and code (tucked under it or kept on its shelf); `typing`: the caret
+ *  is in the Pen and it holds words */
+export function penHolds(): { words: boolean; tucked: boolean; typing: boolean } {
+  return control?.holds() ?? { words: false, tucked: false, typing: false }
+}
+/** the caret leaves the Pen (its words stay) */
+export function penBlur(): void {
+  control?.blur()
 }
 /** a short word on the Pen's slim line */
 export function penSay(text: string): void {
@@ -235,8 +242,21 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     }
   }, [draft])
 
-  /** the board the Pen's state belongs to: another board (opened, new, the demo or none) starts the Pen afresh */
-  const penBoard = useRef(session.boardId)
+  /** the board the Pen's state belongs to (null: none, or the demo, which keeps nothing): when another board opens,
+   *  what the Pen holds unplaced (its words, tucked code) is kept with this one (ui/drafts.ts), and the other's come
+   *  back, tucked */
+  const penBoard = useRef<string | null>(null)
+  const keyN = useRef(0)
+  /** what the Pen holds unplaced now: its words, and its code (the slot's draft first, then the shelf) */
+  const held = (): Partial<BoardDrafts> => {
+    const d = draftRef.current
+    const src = d.open ? box.current?.editor.value ?? d.src : d.src
+    const pen = [...(placedSource(src) ? [{ src, editing: d.editing, run: d.run }] : []), ...shelfRef.current.map((t) => ({ src: t.src, editing: t.editing, run: t.run }))]
+    return { words: ta.current?.value ?? '', pen }
+  }
+  useEffect(() => liveDrafts('pen', () => (penBoard.current ? { board: penBoard.current, drafts: held() } : null)))
+  /** a discarded draft, until the next thing the person does: the slim line can bring it back */
+  const [discarded, setDiscarded] = useState<Draft | null>(null)
   const reset = useCallback(() => {
     const el = ta.current
     kindManual.current = null
@@ -244,6 +264,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     asWords.current = false
     setFlash(null)
     setLastPlace(null)
+    setDiscarded(null)
     if (shelfRef.current.length) setShelf([])
     if (draftRef.current !== NO_DRAFT && (draftRef.current.src || draftRef.current.open)) {
       draftRef.current = { ...NO_DRAFT, key: draftRef.current.key + 1 }
@@ -253,13 +274,34 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     el.value = ''
     sync()
   }, [sync])
+  /** the Pen follows the session's board: its own drafts kept with the board it leaves, the next one's back */
+  const follow = () => {
+    if (penBoard.current) keepDrafts(penBoard.current, held())
+    reset()
+    penBoard.current = session.boardId && !session.ephemeral ? session.boardId : null
+    if (!penBoard.current) return
+    const k = keptDrafts(penBoard.current)
+    const el = ta.current
+    if (el && k.words) {
+      el.value = k.words
+      // words they were: a sentence that reads as code stays words
+      asWords.current = looksLikeCode(k.words)
+      sync()
+    }
+    const [slot, ...rest] = k.pen
+    if (slot) setDraft({ ...slot, open: false, key: draftRef.current.key + 1 })
+    if (rest.length) setShelf(rest.map((t) => ({ ...t, open: false, key: -++keyN.current })))
+  }
+  const followRef = useRef(follow)
+  followRef.current = follow
+  const boardSeen = useRef<string | null>(null)
   // the board changes: the slim line follows; on another board the draft (words and code), the replay's kind, the
   // Pen's words and the last place are left behind (this runs in the change's microtask, before a replay types its
   // first line)
   useEffect(() => session.onChange(() => {
-    if (session.boardId !== penBoard.current) {
-      penBoard.current = session.boardId
-      reset()
+    if (session.boardId !== boardSeen.current) {
+      boardSeen.current = session.boardId
+      followRef.current()
       if (session.boardId) ta.current?.focus()
     } else if (draftRef.current.open && !placing.current && handOff.current && programOf(session.state)) {
       // the board's code became a program while this editor was open (an undo or a redo, an agent's step): its draft
@@ -277,13 +319,18 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     }
     rerender()
   }), [session, reset])
-  // a board opens: the Pen is shown, empty, with the caret in it
-  useEffect(() => {
+  // a board opens: the Pen is shown, with the caret in it (holding what was kept with the board, if anything; sized
+  // now that it shows: words put back while it was hidden measured nothing)
+  useLayoutEffect(() => {
     const el = ta.current
     if (!ready || !el) return
-    reset()
+    if (session.boardId !== boardSeen.current) {
+      boardSeen.current = session.boardId
+      followRef.current()
+    }
+    sync()
     el.focus()
-  }, [ready, reset])
+  }, [ready, session, sync])
 
   /** insert at the caret as typing would (so the textarea's own undo has it) */
   const insert = (s: string) => {
@@ -359,6 +406,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     if (!inserting.current) kindManual.current = null
     setLastPlace(null)
     setFlash(null)
+    setDiscarded(null)
     const el = e.currentTarget
     if (!el.value.trim()) asWords.current = false
     // the line reads as code: the Pen grows into the editor, carrying it (a tucked draft is kept); never a line the
@@ -511,9 +559,11 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
       holds: () => {
         const d = draftRef.current
         const src = d.open ? box.current?.editor.value ?? d.src : d.src
-        return { words: !!ta.current?.value.trim(), tucked: !!placedSource(src) || shelfRef.current.length > 0 }
+        const words = !!ta.current?.value.trim()
+        return { words, tucked: !!placedSource(src) || shelfRef.current.length > 0, typing: words && document.activeElement === ta.current }
       },
-      say: (text) => setFlash(text)
+      say: (text) => setFlash(text),
+      blur: () => ta.current?.blur()
     }
     return () => { control = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -526,6 +576,24 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     setLastPlace(null)
   }
 
+  /** a tucked draft (the slot's, or one on the shelf) is thrown away, on the person's word; the slim line can bring it
+   *  back until they do something else */
+  const discard = (t: Draft) => {
+    if (t === draftRef.current) setDraft({ ...NO_DRAFT, key: draftRef.current.key + 1 })
+    else setShelf(shelfRef.current.filter((x) => x !== t))
+    setFlash(null)
+    setLastPlace(null)
+    setDiscarded(t)
+  }
+  const bringBack = () => {
+    const t = discarded
+    if (!t) return
+    setDiscarded(null)
+    const d = draftRef.current
+    if (!d.open && !placedSource(d.src)) setDraft({ ...t, open: false, key: d.key + 1 })
+    else setShelf([{ ...t, open: false, key: -++keyN.current }, ...shelfRef.current])
+  }
+
   const moved = lastPlace && !value ? st.nodes.get(lastPlace.id) : undefined
   const movedTo = moved?.parent ? st.nodes.get(moved.parent) : undefined
   const tgt = validTarget(st, target)
@@ -533,7 +601,14 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   // the slim line: the Pen's words first, then where the line lands
   let line: React.ReactNode = null
   let enter = false
-  if (flash) line = <span className="say">{flash}</span>
+  if (discarded && !value.trim() && !code)
+    line = (
+      <span className="say">
+        {'Discarded '}<b className="m">{pieceName(placedSource(discarded.src))}</b>{'. '}
+        <button type="button" className="back" onClick={bringBack}>bring it back</button>
+      </span>
+    )
+  else if (flash) line = <span className="say">{flash}</span>
   else if (writingLeft && !value.trim()) line = <span className="say">→ writing <b className="m">{writingLeft}</b> in the program on the left</span>
   else if (!code) {
     if (moved && movedTo)
@@ -626,25 +701,31 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
         )}
       </div>
       {tucked && (
-        <button type="button" className="tucked" id="tucked" onClick={() => openEditor(tucked.src, tucked.editing, tucked.run)}>
-          <b>{pieceName(placedSource(tucked.src))}</b>
-          <span>{' · ' + placedSource(tucked.src).split('\n').length + ' lines · '}</span>
-          <span className={tuckedRun?.err ? 'r' : ''}>{tuckedRun ? (tuckedRun.err ? 'an error' : 'runs clean') : 'not run'}</span>
-          <span className="open">open the editor ↑</span>
-        </button>
+        <div className="tuckrow">
+          <button type="button" className="tucked" id="tucked" onClick={() => { setDiscarded(null); openEditor(tucked.src, tucked.editing, tucked.run) }}>
+            <b>{pieceName(placedSource(tucked.src))}</b>
+            <span>{' · ' + placedSource(tucked.src).split('\n').length + ' lines · '}</span>
+            <span className={tuckedRun?.err ? 'r' : ''}>{tuckedRun ? (tuckedRun.err ? 'an error' : 'runs clean') : 'not run'}</span>
+            <span className="open">open the editor ↑</span>
+          </button>
+          <button type="button" className="discard" id="tuckedDiscard" aria-label={'Discard ' + pieceName(placedSource(tucked.src))} title="Discard this draft (it is not on the board)" onClick={() => discard(tucked)}>discard</button>
+        </div>
       )}
       {!code && shelf.map((t) => {
         const r = t.run && t.run.src === placedSource(t.src) ? t.run.r : null
         return (
-          <button
-            key={t.key} type="button" className="tucked kept"
-            onClick={() => { setShelf(shelfRef.current.filter((x) => x !== t)); openEditor(t.src, t.editing, t.run) }}
-          >
-            <b>{pieceName(placedSource(t.src))}</b>
-            <span>{' · ' + placedSource(t.src).split('\n').length + ' lines · '}</span>
-            <span className={r?.err ? 'r' : ''}>{r ? (r.err ? 'an error' : 'runs clean') : 'not run'}</span>
-            <span className="open">open the editor ↑</span>
-          </button>
+          <div className="tuckrow" key={t.key}>
+            <button
+              type="button" className="tucked kept"
+              onClick={() => { setDiscarded(null); setShelf(shelfRef.current.filter((x) => x !== t)); openEditor(t.src, t.editing, t.run) }}
+            >
+              <b>{pieceName(placedSource(t.src))}</b>
+              <span>{' · ' + placedSource(t.src).split('\n').length + ' lines · '}</span>
+              <span className={r?.err ? 'r' : ''}>{r ? (r.err ? 'an error' : 'runs clean') : 'not run'}</span>
+              <span className="open">open the editor ↑</span>
+            </button>
+            <button type="button" className="discard" aria-label={'Discard ' + pieceName(placedSource(t.src))} title="Discard this draft (it is not on the board)" onClick={() => discard(t)}>discard</button>
+          </div>
         )
       })}
     </div>

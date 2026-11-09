@@ -30,8 +30,12 @@ export function parseState(json: string): BoardState {
  *   2: settings(key, value): per-role models (Plan 2)
  *   3: boards.theme, 'light' | 'dark' | null (null: follow the system) (Plan 3)
  *   4: boards.deleted, when the board went to the trash (null: not in it) (Plan 3 Task 7)
+ *   5: drafts(board_id, json, updated): what the Pen and the program column hold unplaced on a board (its words, its
+ *      tucked code), kept so Esc can leave a board and the drafts come back when it opens again, even after a quit
  */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
+/** a board's kept drafts, as JSON, are at most this long (the renderer keeps less: each source is at most 256 KB) */
+export const DRAFTS_MAX = 4 * 1024 * 1024
 /** a board in the trash is removed for good this long after it was deleted (on the next open of the store) */
 export const TRASH_DAYS = 30
 const TRASH_MS = TRASH_DAYS * 86400000
@@ -42,7 +46,8 @@ const MIGRATIONS: Record<number, (db: Database.Database) => void> = {
     const has = (db.prepare('PRAGMA table_info(boards)').all() as Array<{ name: string }>).some((c) => c.name === 'theme')
     if (!has) db.exec('ALTER TABLE boards ADD COLUMN theme TEXT')
   },
-  4: (db) => db.exec('ALTER TABLE boards ADD COLUMN deleted INT')
+  4: (db) => db.exec('ALTER TABLE boards ADD COLUMN deleted INT'),
+  5: (db) => db.exec('CREATE TABLE IF NOT EXISTS drafts(board_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated INT)')
 }
 
 export class Store {
@@ -86,6 +91,25 @@ export class Store {
   }
 
   close(): void { this.db.close() }
+
+  /** every stored board's kept drafts (JSON, as the renderer gave them), by board; boards in the trash included */
+  listDrafts(): Record<string, string> {
+    const rows = this.db.prepare('SELECT d.board_id id, d.json json FROM drafts d JOIN boards b ON b.id = d.board_id').all() as Array<{ id: string; json: string }>
+    return Object.fromEntries(rows.map((r) => [r.id, r.json]))
+  }
+
+  /** keep a board's drafts (`json`), or forget them (null). Not an edit: the list keeps its order. A board that is
+   *  not stored (a new board with nothing written yet) keeps none: false */
+  setDrafts(id: string, json: string | null): boolean {
+    if (json === null) {
+      this.db.prepare('DELETE FROM drafts WHERE board_id=?').run(id)
+      return true
+    }
+    if (json.length > DRAFTS_MAX) throw new Error('invalid argument: drafts too large')
+    if (!this.db.prepare('SELECT 1 FROM boards WHERE id=?').get(id)) return false
+    this.db.prepare('INSERT INTO drafts(board_id, json, updated) VALUES(?,?,?) ON CONFLICT(board_id) DO UPDATE SET json=excluded.json, updated=excluded.updated').run(id, json, Date.now())
+    return true
+  }
 
   journalMode(): string { return String(this.db.pragma('journal_mode', { simple: true })) }
 
@@ -140,6 +164,7 @@ export class Store {
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM ops WHERE board_id=?').run(id)
       this.db.prepare('DELETE FROM snapshots WHERE board_id=?').run(id)
+      this.db.prepare('DELETE FROM drafts WHERE board_id=?').run(id)
       this.db.prepare('DELETE FROM boards WHERE id=?').run(id)
     })()
   }

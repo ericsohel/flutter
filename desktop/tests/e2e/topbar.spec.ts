@@ -4,14 +4,15 @@
  *  - an own board's bar is its title only (quiet), plus the offline status when it applies; no buttons;
  *  - what the bar held is in the app menu: File › New Problem, Open Two Sum Demo, Boards…; View › Theme; Help › hint;
  *  - Esc goes to the board list once nothing is open: it first closes the editor, the sketch, the earlier notes and
- *    the overview, and never leaves while the Pen holds words or unplaced code.
+ *    the overview, and takes the caret out of the Pen while words are typed there; the Pen's words and tucked code
+ *    are kept with the board (also across a quit) and come back when it opens; a quiet discard throws a draft away.
  * With TOPBAR_SHEET=1 a picture of the bar before and after is written to review/topbar.png.
  */
 import { test, expect, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { launchApp, menuClick, menuItem } from './support/launch'
-import { ESC_CODE, ESC_WORDS } from '../../src/renderer/ui/esc'
+import { ESC_BLUR, ESC_WORDS } from '../../src/renderer/ui/esc'
 
 test.setTimeout(60000)
 
@@ -118,7 +119,7 @@ test('Esc on an own board with nothing open goes to the board list, the board ke
   await close()
 })
 
-test('Esc never leaves while the Pen holds words: it says so; with the Pen empty it leaves', async () => {
+test('Esc with words being typed first takes the caret out of the Pen (words kept); the next Esc leaves, and the words come back with the board', async () => {
   const { page, errors, close } = await open()
   await board(page)
   await pen(page).click()
@@ -126,26 +127,54 @@ test('Esc never leaves while the Pen holds words: it says so; with the Pen empty
   await page.keyboard.press('Escape')
   await onBoard(page)
   await expect(pen(page)).toHaveValue('half a thought')
-  await expect(page.locator('#lands')).toContainText(ESC_WORDS)
-  // focus elsewhere: still not
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await expect(pen(page)).not.toBeFocused()
+  await expect(page.locator('#lands')).toContainText(ESC_BLUR)
+  // not typing now: Esc goes to the list, and the board keeps the words
   await page.keyboard.press('Escape')
+  await onList(page)
+  await page.locator('#boards button.board').click()
   await onBoard(page)
   await expect(pen(page)).toHaveValue('half a thought')
+  // ⇧⌘B (File › Boards…) keeps them too
+  await pen(page).click()
+  await page.keyboard.type(', more')
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Escape')
+  await onList(page)
+  await page.locator('#boards button.board').click()
+  await expect(pen(page)).toHaveValue('half a thought, more')
+  // emptied, nothing is kept
   await pen(page).click()
   await page.keyboard.press('Meta+a')
   await page.keyboard.press('Backspace')
   await page.keyboard.press('Escape')
   await onList(page)
+  await page.locator('#boards button.board').click()
+  await expect(pen(page)).toHaveValue('')
   expect(errors).toEqual([])
   await close()
 })
 
-test('Esc closes the editor first (one line goes back as words), and tucked code keeps the board open', async () => {
+test("a new board's words keep it open (it is stored with its first line)", async () => {
   const { page, errors, close } = await open()
+  await page.click('#bNewBoard')
+  await onBoard(page)
+  await page.keyboard.type('why do')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#lands')).toContainText(ESC_BLUR)
+  await page.keyboard.press('Escape')
+  await onBoard(page)
+  await expect(page.locator('#lands')).toContainText(ESC_WORDS)
+  await expect(pen(page)).toHaveValue('why do')
+  expect(errors).toEqual([])
+  await close()
+})
+
+test('Esc closes the editor first (one line goes back as words); tucked code never blocks Esc: it comes back with the board, and a quiet discard can throw it away', async () => {
+  const { page, errors, close, profile, app } = await open()
   await board(page)
   await pen(page).click()
-  // one line of new code: Esc gives it back to the Pen as words, and the Pen's words keep the board open
+  // one line of new code: Esc gives it back to the Pen as words, and the Pen keeps the caret
   await page.keyboard.type('def ways(n):')
   await expect(page.locator('.codebox')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -154,7 +183,7 @@ test('Esc closes the editor first (one line goes back as words), and tucked code
   await expect(pen(page)).toHaveValue('def ways(n):')
   await page.keyboard.press('Meta+a')
   await page.keyboard.press('Backspace')
-  // more than one line: Esc tucks it under the Pen; the next Esc stays (the code is not placed) and says so
+  // more than one line: Esc tucks it under the Pen; the next Esc goes to the list, the draft kept with the board
   await page.keyboard.press('Meta+e')
   await expect(page.locator('.codebox')).toBeVisible()
   await page.keyboard.type('def ways(n):')
@@ -164,9 +193,11 @@ test('Esc closes the editor first (one line goes back as words), and tucked code
   await expect(page.locator('.codebox')).toHaveCount(0)
   await expect(page.locator('#tucked')).toBeVisible()
   await page.keyboard.press('Escape')
+  await onList(page)
+  await page.locator('#boards button.board').click()
   await onBoard(page)
-  await expect(page.locator('#lands')).toContainText(ESC_CODE)
-  await expect(page.locator('#tucked')).toBeVisible()
+  await expect(page.locator('#tucked')).toContainText('ways · 2 lines · not run')
+  await expect(page.locator('.codebox')).toHaveCount(0)
   // the editor open without focus: Esc tucks it (kept), never leaves
   await page.locator('#tucked').click()
   await expect(page.locator('.codebox')).toBeVisible()
@@ -175,8 +206,31 @@ test('Esc closes the editor first (one line goes back as words), and tucked code
   await expect(page.locator('.codebox')).toHaveCount(0)
   await expect(page.locator('#tucked')).toBeVisible()
   await onBoard(page)
+  // a quit keeps it too (stored with the board)
+  await app.close()
+  const again = await launchApp({ profile })
+  const p2 = await again.app.firstWindow()
+  p2.on('pageerror', (e) => errors.push(String(e)))
+  await p2.waitForSelector('#boards')
+  await p2.locator('#boards button.board').click()
+  await onBoard(p2)
+  await expect(p2.locator('#tucked')).toContainText('ways · 2 lines')
+  // discard: quiet, and the slim line can bring it back until the next thing
+  await expect(p2.locator('#tuckedDiscard')).toHaveText('discard')
+  await p2.locator('#tuckedDiscard').click()
+  await expect(p2.locator('#tucked')).toHaveCount(0)
+  await expect(p2.locator('#lands')).toContainText('Discarded ways.')
+  await p2.locator('#lands button.back').click()
+  await expect(p2.locator('#tucked')).toContainText('ways · 2 lines')
+  await p2.locator('#tuckedDiscard').click()
+  await p2.keyboard.press('Escape')
+  await onList(p2)
+  await p2.locator('#boards button.board').click()
+  await onBoard(p2)
+  await expect(p2.locator('#tucked')).toHaveCount(0)
   expect(errors).toEqual([])
-  await close()
+  await again.close()
+  await close().catch(() => {})
 })
 
 test('Esc closes the sketch, then the earlier notes, then the overview, before it leaves', async () => {

@@ -18,6 +18,8 @@ const api: FlutterApi = {
     trashBoard: (id) => inv('store:trashBoard', id),
     listTrash: () => inv('store:listTrash'),
     restoreBoard: (id) => inv('store:restoreBoard', id),
+    listDrafts: () => inv('store:listDrafts'),
+    setDrafts: (id, json) => inv('store:setDrafts', id, json),
     writeRecovery: (id, data) => inv('store:writeRecovery', id, data)
   },
   brain: {

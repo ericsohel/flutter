@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { SCHEMA_VERSION, Store, serializeState } from '../../src/main/store'
+import { DRAFTS_MAX, SCHEMA_VERSION, Store, serializeState } from '../../src/main/store'
 import { derive } from '../../src/shared/derive'
 import type { Op, StoredOp } from '../../src/shared/types'
 
@@ -163,8 +163,8 @@ describe('Store settings (schema version 2)', () => {
     try { return db.pragma('user_version', { simple: true }) as number } finally { db.close() }
   }
   it('a new file is at the current version and settings round-trip and persist', () => {
-    expect(SCHEMA_VERSION).toBe(4)
-    expect(version(join(dir, 't.db'))).toBe(4)
+    expect(SCHEMA_VERSION).toBe(5)
+    expect(version(join(dir, 't.db'))).toBe(5)
     expect(store.getSetting('model.coach')).toBeNull()
     store.setSetting('model.coach', 'claude-opus-5-5')
     store.setSetting('model.coach', 'claude-sonnet-5-5')
@@ -333,6 +333,56 @@ describe('Store trash (schema version 4): a deleted board is kept 30 days', () =
     expect(s.listBoards()).toEqual([{ id: 'b3', title: 'Three', created: 5, updated: 6, theme: 'dark' }])
     expect(s.listTrash()).toEqual([])
     s.close()
-    expect(version(f)).toBe(4)
+    expect(version(f)).toBe(SCHEMA_VERSION)
+  })
+})
+
+describe('Store drafts (schema version 5): what a board holds unplaced, kept across a quit', () => {
+  it('a board keeps its drafts (JSON) until they are forgotten; a quit keeps them', () => {
+    const a = store.createBoard('A'), b = store.createBoard('B')
+    expect(store.listDrafts()).toEqual({})
+    const updated = store.listBoards().find((x) => x.id === a.id)!.updated
+    expect(store.setDrafts(a.id, '{"words":"hi"}')).toBe(true)
+    expect(store.setDrafts(a.id, '{"words":"hello"}')).toBe(true)
+    expect(store.setDrafts(b.id, '{"pen":[]}')).toBe(true)
+    // not an edit: the list keeps its order
+    expect(store.listBoards().find((x) => x.id === a.id)!.updated).toBe(updated)
+    store.close()
+    store = new Store(join(dir, 't.db'))
+    expect(store.listDrafts()).toEqual({ [a.id]: '{"words":"hello"}', [b.id]: '{"pen":[]}' })
+    store.setDrafts(b.id, null)
+    expect(store.listDrafts()).toEqual({ [a.id]: '{"words":"hello"}' })
+  })
+  it('a board that is not stored keeps none; drafts go with a board removed for good; too large is refused', () => {
+    expect(store.setDrafts('nope', '{}')).toBe(false)
+    expect(store.listDrafts()).toEqual({})
+    const a = store.createBoard('A')
+    store.setDrafts(a.id, '{}')
+    store.trashBoard(a.id)
+    expect(Object.keys(store.listDrafts())).toEqual([a.id])
+    store.deleteBoard(a.id)
+    expect(store.listDrafts()).toEqual({})
+    const b = store.createBoard('B')
+    expect(() => store.setDrafts(b.id, 'x'.repeat(DRAFTS_MAX + 1))).toThrow(/too large/)
+  })
+  it('a version 4 file opens at 5 with its boards and no drafts', () => {
+    const f = join(dir, 'v4.db')
+    const db = new Database(f)
+    db.exec(`
+      CREATE TABLE boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT, theme TEXT, deleted INT);
+      CREATE TABLE ops(board_id TEXT, seq INT, step INT, undone INT, json TEXT, PRIMARY KEY(board_id, seq));
+      CREATE TABLE snapshots(board_id TEXT, seq INT, json TEXT);
+      CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO boards VALUES('b4', 'Four', 5, 6, NULL, NULL);
+    `)
+    db.pragma('user_version = 4')
+    db.close()
+    const s = new Store(f)
+    expect(s.listBoards().map((x) => x.id)).toEqual(['b4'])
+    expect(s.listDrafts()).toEqual({})
+    expect(s.setDrafts('b4', '{"words":"w"}')).toBe(true)
+    s.close()
+    const db2 = new Database(f, { readonly: true })
+    try { expect(db2.pragma('user_version', { simple: true })).toBe(5) } finally { db2.close() }
   })
 })

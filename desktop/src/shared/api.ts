@@ -30,6 +30,10 @@ export interface FlutterStoreApi {
   listTrash(): Promise<Array<BoardMeta & { deleted: number }>>
   /** a board back from the trash, as it was */
   restoreBoard(id: string): Promise<void>
+  /** every stored board's kept drafts (the Pen's words, tucked code: JSON the renderer wrote), by board id */
+  listDrafts(): Promise<Record<string, string>>
+  /** keep a board's drafts (JSON), or forget them (null); false: the board is not stored (nothing is kept) */
+  setDrafts(boardId: string, json: string | null): Promise<boolean>
   /** keep writes the store rejected for good in `<userData>/recovery/<board>-<time>.json`; returns its path */
   writeRecovery(boardId: string, data: { writes: unknown[]; error?: string }): Promise<string>
 }
