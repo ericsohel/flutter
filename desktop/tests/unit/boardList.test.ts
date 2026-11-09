@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { updatedLabel, shownTitle, lastTarget } from '../../src/renderer/ui/boards'
+import { updatedLabel, shownTitle, lastTarget, backFromDemo } from '../../src/renderer/ui/boards'
 import { derive } from '../../src/shared/derive'
 
 describe('the board list', () => {
@@ -25,5 +25,17 @@ describe('the board list', () => {
     expect(lastTarget(derive([{ t: 0, op: 'problem', text: 'p' }, { t: 1, op: 'question', id: 'q', parent: 'P', text: 'q?' }]))).toBe('q')
     expect(lastTarget(derive([{ t: 0, op: 'problem', text: 'p' }, { t: 1, op: 'idea', id: 'a', on: 'P', kind: 'example', text: 'x' }]))).toBe('P')
     expect(lastTarget(derive([]))).toBe('P')
+  })
+})
+
+describe('"My board" after the demo', () => {
+  it('goes back to the stored board it was started from', () => {
+    expect(backFromDemo('b1', ['b0', 'b1'])).toBe('open')
+  })
+  it('My board after a demo from an unsaved board opens a fresh board, not the list (P1 L132)', () => {
+    expect(backFromDemo('new-unsaved', ['b0'])).toBe('new')
+  })
+  it('a demo started from the list goes back to the list', () => {
+    expect(backFromDemo(null, ['b0'])).toBe('list')
   })
 })

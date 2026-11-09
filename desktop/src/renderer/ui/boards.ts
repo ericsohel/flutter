@@ -34,3 +34,10 @@ export function lastTarget(st: BoardState): string {
   }
   return 'P'
 }
+
+/** where "My board" goes after the demo: back to the board it was started from when that board is stored; a fresh
+ *  board when it was a new one not stored yet (nothing was written on it: P1 L132); else (started from the list) the list */
+export function backFromDemo(home: string | null, stored: readonly string[]): 'open' | 'new' | 'list' {
+  if (!home) return 'list'
+  return stored.includes(home) ? 'open' : 'new'
+}

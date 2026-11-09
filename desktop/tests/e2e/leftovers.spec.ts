@@ -204,3 +204,22 @@ test('replay run-8, then type: no id collision', async () => {
   await close()
   rmSync(dir, { recursive: true, force: true })
 })
+
+test('My board after a demo from an unsaved board opens a fresh board, not the list', async () => {
+  const { page, errors, close } = await open()
+  await page.click('#bNewBoard')
+  await page.waitForSelector('.penwrap[data-ready="1"]')
+  await page.evaluate(() => { window.__test!.demoSpeed = 20; window.__test!.demoOps = 6 })
+  await page.click('#bRe')
+  await expect(page.locator('#bBack')).toBeVisible()
+  await page.click('#bBack')
+  await expect(page.locator('#boards')).toHaveCount(0)
+  await page.waitForSelector('.penwrap[data-ready="1"]')
+  // a fresh, empty board that writes like any other
+  expect(await ids(page)).toEqual([])
+  await write(page, 'Why do bubbles in a glass rise in straight lines?')
+  await expect.poll(() => ids(page)).toEqual(['P'])
+  expect((await page.evaluate(() => window.flutter.store.listBoards())).length).toBe(1)
+  expect(errors).toEqual([])
+  await close()
+})

@@ -8,7 +8,7 @@ import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
 import { PerfOverlay } from './PerfOverlay'
 import { BoardList } from './BoardList'
-import { lastTarget } from './boards'
+import { backFromDemo, lastTarget } from './boards'
 import { frameMeter } from '../motion/meter'
 import { Agents, type AgentsStatus } from '../agents/agents'
 import { CodeRuns } from '../model/runs'
@@ -265,13 +265,16 @@ export function App() {
     gate.current.paused = !gate.current.paused
     setDemo(gate.current.paused ? 'paused' : 'playing')
   }
-  /** leave the demo: back to the board it was started from (when that board is stored), else to the list */
+  /** leave the demo: back to the board it was started from (when that board is stored), a fresh board when that was
+   *  a new one with nothing on it yet, else to the list */
   const back = async () => {
     if (!session) return
     stopDemo()
     const boards = await window.flutter.store.listBoards()
     const id = home.current
-    if (id && boards.some((b) => b.id === id)) await openBoard(id)
+    const to = backFromDemo(id, boards.map((b) => b.id))
+    if (to === 'open') await openBoard(id!)
+    else if (to === 'new') newBoard()
     else toList()
   }
   return (
