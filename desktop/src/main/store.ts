@@ -29,15 +29,20 @@ export function parseState(json: string): BoardState {
  *   1: boards, ops, snapshots (Plan 1)
  *   2: settings(key, value): per-role models (Plan 2)
  *   3: boards.theme, 'light' | 'dark' | null (null: follow the system) (Plan 3)
+ *   4: boards.deleted, when the board went to the trash (null: not in it) (Plan 3 Task 7)
  */
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
+/** a board in the trash is removed for good this long after it was deleted (on the next open of the store) */
+export const TRASH_DAYS = 30
+const TRASH_MS = TRASH_DAYS * 86400000
 const MIGRATIONS: Record<number, (db: Database.Database) => void> = {
   2: (db) => db.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)'),
   3: (db) => {
     // a file made by the first Plan 3 build may have the column already (a version that was never recorded)
     const has = (db.prepare('PRAGMA table_info(boards)').all() as Array<{ name: string }>).some((c) => c.name === 'theme')
     if (!has) db.exec('ALTER TABLE boards ADD COLUMN theme TEXT')
-  }
+  },
+  4: (db) => db.exec('ALTER TABLE boards ADD COLUMN deleted INT')
 }
 
 export class Store {
@@ -66,6 +71,8 @@ export class Store {
         this.db.pragma(`user_version = ${to}`)
       })()
     }
+    // the trash keeps a deleted board 30 days; after that it goes for good, on open
+    try { this.purgeTrash() } catch (e) { console.error('the trash could not be emptied', e) }
   }
 
   /** a stored setting (Plan 2: `model.<role>`), or null */
@@ -82,8 +89,32 @@ export class Store {
 
   journalMode(): string { return String(this.db.pragma('journal_mode', { simple: true })) }
 
+  /** the boards not in the trash, newest first */
   listBoards(): BoardMeta[] {
-    return this.db.prepare('SELECT id, title, created, updated, theme FROM boards ORDER BY updated DESC, created DESC').all() as BoardMeta[]
+    return this.db.prepare('SELECT id, title, created, updated, theme FROM boards WHERE deleted IS NULL ORDER BY updated DESC, created DESC').all() as BoardMeta[]
+  }
+
+  /** the boards in the trash, the most recently deleted first, each with when it was deleted */
+  listTrash(): Array<BoardMeta & { deleted: number }> {
+    return this.db.prepare('SELECT id, title, created, updated, theme, deleted FROM boards WHERE deleted IS NOT NULL ORDER BY deleted DESC').all() as Array<BoardMeta & { deleted: number }>
+  }
+
+  /** delete a board the person's way: it moves to the trash (off the list, its ops kept) for TRASH_DAYS. Not an edit:
+   *  `updated` is kept, so a restored board takes its old place in the list */
+  trashBoard(id: string, now: number = Date.now()): void {
+    if (this.db.prepare('UPDATE boards SET deleted=? WHERE id=?').run(now, id).changes === 0) throw new Error(`unknown board: ${id}`)
+  }
+
+  /** a board back from the trash, as it was */
+  restoreBoard(id: string): void {
+    if (this.db.prepare('UPDATE boards SET deleted=NULL WHERE id=? AND deleted IS NOT NULL').run(id).changes === 0) throw new Error(`not in the trash: ${id}`)
+  }
+
+  /** remove for good the boards deleted more than TRASH_DAYS before `now`; how many went */
+  purgeTrash(now: number = Date.now()): number {
+    const old = this.db.prepare('SELECT id FROM boards WHERE deleted IS NOT NULL AND deleted < ?').all(now - TRASH_MS) as Array<{ id: string }>
+    for (const { id } of old) this.deleteBoard(id)
+    return old.length
   }
 
   /** `id`: the id the renderer gave a new board. Creating a board that exists already changes nothing (a retried
@@ -104,6 +135,7 @@ export class Store {
     this.db.prepare('UPDATE boards SET title=?, updated=? WHERE id=?').run(title, Date.now(), id)
   }
 
+  /** remove a board and everything of it for good (the trash's end; the person deletes with trashBoard) */
   deleteBoard(id: string): void {
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM ops WHERE board_id=?').run(id)

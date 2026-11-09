@@ -20,6 +20,12 @@ export interface FlutterStoreApi {
   renameBoard(id: string, title: string): Promise<void>
   /** the board's own theme (null: follow the system); not an edit, the list keeps its order */
   setTheme(id: string, theme: Theme | null): Promise<void>
+  /** delete a board the person's way: it moves to the trash (off the list, kept whole) for 30 days */
+  trashBoard(id: string): Promise<void>
+  /** the boards in the trash, most recently deleted first, with when (ms) */
+  listTrash(): Promise<Array<BoardMeta & { deleted: number }>>
+  /** a board back from the trash, as it was */
+  restoreBoard(id: string): Promise<void>
   /** keep writes the store rejected for good in `<userData>/recovery/<board>-<time>.json`; returns its path */
   writeRecovery(boardId: string, data: { writes: unknown[]; error?: string }): Promise<string>
 }

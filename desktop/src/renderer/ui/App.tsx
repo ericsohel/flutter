@@ -193,14 +193,26 @@ export function App() {
   useEffect(() => { stageRef.current?.select(target === 'P' ? null : target) }, [target, session])
   // CodeMirror's first mount restyles the page once: done at an idle moment after a board opens
   useEffect(() => { if (ready) prewarmEditor() }, [ready])
-  // the list (re)loads whenever it is shown
+  // the list (re)loads whenever it is shown, and after a board goes to the trash or comes back
+  const [trash, setTrash] = useState<Array<BoardMeta & { deleted: number }>>([])
+  const listLive = useRef(0)
+  const loadList = useCallback(() => {
+    const k = ++listLive.current
+    window.flutter.store.listBoards().then((b) => { if (listLive.current === k) setBoards(b) }, (e) => console.error('Flutter could not list the boards:', e))
+    window.flutter.store.listTrash().then((t) => { if (listLive.current === k) setTrash(t) }, (e) => console.error('Flutter could not list the trash:', e))
+  }, [])
   useEffect(() => {
     if (ready || !session) return
-    let live = true
     setBoards(null)
-    window.flutter.store.listBoards().then((b) => { if (live) setBoards(b) }, (e) => console.error('Flutter could not list the boards:', e))
-    return () => { live = false }
-  }, [ready, session])
+    loadList()
+    return () => { listLive.current++ }
+  }, [ready, session, loadList])
+  const trashBoard = (id: string) => {
+    window.flutter.store.trashBoard(id).then(loadList, (e) => console.error('Flutter could not delete the board:', e))
+  }
+  const restoreBoard = (id: string) => {
+    window.flutter.store.restoreBoard(id).then(loadList, (e) => console.error('Flutter could not restore the board:', e))
+  }
   const theme = useEffectiveTheme(session)
   const stopDemo = () => {
     run.current?.abort()
@@ -305,7 +317,7 @@ export function App() {
         />
       )}
       <PerfOverlay solveMs={solveMs} />
-      {session && !ready && <BoardList boards={boards} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} />}
+      {session && !ready && <BoardList boards={boards} trash={trash} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} onTrash={trashBoard} onRestore={restoreBoard} />}
       {/* a write failed: the work is kept and retried; say so until it is stored */}
       {(save === 'retrying' || issue) && (
         <div className="savemark" role="status">

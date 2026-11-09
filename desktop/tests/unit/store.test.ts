@@ -163,8 +163,8 @@ describe('Store settings (schema version 2)', () => {
     try { return db.pragma('user_version', { simple: true }) as number } finally { db.close() }
   }
   it('a new file is at the current version and settings round-trip and persist', () => {
-    expect(SCHEMA_VERSION).toBe(3)
-    expect(version(join(dir, 't.db'))).toBe(3)
+    expect(SCHEMA_VERSION).toBe(4)
+    expect(version(join(dir, 't.db'))).toBe(4)
     expect(store.getSetting('model.coach')).toBeNull()
     store.setSetting('model.coach', 'claude-opus-5-5')
     store.setSetting('model.coach', 'claude-sonnet-5-5')
@@ -192,7 +192,7 @@ describe('Store settings (schema version 2)', () => {
     s.setSetting('k', 'v')
     expect(s.getSetting('k')).toBe('v')
     s.close()
-    expect(version(f)).toBe(3)
+    expect(version(f)).toBe(SCHEMA_VERSION)
   })
   it('a file from a newer Flutter is not opened (nothing is changed in it)', () => {
     const f = join(dir, 'new.db')
@@ -238,7 +238,7 @@ describe('Store themes (schema version 3)', () => {
     expect(() => store.setTheme(a.id, 'sepia' as never)).toThrow(/theme/)
     expect(() => store.setTheme('nope', 'dark')).toThrow(/unknown board/)
   })
-  it('a version 1 file opens at 3 with its boards and no theme', () => {
+  it('a version 1 file opens at the current version with its boards and no theme', () => {
     const f = join(dir, 'v1.db')
     const db = new Database(f)
     db.exec(`
@@ -254,9 +254,9 @@ describe('Store themes (schema version 3)', () => {
     s.setTheme('b1', 'dark')
     expect(s.openBoard('b1').theme).toBe('dark')
     s.close()
-    expect(version(f)).toBe(3)
+    expect(version(f)).toBe(SCHEMA_VERSION)
   })
-  it('a version 2 file (settings, no theme) opens at 3 and keeps its settings and boards', () => {
+  it('a version 2 file (settings, no theme) opens at the current version and keeps its settings and boards', () => {
     const f = join(dir, 'v2.db')
     const db = new Database(f)
     db.exec(`
@@ -273,6 +273,66 @@ describe('Store themes (schema version 3)', () => {
     expect(s.getSetting('model.coach')).toBe('m')
     expect(s.listBoards()).toEqual([{ id: 'b2', title: 'Two', created: 3, updated: 4, theme: null }])
     s.close()
-    expect(version(f)).toBe(3)
+    expect(version(f)).toBe(SCHEMA_VERSION)
+  })
+})
+
+describe('Store trash (schema version 4): a deleted board is kept 30 days', () => {
+  const DAY = 86400000
+  const version = (file: string): number => {
+    const db = new Database(file, { readonly: true })
+    try { return db.pragma('user_version', { simple: true }) as number } finally { db.close() }
+  }
+  it('delete a board asks first and moves it to a 30-day trash: off the list, kept with its ops, restorable', () => {
+    const a = store.createBoard('A'), b = store.createBoard('B')
+    store.appendOps(a.id, mk(3))
+    const updated = store.listBoards().find((x) => x.id === a.id)!.updated
+    store.trashBoard(a.id, 1_000)
+    expect(store.listBoards().map((x) => x.id)).toEqual([b.id])
+    expect(store.listTrash()).toEqual([{ id: a.id, title: 'A', created: a.created, updated, theme: null, deleted: 1_000 }])
+    expect(store.loadBoard(a.id)).toHaveLength(3)
+    store.restoreBoard(a.id)
+    expect(store.listTrash()).toEqual([])
+    expect(store.listBoards().map((x) => x.id).sort()).toEqual([a.id, b.id].sort())
+    expect(store.listBoards().find((x) => x.id === a.id)!.updated).toBe(updated)
+  })
+  it('the trash empties itself of boards deleted over 30 days ago (on open), and only those', () => {
+    const now = Date.now()
+    const old = store.createBoard('old'), recent = store.createBoard('recent')
+    store.appendOps(old.id, mk(250))
+    store.appendOps(recent.id, mk(2))
+    store.trashBoard(old.id, now - 31 * DAY)
+    store.trashBoard(recent.id, now - 29 * DAY)
+    store.close()
+    store = new Store(join(dir, 't.db'))
+    expect(store.listTrash().map((x) => x.id)).toEqual([recent.id])
+    expect(store.loadBoard(old.id)).toEqual([])
+    expect(store.snapshotSeqs(old.id)).toEqual([])
+    expect(store.loadBoard(recent.id)).toHaveLength(2)
+    expect(store.purgeTrash(now + 2 * DAY)).toBe(1)
+    expect(store.listTrash()).toEqual([])
+  })
+  it('an unknown or live board cannot be restored; an unknown one cannot be trashed', () => {
+    const a = store.createBoard('A')
+    expect(() => store.restoreBoard(a.id)).toThrow(/not in the trash/)
+    expect(() => store.trashBoard('nope')).toThrow(/unknown board/)
+  })
+  it('a version 3 file opens at 4 with its boards and themes, none in the trash', () => {
+    const f = join(dir, 'v3.db')
+    const db = new Database(f)
+    db.exec(`
+      CREATE TABLE boards(id TEXT PRIMARY KEY, title TEXT, created INT, updated INT, theme TEXT);
+      CREATE TABLE ops(board_id TEXT, seq INT, step INT, undone INT, json TEXT, PRIMARY KEY(board_id, seq));
+      CREATE TABLE snapshots(board_id TEXT, seq INT, json TEXT);
+      CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO boards VALUES('b3', 'Three', 5, 6, 'dark');
+    `)
+    db.pragma('user_version = 3')
+    db.close()
+    const s = new Store(f)
+    expect(s.listBoards()).toEqual([{ id: 'b3', title: 'Three', created: 5, updated: 6, theme: 'dark' }])
+    expect(s.listTrash()).toEqual([])
+    s.close()
+    expect(version(f)).toBe(4)
   })
 })

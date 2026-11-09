@@ -39,3 +39,15 @@ describe('"My board" after the demo', () => {
     expect(backFromDemo(null, ['b0'])).toBe('list')
   })
 })
+
+describe('the trash', () => {
+  const DAY = 86400000
+  it('says how long a deleted board has left', async () => {
+    const { daysLeft } = await import('../../src/renderer/ui/boards')
+    const now = 1_800_000_000_000
+    expect(daysLeft(now, now)).toBe('30 days left')
+    expect(daysLeft(now - 29.5 * DAY, now)).toBe('1 day left')
+    expect(daysLeft(now - 30 * DAY, now)).toBe('goes today')
+    expect(daysLeft(now - 10 * DAY - 1, now)).toBe('20 days left')
+  })
+})

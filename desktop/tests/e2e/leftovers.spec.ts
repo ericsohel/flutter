@@ -11,9 +11,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Op } from '../../src/shared/types'
+import { derive } from '../../src/shared/derive'
 
 const fixture = (n: string): { title: string; ops: Op[] } =>
   JSON.parse(readFileSync(path.join(__dirname, '../fixtures', `${n}.json`), 'utf8'))
+/** how many cards a board of these ops shows */
+const derivedCards = (ops: Op[]) => [...derive(ops).nodes.values()].filter((n) => n.vis).length
 /** a scratch folder for files a test writes and reads */
 const scratch = () => mkdtempSync(path.join(tmpdir(), 'flutter-rec-'))
 const setEnv = (app: ElectronApplication, k: string, v: string) =>
@@ -247,4 +250,47 @@ test('redo does not count as new for the camera hold', async () => {
   expect(Math.abs(after.x - held.x) + Math.abs(after.y - held.y) + Math.abs(after.s - held.s)).toBeLessThan(0.5)
   expect(errors).toEqual([])
   await close()
+})
+
+test('delete a board asks first and moves it to a 30-day trash', async () => {
+  // one profile for both launches (a launch given a profile leaves it in place)
+  const profile = mkdtempSync(path.join(tmpdir(), 'flutter-test-'))
+  const { page, errors, close } = await open({}, profile)
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-2').ops.slice(0, 10))
+  await page.evaluate((o) => window.__test!.loadOps(o), fixture('run-8').ops.slice(0, 10))
+  await page.click('#bBoards')
+  await expect(page.locator('#boards button.board')).toHaveCount(2)
+  const [keep, gone] = await page.evaluate(() => window.flutter.store.listBoards().then((b) => b.map((x) => x.id)))
+  // delete asks first: "Keep it" keeps it
+  await page.locator(`#boards li:has(button.board[data-id="${gone}"])`).hover()
+  await page.click(`#boards button.del[data-id="${gone}"]`)
+  await expect(page.locator('#boards .ask')).toContainText('to the trash? It is kept there for 30 days.')
+  await page.click('#boards .ask button.no')
+  await expect(page.locator('#boards button.board')).toHaveCount(2)
+  await expect(page.locator('#bTrash')).toHaveCount(0)
+  // asked and confirmed: off the list, into the trash, kept whole
+  await page.click(`#boards button.del[data-id="${gone}"]`)
+  await page.click('#boards .ask button.yes')
+  await expect(page.locator('#boards button.board')).toHaveCount(1)
+  await expect(page.locator(`#boards button.board[data-id="${keep}"]`)).toBeVisible()
+  await expect(page.locator('#bTrash')).toHaveText('Trash · 1')
+  await page.click('#bTrash')
+  await expect(page.locator('.trash-list li')).toContainText('30 days left')
+  // it survives a quit, still in the trash
+  await close()
+  const again = await open({}, profile)
+  const p2 = again.page
+  await expect(p2.locator('#boards button.board')).toHaveCount(1)
+  await expect(p2.locator('#bTrash')).toHaveText('Trash · 1')
+  // restored as it was: its cards back
+  await p2.click('#bTrash')
+  await p2.click(`.trash-list button.restore[data-id="${gone}"]`)
+  await expect(p2.locator('#boards button.board')).toHaveCount(2)
+  await expect(p2.locator('#bTrash')).toHaveCount(0)
+  await p2.click(`#boards button.board[data-id="${gone}"]`)
+  await expect.poll(() => ids(p2).then((x) => x.length)).toBe(derivedCards(fixture('run-8').ops.slice(0, 10)))
+  expect(errors).toEqual([])
+  expect(again.errors).toEqual([])
+  await again.close()
+  rmSync(profile, { recursive: true, force: true })
 })

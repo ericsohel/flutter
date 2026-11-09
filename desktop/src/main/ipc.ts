@@ -39,6 +39,10 @@ export function registerStoreIpc(): Store | null {
   handle('store:latestSnapshot', (_e, id) => s.latestSnapshot(exists(id)))
   handle('store:renameBoard', (_e, id, title) => s.renameBoard(exists(id), checkTitle(title)))
   handle('store:setTheme', (_e, id, theme) => s.setTheme(exists(id), checkTheme(theme)))
+  // delete moves a board to the trash for 30 days (the list asks first); restore brings it back as it was
+  handle('store:trashBoard', (_e, id) => s.trashBoard(exists(id)))
+  handle('store:listTrash', () => s.listTrash())
+  handle('store:restoreBoard', (_e, id) => s.restoreBoard(checkId(id)))
   // not tied to an existing board: the board may be the reason the write failed
   handle('store:writeRecovery', (_e, id, data) => writeRecovery(app.getPath('userData'), checkId(id), checkRecovery(data)))
   app.on('will-quit', () => s.close())

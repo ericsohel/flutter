@@ -332,6 +332,26 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .board .bu { flex: none; font: 400 12px var(--sans); color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board:hover .bt, .board:focus-visible .bt { text-decoration: underline 1px var(--ink3); text-underline-offset: 4px; }
 .board:focus-visible { outline: none; }
+/* delete asks first, then the board goes to the trash for 30 days */
+.boards-list li { display: flex; align-items: baseline; gap: 12px; }
+.boards-list li .board { flex: 1; min-width: 0; }
+.boards-list .del { all: unset; flex: none; cursor: pointer; font: 400 12px var(--sans); color: var(--ink3); opacity: 0; text-decoration: underline 1px var(--rule); text-underline-offset: 3px; }
+.boards-list li:hover .del, .boards-list .del:focus-visible { opacity: 1; }
+.boards-list .del:hover, .boards-list .del:focus-visible { color: var(--ink); outline: none; }
+.boards-list .ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; width: 100%; padding: 14px 2px; font: 400 15px/1.45 var(--serif); color: var(--ink); }
+.boards-list .ask .q { flex: 1 1 100%; }
+.boards-list .ask button { font: 400 13px var(--sans); color: var(--ink2); background: none; border: 1px solid var(--rule); border-radius: 999px; padding: 4px 13px; cursor: pointer; }
+.boards-list .ask button.yes { color: var(--ink); border-color: var(--ink3); }
+.boards-list .ask button:hover, .boards-list .ask button:focus-visible { color: var(--ink); border-color: var(--ink); outline: none; }
+.trash { margin-top: 28px; }
+.trash .tt { all: unset; cursor: pointer; font: 500 10.5px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink3); }
+.trash .tt:hover, .trash .tt:focus-visible { color: var(--ink); }
+.trash-list li { padding: 12px 2px; }
+.trash-list .bt { flex: 1; min-width: 0; font: 400 15px/1.45 var(--serif); color: var(--ink2); overflow-wrap: anywhere; }
+.trash-list .bt.untitled { font-style: italic; color: var(--ink3); }
+.trash-list .bu { flex: none; font: 400 12px var(--sans); color: var(--ink3); white-space: nowrap; }
+.trash-list .restore { all: unset; flex: none; cursor: pointer; font: 400 12px var(--sans); color: var(--ink2); text-decoration: underline 1px var(--rule); text-underline-offset: 3px; }
+.trash-list .restore:hover, .trash-list .restore:focus-visible { color: var(--ink); }
 
 /* ---------- Flutter by the Pen, the dock (Plan 3 Task 0; app/living/wordle/play.html #fline) ----------
    One quiet line just above the Pen, as wide: his perch (the sprite, or the sketch thumbnail), the tone, the note (2

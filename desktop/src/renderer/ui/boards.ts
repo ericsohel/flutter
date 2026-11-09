@@ -24,6 +24,12 @@ export function updatedLabel(t: number, now: number = Date.now()): string {
   return new Date(t).toLocaleDateString(undefined, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** how long a board in the trash has left: "30 days left" … "1 day left", "goes today" */
+export function daysLeft(deleted: number, now: number = Date.now(), keep = 30): string {
+  const left = Math.ceil((deleted + keep * DAY - now) / DAY)
+  return left <= 0 ? 'goes today' : left === 1 ? '1 day left' : left + ' days left'
+}
+
 /** where the Pen resumes on a restored board: the question the newest card went on (or the newest question) */
 export function lastTarget(st: BoardState): string {
   for (let i = st.order.length - 1; i >= 0; i--) {

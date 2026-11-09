@@ -15,6 +15,9 @@ const api: FlutterApi = {
     latestSnapshot: (id) => inv('store:latestSnapshot', id),
     renameBoard: (id, title) => inv('store:renameBoard', id, title),
     setTheme: (id, theme) => inv('store:setTheme', id, theme),
+    trashBoard: (id) => inv('store:trashBoard', id),
+    listTrash: () => inv('store:listTrash'),
+    restoreBoard: (id) => inv('store:restoreBoard', id),
     writeRecovery: (id, data) => inv('store:writeRecovery', id, data)
   },
   brain: {
