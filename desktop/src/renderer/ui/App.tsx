@@ -10,7 +10,7 @@ import { BoardList } from './BoardList'
 import { lastTarget } from './boards'
 import { frameMeter } from '../motion/meter'
 import { Agents, type AgentsStatus } from '../agents/agents'
-import { Margin } from './Margin'
+import { Dock } from './Dock'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -34,7 +34,7 @@ export function App() {
   // the Pen's target: the problem or an open question
   const [target, setTarget] = useState('P')
   const stageRef = useRef<BoardStage | null>(null)
-  // the stage and the agents, for the margin and the top bar (they live as long as the app)
+  // the stage and the agents, for Flutter's dock and the top bar (they live as long as the app)
   const [stage, setStage] = useState<BoardStage | null>(null)
   const [agents, setAgents] = useState<Agents | null>(null)
   const [status, setStatus] = useState<AgentsStatus>({ online: true, thinking: false })
@@ -102,6 +102,7 @@ export function App() {
           return n ? { parent: n.parent ?? null, text: n.text, kind: n.kind ?? null, vis: n.vis } : null
         },
         notes: () => session.state.notes.map((n) => ({ at: n.at, text: n.text, tone: n.tone ?? null })),
+        liveFigs: () => Object.keys(session.state.liveFigs),
         camera: () => stage.cameraState(),
         overview: (on: boolean) => stage.overview(on),
         perf: {
@@ -222,10 +223,14 @@ export function App() {
           online={status.online} onHint={agents ? () => agents.hint(target) : undefined}
         />
       )}
-      {ready && session && <Margin session={session} agents={agents} stage={stage} />}
       {/* the stage mounts here, outside React's children */}
       <div ref={host} />
-      {session && <Pen session={session} ready={ready} target={target} onTarget={setTarget} agents={agents} />}
+      {session && (
+        <Pen
+          session={session} ready={ready} target={target} onTarget={setTarget} agents={agents}
+          dock={ready ? <Dock session={session} agents={agents} stage={stage} /> : null}
+        />
+      )}
       <PerfOverlay solveMs={solveMs} />
       {session && !ready && <BoardList boards={boards} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} />}
       {/* a write failed: the work is kept and retried; say so until it is stored */}

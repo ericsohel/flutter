@@ -10,25 +10,31 @@ import { focusGroup, subjectCard, surroundings } from './subject'
 import { LayoutClient } from '../layout/client'
 import { localShape, sizeOf } from '../layout/shapes'
 import type { LNode, LayoutInput, Target } from '../layout/solve'
-import { Camera, solid, type Box, type FocusCause, type KeepOut } from '../motion/camera'
+import { Camera, type Box, type FocusCause, type KeepOut } from '../motion/camera'
 import { startLoop } from '../motion/loop'
 import { frameMeter } from '../motion/meter'
 import { BoardView } from '../render/cards'
-import { drawLeader, drawLinks, LinkRouter, type LinkColors } from '../render/links'
+import { drawLinks, LinkRouter, type LinkColors } from '../render/links'
 
-/** Flutter's margin on a wide window: 310 px (250 px content, padding 8/20/8/40) */
-export const MARGIN_W = 310
-/** screen px hidden by chrome: the top bar, the Pen, and Flutter's margin on a wide window while it is shown. The
- *  margin floats over the board's right edge (Eric, 2026-11-08): only the subject is kept clear of it, and a board
- *  that fits left of it is centred there (camera.ts `float`) */
-/** the margin's fade: its 40 px left padding (the gradient to the paper) before the notes' text */
-export const MARGIN_FADE = 40
-export const keepOut = (w: number, margin = false): KeepOut =>
-  ({ top: 64, bottom: 140, right: 0, float: margin && w > 760 ? MARGIN_W : 0, fade: margin && w > 760 ? MARGIN_FADE : 0 })
+/** the bottom keep-out with nothing measured yet: the Pen, its hint line and room above them */
+export const PEN_KEEP = 140
+/** what is framed stays this far above the dock's top (the note line, or the open fold) */
+export const DOCK_GAP = 8
+/** how much of the window's bottom Flutter's dock covers, in screen px from the bottom: up to the top of the note line
+ *  (`line`: the line and the Pen under it), and up to the top of what is open above it (`open`: the earlier notes, a
+ *  whole note or the sketch; equal to `line` when nothing is open) */
+export interface DockExtent { line: number; open: number }
+/**
+ * Screen px hidden by chrome: the top bar, and at the bottom the dock (Flutter's note line just above the Pen, Plan 3
+ * Task 0). Nothing sits on the right any more: the board has the full width. `withFold`: the open fold counts (for a
+ * new change and a click on a note); a reshape, a resize or the fold itself opening frame against the line only, so
+ * opening the fold never moves the camera by itself.
+ */
+export const keepOut = (_w: number, dock: DockExtent | null = null, withFold = true): KeepOut => {
+  const top = dock ? (withFold ? Math.max(dock.line, dock.open) : dock.line) + DOCK_GAP : 0
+  return { top: 64, bottom: Math.max(PEN_KEEP, top), right: 0 }
+}
 
-/** Flutter's current note and the card it is about: the leader line runs from the note's left edge (`x`, `y`, screen
- *  px; on a narrow window its top centre, `wide` false) to the card's right edge (below it when narrow) */
-export interface Leader { id: string; red: boolean; x: number; y: number; wide: boolean }
 /** a layout result still not back after this long is given up on (a new request is queued behind it) */
 const LAYOUT_STALL_MS = 1000
 const MIN_SCALE = 0.9
@@ -51,8 +57,8 @@ function readColors(): LinkColors {
 }
 
 export class BoardStage {
-  /** Flutter's margin is drawn at the right of a wide window (the subject is kept clear of it, see keepOut) */
-  static marginShown = true
+  /** what Flutter's dock covers at the window's bottom (measured by the dock; null before it is drawn) */
+  private dock: DockExtent | null = null
   readonly el: HTMLElement
   private world: HTMLElement
   private canvas: HTMLCanvasElement
@@ -132,7 +138,7 @@ export class BoardStage {
 
   /** world (0, 0), where the problem sits, at the centre of the visible area, at scale 1 */
   private static homeCamera(): Camera {
-    const ko = solid(keepOut(innerWidth, BoardStage.marginShown))
+    const ko = keepOut(innerWidth)
     return new Camera(innerWidth, innerHeight, {
       x: (innerWidth - ko.right) / 2, y: ko.top + (innerHeight - ko.top - ko.bottom) / 2, s: 1
     })
@@ -161,7 +167,7 @@ export class BoardStage {
   /** a test hook: the camera's state, the card it frames and the visible area */
   cameraState(): CameraState {
     const c = this.camera
-    const ko = solid(keepOut(innerWidth, BoardStage.marginShown))
+    const ko = keepOut(innerWidth, this.dock)
     return {
       x: c.x, y: c.y, s: c.s, target: c.targetView, hold: c.userHold, overview: c.overviewOn, subject: this.subjectId,
       area: { x: 0, y: ko.top, w: innerWidth - ko.right, h: innerHeight - ko.top - ko.bottom }
@@ -186,24 +192,20 @@ export class BoardStage {
     this.view.select(id)
   }
 
-  /** the person clicked Flutter's note about card `id`: one glide centres it left of the margin, and holds there */
+  /** the person clicked Flutter's note about card `id`: one glide centres it above the dock, and holds there */
   lookAt(id: string): void {
     const b = this.view.cardBox(id)
     if (!b) return
-    this.camera.lookAt(b, keepOut(innerWidth, BoardStage.marginShown), this.session.state.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE)
+    this.camera.lookAt(b, keepOut(innerWidth, this.dock), this.session.state.phase === 'back' ? MIN_SCALE_BACK : MIN_SCALE)
   }
 
-  /** the leader line from Flutter's current note to its card (null: none); drawn with the links, at the cards'
-   *  drawn places */
-  leader(l: Leader | null): void {
-    const o = this.lead
-    if (o === l || (o && l && o.id === l.id && o.red === l.red && o.x === l.x && o.y === l.y && o.wide === l.wide)) return
-    this.lead = l
-    this.linksDirty = true
+  /** Flutter's dock was measured (null: not drawn). Only stored: the camera reads it at the next change, so the dock
+   *  growing (a fold opening, the Pen growing) never moves the camera by itself */
+  setDock(d: DockExtent | null): void {
+    this.dock = d
   }
-  private lead: Leader | null = null
 
-  /** run `fn(dt)` on every frame, after the board (Flutter's sprite); returns an unsubscribe */
+  /** run `fn(dt)` on every frame, after the board (for Flutter's flight, Task 5); returns an unsubscribe */
   onFrame(fn: (dt: number) => void): () => void {
     this.frameFns.add(fn)
     return () => { this.frameFns.delete(fn) }
@@ -264,10 +266,6 @@ export class BoardStage {
     c.lineCap = 'round'
     const st = this.session.state
     drawLinks(c, st, this.view.positions, this.colors, this.router.plan(st, this.routeVersion, () => this.view.targetPlaces()))
-    if (this.lead) {
-      c.setTransform(d, 0, 0, d, 0, 0)
-      drawLeader(c, this.lead, this.view.positions.get(this.lead.id), this.cam, this.colors)
-    }
   }
 
   private requestLayout(now: number): void {
@@ -307,6 +305,8 @@ export class BoardStage {
     }
     const input: LayoutInput = {
       nodes,
+      // the layout's own row width still leaves Plan 1's 310 px (it decides how many ideas share a row; the camera
+      // uses the full width since the dock replaced the margin)
       viewport: { w: innerWidth, h: innerHeight, margin: innerWidth > 760 ? 310 : 0 },
       links: st.links
     }
@@ -351,7 +351,8 @@ export class BoardStage {
       this.subjectV = sub.v
       this.settling = true
     }
-    const ko = keepOut(innerWidth, BoardStage.marginShown)
+    // a new change frames clear of everything the dock shows; a reshape or resize only of its line and the Pen
+    const ko = keepOut(innerWidth, this.dock, fresh)
     if (!board) {
       // an empty board: back to where its problem will appear, under the Pen
       this.subjectId = null

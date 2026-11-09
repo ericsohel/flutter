@@ -46,8 +46,8 @@ export const POLL_MS = 60_000
 
 /** Flutter's note as it streams: the sentences shown so far (each passed noteGuard), the card it is about and its
  *  tone. `done`: the reply ended; its final `think` op is applied through the session as usual, and `about` / `tone`
- *  are then the final note's (`reanchored`: they differ from what the stream assumed, so the margin glides the
- *  leader line once, without re-typing). `dropped`: the reply was cancelled or became stale; the note never lands. */
+ *  are then the final note's (`reanchored`: they differ from what the stream assumed, so the dock's note takes the
+ *  final card and tone without re-typing). `dropped`: the reply was cancelled or became stale; the note never lands. */
 export interface NoteStream {
   id: string
   step: number
@@ -179,7 +179,7 @@ export class Agents {
     this.lastSent = raw
   }
 
-  /** Flutter's notes as they stream (Task 9's margin renders them); returns an unsubscribe */
+  /** Flutter's notes as they stream (the dock by the Pen renders them); returns an unsubscribe */
   onNoteStream(fn: (s: NoteStream) => void): () => void {
     this.noteFns.add(fn)
     return () => { this.noteFns.delete(fn) }

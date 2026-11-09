@@ -329,13 +329,13 @@ const streamingRun: Run = {
   label: { run: '60 cards, a step every ' + STREAM_STEP_MS + ' ms, replies streaming every 300 ms' },
   async drive(page) {
     await page.evaluate(() => window.__test!.loadOps([]))
-    // every sentence that appears in the margin, while the run lasts
+    // every sentence that appears in the dock, while the run lasts
     await page.evaluate(() => {
       const w = window as unknown as { __sentences: number }
       w.__sentences = 0
       new MutationObserver((ms) => {
         for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement) w.__sentences += (n.matches('.s') ? 1 : 0) + n.querySelectorAll('.s').length
-      }).observe(document.getElementById('notes')!, { childList: true, subtree: true })
+      }).observe(document.getElementById('dock')!, { childList: true, subtree: true })
     })
     await page.evaluate(async ({ steps, gap }) => {
       for (const s of steps) {
@@ -357,7 +357,7 @@ const streamingRun: Run = {
     console.log('streaming run:', JSON.stringify({ written: ids.length, onBoard, notes, sentences }))
     if (ids.length !== 60 || onBoard !== 60) out.push(`${onBoard} of ${ids.length} cards written are on the board (want 60)`)
     if (notes < 10) out.push(`only ${notes} of Flutter's notes landed`)
-    if (sentences < 30) out.push(`only ${sentences} streamed sentences appeared in the margin`)
+    if (sentences < 30) out.push(`only ${sentences} streamed sentences appeared in the dock`)
     return out
   }
 }

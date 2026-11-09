@@ -3,7 +3,9 @@
  * app. For each row it checks that the subject's card lies inside the visible area, that the camera made at most one
  * glide (one speed peak), and that it did not move at all on the rows that must not move. Then three replays of
  * Eric's frames: Climbing stairs mid-replay and after the code attempt (everything in view, centred), and the end of
- * Fermat (close up at a readable scale, the view full).
+ * Fermat (close up at a readable scale, the view full). Flutter's dock (Plan 3 Task 0: his note line just above the
+ * Pen) is shown throughout: the visible area is the full width above it, and every row checks the subject is never
+ * under the note line or the Pen.
  *
  * The walk is recorded (1440 × 900) with a caption naming each row; CAMERA_CLIP=1 also converts it to
  * test-results/camera-walk.mp4 and writes test-results/camera-walk.txt (each row's time in the clip).
@@ -112,7 +114,11 @@ async function subjectInView(page: Page): Promise<{ id: string | null; ok: boole
     const el = c.subject ? document.querySelector(`.n[data-id="${c.subject}"]`) : null
     if (!el) return { id: c.subject, ok: false, box: 'none' }
     const r = el.getBoundingClientRect()
-    const ok = r.left >= a.x - 1 && r.top >= a.y - 1 && r.right <= a.x + a.w + 1 && r.bottom <= a.y + a.h + 1
+    // never under Flutter's note line or the Pen
+    const line = document.getElementById('fline')?.getBoundingClientRect()
+    const pen = document.querySelector('.pen')?.getBoundingClientRect()
+    const clear = (!line || r.bottom <= line.top + 1) && (!pen || r.bottom <= pen.top + 1)
+    const ok = clear && r.left >= a.x - 1 && r.top >= a.y - 1 && r.right <= a.x + a.w + 1 && r.bottom <= a.y + a.h + 1
     return { id: c.subject, ok, box: `${r.left.toFixed(0)},${r.top.toFixed(0)},${r.right.toFixed(0)},${r.bottom.toFixed(0)}` }
   })
 }
@@ -137,15 +143,9 @@ function outside(b: Awaited<ReturnType<typeof cards>>): string[] {
     .map((r) => `${r.id} ${r.x0.toFixed(0)},${r.y0.toFixed(0)},${r.x1.toFixed(0)},${r.y1.toFixed(0)}`)
 }
 
-/** cards cut by (or outside) the window itself (between the top bar and the Pen): Flutter's margin floats, so a
- *  board may run under it but must not be cut by the window's edges */
-function outsideWindow(b: Awaited<ReturnType<typeof cards>>, w = W): string[] {
-  return outside({ ...b, area: { ...b.area, x: 0, w } })
-}
-
-/** whether the board fits the visible area (left of Flutter's margin) at its scale, with the camera's narrow 12 px
- *  margin: then it must be shown whole and centred there; a wider one runs on past an edge, its subject kept in view */
-function fitsLeft(b: Awaited<ReturnType<typeof cards>>): boolean {
+/** whether the board fits the visible area at its scale, with the camera's narrow 12 px margin: then it must be shown
+ *  whole and centred there; a wider one runs on past an edge, its subject kept in view */
+function fits(b: Awaited<ReturnType<typeof cards>>): boolean {
   const x0 = Math.min(...b.boxes.map((r) => r.x0)), x1 = Math.max(...b.boxes.map((r) => r.x1))
   const y0 = Math.min(...b.boxes.map((r) => r.y0)), y1 = Math.max(...b.boxes.map((r) => r.y1))
   return x1 - x0 <= b.area.w - 24 + 1 && y1 - y0 <= b.area.h - 24 + 1
@@ -159,16 +159,19 @@ function offCentre(b: Awaited<ReturnType<typeof cards>>): [number, number] {
   return [(x0 + x1) / 2 - (a.x + a.w / 2), (y0 + y1) / 2 - (a.y + a.h / 2)]
 }
 
-/** Flutter's margin while a frame is checked: how many notes it shows, and whether the subject's card is clear of it */
-const marginCheck = (page: Page) =>
+/** Flutter's dock while a frame is checked: whether his note is on the line, whether the subject's card is clear of
+ *  the note line and the Pen, and whether the visible area is the full width above the line */
+const dockCheck = (page: Page) =>
   page.evaluate(() => {
     const c = window.__test!.camera()
-    const m = document.getElementById('notes')!.getBoundingClientRect()
+    const line = document.getElementById('fline')!.getBoundingClientRect()
     const el = c.subject ? document.querySelector(`.n[data-id="${c.subject}"]`) : null
     const r = el?.getBoundingClientRect()
-    // clear of the notes: left of the margin, or at most into its 40 px fade and still 12 px short of the notes' text
-    // (the camera's last resort for keeping a board whole)
-    return { notes: document.querySelectorAll('#notes .thought').length, clear: !!r && r.right <= m.left + 40 - 12 + 1 && r.left >= c.area.x - 1 }
+    return {
+      notes: document.querySelectorAll('#fnow .thought').length,
+      clear: !!r && r.bottom <= line.top + 1,
+      full: c.area.x === 0 && c.area.w === innerWidth && c.area.y + c.area.h <= line.top + 0.5
+    }
   })
 
 const menu = (app: ElectronApplication, id: 'undo' | 'redo') =>
@@ -390,13 +393,22 @@ test('the camera after every change: every row of the transition table, then Eri
   })
   expect.soft(await page.evaluate(() => window.__test!.camera().hold)).toBe(false)
 
-  // Flutter's margin (Task 9): his note is an agent change (no move); a click on it glides to its card, left of the
-  // margin, and holds there like a pan by hand; recentre takes the camera back
-  await row('Flutter\'s note lands in the margin (an agent change): no camera move', 'still', async () => {
+  // Flutter's dock (Plan 3 Task 0): his note is an agent change (no move); opening the earlier notes never moves the
+  // camera by itself; a click on a note glides to its card, above the dock, and holds there like a pan by hand;
+  // recentre takes the camera back
+  await row('Flutter\'s note lands on the line by the Pen (an agent change): no camera move', 'still', async () => {
     await page.evaluate((id) => window.__test!.apply([{ t: Date.now(), op: 'think', at: id, text: 'What does the fast pointer gain on each move?', tone: 'warmer' }]), card)
     await expect(page.locator('#fnow .thought')).toContainText('What does the fast pointer gain')
   })
-  await row('click Flutter\'s note: one glide centres its card left of the margin, and holds', 'any', async () => {
+  await row('open the earlier notes (they open upward from the line): no camera move', 'still', async () => {
+    await page.click('#earlier')
+    await expect(page.locator('#fold .thought').first()).toBeVisible()
+  }, false)
+  await row('close the earlier notes: no camera move', 'still', async () => {
+    await page.click('#earlier')
+    await expect(page.locator('#fold .thought')).toHaveCount(0)
+  }, false)
+  await row('click Flutter\'s note: one glide centres its card above the dock, and holds', 'any', async () => {
     await page.locator('#fnow .thought').click()
   }, false)
   const looked = await page.evaluate((id) => {
@@ -405,7 +417,7 @@ test('the camera after every change: every row of the transition table, then Eri
     return { hold: c.hold, dx: r.left + r.width / 2 - (c.area.x + c.area.w / 2), dy: r.top + r.height / 2 - (c.area.y + c.area.h / 2) }
   }, card)
   expect.soft(looked.hold, 'a click on a note holds the camera').toBe(true)
-  expect.soft(Math.abs(looked.dx) + Math.abs(looked.dy), 'the note\'s card centred left of the margin').toBeLessThan(4)
+  expect.soft(Math.abs(looked.dx) + Math.abs(looked.dy), 'the note\'s card centred above the dock').toBeLessThan(4)
   await row('recentre (⌘0): the camera takes over again', 'any', async () => {
     await page.keyboard.press('Meta+0')
   })
@@ -441,7 +453,7 @@ test('the camera after every change: every row of the transition table, then Eri
 
   // replay and demo: each played step's subject, one glide per step; Eric's frames
   const stairs = fixture('run-5')
-  const marginFrames: Array<{ name: string; notes: number; clear: boolean; fits: boolean; out: string[]; win: string[]; off: [number, number] }> = []
+  const dockFrames: Array<{ name: string; notes: number; clear: boolean; full: boolean; fits: boolean; out: string[]; off: [number, number] }> = []
   let at = 0
   let m = { moved: 0, glides: 0 }
   await test.step('climbing stairs mid-replay: problem and every card fully in view, framing centred', async () => {
@@ -456,10 +468,10 @@ test('the camera after every change: every row of the transition table, then Eri
     expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 30)))
     await expect(page.locator('#title')).toHaveText('Flutter · ' + stairs.title)
     const mid = await cards(page)
-    marginFrames.push({ name: 'mid-replay', ...(await marginCheck(page)), fits: fitsLeft(mid), out: outside(mid), win: outsideWindow(mid), off: offCentre(mid) })
+    dockFrames.push({ name: 'mid-replay', ...(await dockCheck(page)), fits: fits(mid), out: outside(mid), off: offCentre(mid) })
     console.log('climbing stairs mid-replay', JSON.stringify({ s: mid.s, out: outside(mid), off: offCentre(mid), glides: m.glides }))
     await caption(page, `${n}. climbing stairs mid-replay: problem and every card fully in view, framing centred`)
-    expect.soft(fitsLeft(mid), 'climbing stairs mid-replay: the board fits left of the notes').toBe(true)
+    expect.soft(fits(mid), 'climbing stairs mid-replay: the board fits above the dock').toBe(true)
     expect.soft(outside(mid), 'climbing stairs mid-replay: every card in view').toEqual([])
     for (const d of offCentre(mid)) expect.soft(Math.abs(d), 'climbing stairs mid-replay: centred').toBeLessThan(24)
     expect.soft(mid.s).toBeGreaterThanOrEqual(0.9 - 1e-6)
@@ -479,31 +491,29 @@ test('the camera after every change: every row of the transition table, then Eri
     log.push({ n, row: 'replay to the code attempt', at, moved: +m.moved.toFixed(1), glides: m.glides, subject: null })
     expect.soft(m.glides, 'replay: at most one glide per played step').toBeLessThanOrEqual(subjects(stairs.ops.slice(0, 47)))
     const code = await cards(page)
-    marginFrames.push({ name: 'after the code attempt', ...(await marginCheck(page)), fits: fitsLeft(code), out: outside(code), win: outsideWindow(code), off: offCentre(code) })
+    dockFrames.push({ name: 'after the code attempt', ...(await dockCheck(page)), fits: fits(code), out: outside(code), off: offCentre(code) })
     console.log('climbing stairs after the code attempt', JSON.stringify({ s: code.s, out: outside(code), off: offCentre(code), glides: m.glides }))
     await caption(page, `${n}. climbing stairs after the code attempt: the whole board in view, centred`)
-    // with Flutter's margin shown this board (Looking back, scale 0.75) is wider than the space left of the notes: it
-    // is shown whole in the window (cards may sit under the floating margin), its subject clear of the notes
-    expect.soft(outsideWindow(code), 'climbing stairs after the code attempt: the whole board in the window').toEqual([])
-    expect.soft((await marginCheck(page)).clear, 'climbing stairs after the code attempt: the subject clear of the notes').toBe(true)
+    // with nothing on the right any more the board (Looking back, scale ≥ 0.75) has the full width: whole and centred
+    expect.soft(fits(code), 'climbing stairs after the code attempt: the board fits above the dock').toBe(true)
+    expect.soft(outside(code), 'climbing stairs after the code attempt: the whole board in view').toEqual([])
+    expect.soft((await dockCheck(page)).clear, 'climbing stairs after the code attempt: the subject clear of the note line').toBe(true)
     expect.soft(code.s, 'climbing stairs after the code attempt: readable').toBeGreaterThanOrEqual(0.75 - 1e-6)
-    if (fitsLeft(code)) for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
+    for (const d of offCentre(code)) expect.soft(Math.abs(d), 'climbing stairs after the code attempt: centred').toBeLessThan(24)
     await page.screenshot({ path: path.join(__dirname, '__screens__', 'camera-stairs-code.png') })
     await page.waitForTimeout(1200)
   })
 
-  await test.step('climbing stairs with the margin shown: the subject clear of the notes, the board centred left of them', async () => {
-    expect.soft(marginFrames).toHaveLength(2)
-    for (const f of marginFrames) {
-      console.log('margin shown,', f.name, JSON.stringify(f))
-      expect.soft(f.notes, `${f.name}: Flutter's notes are in the margin`).toBeGreaterThan(0)
-      expect.soft(f.clear, `${f.name}: the subject is clear of the notes`).toBe(true)
-      // a board wider than the space left of the notes: whole in the window, running under them
-      expect.soft(f.win, `${f.name}: the whole board in the window`).toEqual([])
-      // when the board fits left of the notes: whole and centred there
-      if (!f.fits) continue
-      expect.soft(f.out, `${f.name}: every card left of the notes`).toEqual([])
-      for (const d of f.off) expect.soft(Math.abs(d), `${f.name}: centred left of the notes`).toBeLessThan(24)
+  await test.step('climbing stairs with the dock shown: the subject clear of the note line and the Pen, the board centred above them', async () => {
+    expect.soft(dockFrames).toHaveLength(2)
+    for (const f of dockFrames) {
+      console.log('dock shown,', f.name, JSON.stringify(f))
+      expect.soft(f.notes, `${f.name}: Flutter's note is on the line`).toBeGreaterThan(0)
+      expect.soft(f.clear, `${f.name}: the subject is clear of the note line`).toBe(true)
+      expect.soft(f.full, `${f.name}: the visible area is the full width above the note line`).toBe(true)
+      expect.soft(f.fits, `${f.name}: the board fits`).toBe(true)
+      expect.soft(f.out, `${f.name}: every card in view`).toEqual([])
+      for (const d of f.off) expect.soft(Math.abs(d), `${f.name}: centred`).toBeLessThan(24)
     }
   })
 

@@ -1,8 +1,9 @@
 /**
  * The Visualizer and drawings in the real app (Task 7), with the fake Brain's `visual` fixture
- * (tests/fixtures/brain/visual.json): a new problem; an idea, which Flutter answers and the Visualizer then draws (the
- * picture shows in the margin under "The idea, as it stands"); then a "draw …" line, whose diagram card shows
- * `drawing…` until its figure lands.
+ * (tests/fixtures/brain/visual.json): a new problem; an idea, which Flutter answers and the Visualizer then draws (its
+ * live picture is derived on the board; since Plan 3 Task 0 nothing shows it: the margin's "the idea, as it stands" is
+ * gone, and Task 2 turns pictures into diagram cards); then a "draw …" line, whose diagram card shows `drawing…` until
+ * its figure lands.
  *
  * VISUAL_CLIP=1 records the walk (1440 × 900) with a caption naming each moment, converts it to
  * review/visualizer.mp4 and writes review/visualizer.txt (each moment's time in the clip).
@@ -41,7 +42,7 @@ async function write(page: Page, text: string, delay: number): Promise<void> {
   await page.keyboard.press('Enter')
 }
 
-test('the Visualizer draws an idea in the margin; a "draw …" line gets its figure', async () => {
+test('the Visualizer draws an idea (derived, not shown); a "draw …" line gets its figure', async () => {
   const clip = !!process.env.VISUAL_CLIP
   if (clip) rmSync(VIDEO_DIR, { recursive: true, force: true })
   const { app, close } = await launchApp({ env: { FLUTTER_TEST_BRAIN: 'visual' }, ...(clip ? { recordVideo: { dir: VIDEO_DIR, size: { width: W, height: H } } } : {}) })
@@ -60,7 +61,7 @@ test('the Visualizer draws an idea in the margin; a "draw …" line gets its fig
     await caption(page, `${n}. ${what}`)
   }
 
-  await moment('a new problem; Flutter answers in his margin')
+  await moment('a new problem; Flutter answers by the Pen')
   await page.click('#bNewBoard')
   await write(page, 'Find two numbers in [2, 7, 11, 15] that add up to the target 9.', typing)
   await expect(page.locator('#fnow .thought')).toContainText('Try it by hand on the list first.', { timeout: 15000 })
@@ -72,14 +73,11 @@ test('the Visualizer draws an idea in the margin; a "draw …" line gets its fig
   await expect(page.locator('#fnow .thought')).toContainText('Does every number have exactly one such partner?', { timeout: 15000 })
   await expect(page.locator('#picture')).toHaveCount(0)
 
-  await expect(page.locator('#picture')).toBeVisible({ timeout: 15000 })
-  await moment('its picture appears under "The idea, as it stands" in the margin')
-  await expect(page.locator('#picture .ph')).toContainText('The idea')
-  await expect(page.locator('#picture .ph')).toContainText('as it stands')
-  await expect(page.locator('#picture')).toHaveAttribute('data-id', 'u1')
-  await expect(page.locator('#picture svg.ink rect')).toHaveCount(4)
-  await expect(page.locator('#picture')).toContainText('Each number looks for the one that makes the target with it.')
-  await page.waitForTimeout(3500)
+  await page.waitForFunction(() => window.__test!.liveFigs().some((k) => k.startsWith('i:u1:')), null, { timeout: 15000 })
+  await moment('its live picture is derived on the board; no margin shows it')
+  await expect(page.locator('#picture')).toHaveCount(0)
+  await expect(page.locator('#notes')).toHaveCount(0)
+  await page.waitForTimeout(1500)
 
   await moment('"draw …": the diagram card shows drawing… while it is drawn')
   await write(page, 'draw the target as one bar cut into 2 and 7', typing)
@@ -92,8 +90,8 @@ test('the Visualizer draws an idea in the margin; a "draw …" line gets its fig
   await moment('the drawing lands: the diagram card gets its figure')
   await expect(card.locator('svg.ink rect')).toHaveCount(2)
   await expect(card).toContainText('The target as one bar, cut into a number and its partner.')
-  // the idea's picture stays: the diagram draws on its own card, never in the margin
-  await expect(page.locator('#picture')).toHaveAttribute('data-id', 'u1')
+  // the diagram draws on its own card; the idea's live picture is still derived
+  expect(await page.evaluate(() => window.__test!.liveFigs().some((k) => k.startsWith('i:u1:')))).toBe(true)
   await page.waitForTimeout(4500)
 
   expect(errors).toEqual([])

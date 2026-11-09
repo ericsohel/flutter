@@ -115,7 +115,9 @@ test.describe('live', () => {
     }
     const boards = await page.evaluate(() => window.flutter.store.listBoards())
     const stored: StoredOp[] = await page.evaluate((id) => window.flutter.store.loadBoard(id), boards[0].id)
-    const screenNotes = await page.locator('#notes .thought').allInnerTexts()
+    // the dock shows the earlier notes only while they are open
+    if (await page.locator('#earlier').count()) await page.click('#earlier')
+    const screenNotes = await page.locator('#dock .thought').allInnerTexts()
     // the throwaway profile goes with the app: keep the log first
     const rows = rowsOf(log)
     copyFileSync(log, path.join(OUT, 'calls.jsonl'))

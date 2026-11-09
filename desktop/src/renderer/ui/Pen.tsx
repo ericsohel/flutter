@@ -66,9 +66,11 @@ interface Props {
   onTarget(id: string): void
   /** the agents: told the line as typed (the Scribe reads it), and whether Claude is there to read it */
   agents?: Agents | null
+  /** Flutter's dock: his note line, just above the Pen and as wide (Plan 3 Task 0) */
+  dock?: React.ReactNode
 }
 
-export function Pen({ session, ready, target, onTarget, agents }: Props) {
+export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   const kindManual = useRef<PenKind | null>(null)
   const inserting = useRef(false)
@@ -288,6 +290,7 @@ export function Pen({ session, ready, target, onTarget, agents }: Props) {
 
   return (
     <div className="penwrap" data-ready={ready ? '1' : '0'} hidden={!ready}>
+      {dock}
       <div className="pen">
         <textarea
           id="pen"

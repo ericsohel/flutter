@@ -16,21 +16,13 @@ export interface Box {
   w: number
   h: number
 }
-/** screen px hidden by chrome: the top bar, the Pen, and at the right what is always kept clear (`right`). `float`:
- *  Flutter's margin floating over the board's right edge (Task 9) — only the subject is kept clear of it, and a board
- *  that fits left of it is centred there; the rest of a bigger board may run under it (the close-up look). */
+/** screen px hidden by chrome: the top bar, the Pen with Flutter's note line above it (the dock), and at the right
+ *  what is kept clear (nothing since the dock replaced the margin) */
 export interface KeepOut {
   top: number
   bottom: number
   right: number
-  float?: number
-  /** the floating margin's fade: its padding before the notes' text, which a subject may reach into (to TIGHT_MARGIN
-   *  short of the text) only when its board could not otherwise be shown whole */
-  fade?: number
 }
-/** the keep-out with a floating margin made solid: what the subject must stay clear of */
-export const solid = (ko: KeepOut): KeepOut =>
-  ko.float ? { top: ko.top, bottom: ko.bottom, right: ko.right + ko.float } : ko
 /**
  * Why the camera is asked to frame: it decides who may move it.
  * - 'person': the person's own action (writing a line, undo or redo, opening a board). It may break a hold on the
@@ -183,7 +175,7 @@ export class Camera {
     if (cause === 'person' || cause === 'auto') this.corrections = 0
     if (this.userHold) {
       // the person's hand wins: only their own change, with its subject off-screen, takes the camera back
-      if (cause === 'person' && !this.visible(opts.subject ?? box, this.targetView, solid(opts.keepOut), 0)) this.userHold = false
+      if (cause === 'person' && !this.visible(opts.subject ?? box, this.targetView, opts.keepOut, 0)) this.userHold = false
       else return
     }
     this.frame(box, opts)
@@ -194,19 +186,19 @@ export class Camera {
     this.last = null
     this.userHold = false
     if (this.inOverview) { this.inOverview = false; this.saved = null }
-    this.aim(0, 0, 1, solid(keepOut), MAX_ZOOM_RATE)
+    this.aim(0, 0, 1, keepOut, MAX_ZOOM_RATE)
   }
 
   /**
    * The person asked to see a card (a click on Flutter's note about it): one glide that centres it in the visible
-   * area (left of the margin) at the current scale, raised to `minScale` if below it. Like a pan by hand, the camera
+   * area (above the dock) at the current scale, raised to `minScale` if below it. Like a pan by hand, the camera
    * then holds there until recentre or the person's own change off-screen.
    */
   lookAt(b: Box, keepOut: KeepOut, minScale: number): void {
     if (this.inOverview) { this.inOverview = false; this.saved = null }
     this.userHold = true
     const s = Math.min(USER_ZOOM_MAX, Math.max(minScale, Math.exp(this.lt[0])))
-    this.aim(b.x + b.w / 2, b.y + b.h / 2, s, solid(keepOut), MAX_ZOOM_RATE)
+    this.aim(b.x + b.w / 2, b.y + b.h / 2, s, keepOut, MAX_ZOOM_RATE)
   }
 
   /** a drag or two-finger scroll, in screen px: moves at once and stops any glide */
@@ -254,7 +246,7 @@ export class Camera {
       if (!board) return
       this.inOverview = true
       this.saved = { c: [...this.ct], l: this.lt[0] }
-      const ko = solid(this.last!.opts.keepOut)
+      const ko = this.last!.opts.keepOut
       const s = Math.min(1, this.fitScale(board, ko))
       this.aim(board.x + board.w / 2, board.y + board.h / 2, s, ko, USER_ZOOM_RATE)
     } else {
@@ -314,11 +306,7 @@ export class Camera {
   // ---- framing ----
 
   private frame(box: Box, opts: FocusOpts, zoomRate = MAX_ZOOM_RATE): void {
-    // a floating margin (Task 9): framing and centring use the space left of it, as with a solid margin, so a board
-    // that fits there is centred there and a bigger one leads with the subject's group and the problem; but only the
-    // subject must stay clear of it: what is framed may run on under it without asking for a move (the close-up look)
-    const ko = solid(opts.keepOut)
-    const coreKo: KeepOut = opts.keepOut.float ? { top: ko.top, bottom: ko.bottom, right: opts.keepOut.right } : ko
+    const ko = opts.keepOut
     const area = this.area(ko)
     if (area.w < 2 * MARGIN || area.h < 2 * MARGIN) return // the chrome covers the window: nothing to frame into
     let cause = opts.cause ?? 'auto'
@@ -326,7 +314,6 @@ export class Camera {
     const dest = this.targetView
     const subject = opts.subject ?? box
     const readable = dest.s >= opts.minScale - 1e-9
-    if (ko !== coreKo && this.frameUnder(box, opts, ko, coreKo, cause, dest, subject, readable, zoomRate)) return
     const f = this.framing(box, { ...opts, keepOut: ko })
     // a reshape (no new subject) that leaves a board shown whole off-centre: re-centre it, in one glide
     const reshape = cause === 'layout' || cause === 'settle'
@@ -335,8 +322,7 @@ export class Camera {
     if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0) && !recentre) return
     // comfort: where we are (or are heading) already shows what is framed, readably: stay still
     const comfort = f.margin >= MARGIN ? COMFORT : f.margin / 2
-    const core = f.set === opts.board ? ko : coreKo // a board shown whole stays whole left of the margin
-    if (readable && this.visible(f.core, dest, core, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
+    if (readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
     if (cause === 'settle') this.corrections++
     // centre the framed set; one larger than the view shows its top-left part (where the subject leads)
     const hw = Math.max(0, (area.w / 2 - f.margin) / f.s)
@@ -348,56 +334,6 @@ export class Camera {
     cx = subject.w > 2 * hw ? subject.x + hw : clamp(cx, subject.x + subject.w - hw, subject.x + hw)
     cy = subject.h > 2 * hh ? subject.y + hh : clamp(cy, subject.y + subject.h - hh, subject.y + hh)
     this.aim(cx, cy, f.s, ko, zoomRate)
-  }
-
-  /**
-   * A floating margin, and a board too wide for the space left of it that fits the whole window at a readable scale
-   * (the ruling on Task 9's concern 1): the board is framed whole across the window, running under the notes, and
-   * then shifted only as far as it takes to bring the subject clear of them, so the left side is never cut while
-   * the right has cards under the notes (when even that cuts the left, the subject still wins). Returns false when
-   * the board does not fit the window (the close-up framing applies).
-   */
-  private frameUnder(box: Box, opts: FocusOpts, ko: KeepOut, full: KeepOut, cause: FocusCause, dest: View, subject: Box,
-    readable: boolean, zoomRate: number): boolean {
-    const board = opts.board
-    if (!board) return false
-    const fitsLeft = Math.max(this.fitScale(board, ko), this.fitScale(board, ko, TIGHT_MARGIN)) >= opts.minScale
-    if (fitsLeft) return false // it fits left of the notes: framed there as with a solid margin
-    const bs = this.fitScale(board, full)
-    const margin = bs >= opts.minScale ? MARGIN : TIGHT_MARGIN
-    if (this.fitScale(board, full, margin) < opts.minScale) return false
-    let s = margin === MARGIN ? Math.min(1, bs) : opts.minScale
-    const a = this.area(full)
-    const sa = this.area(ko)
-    // the board's left edge and the subject's right edge (clear of the notes) both in view need at most this scale:
-    // go down to it (never below readable) before cutting the left. As a last resort the subject may reach into the
-    // margin's fade (its padding before the notes' text, `fade`), still TIGHT_MARGIN short of the text
-    const span = Math.max(1, subject.x + subject.w - board.x)
-    let whole = false
-    let left = margin // the board's left edge this far inside the window
-    // [left margin, the subject's margin from the notes]: as framed, then both narrow, then into the fade
-    const tries: Array<[number, number]> = [[margin, margin], [TIGHT_MARGIN, TIGHT_MARGIN], [TIGHT_MARGIN, TIGHT_MARGIN - (opts.keepOut.fade ?? 0)]]
-    for (const [l, m] of tries) {
-      const fit = (sa.x + sa.w - m - (a.x + l)) / span
-      // into the fade: at the smallest readable scale, so the subject reaches into it as little as it can
-      if (fit >= opts.minScale - 1e-9) { s = m < 0 ? opts.minScale : Math.min(s, fit); whole = true; left = l; break }
-    }
-    if (!whole) s = opts.minScale
-    // no move while the board is whole in the window and the subject clear of the notes (as readable)
-    const comfort = margin === MARGIN ? COMFORT : margin / 2
-    if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0)) return true
-    if (readable && this.visible(board, dest, full, comfort) && this.visible(subject, dest, ko, comfort)) return true
-    if (cause === 'settle') this.corrections++
-    const ax = a.x + a.w / 2
-    // centred in the window, then shifted right (the board moves left) as far as it takes to clear the subject by
-    // `margin`, but not past the board's left edge; a board that cannot stay whole: the subject clear, the left cut
-    const lo = (m: number) => subject.x + subject.w - (sa.x + sa.w - m - ax) / s
-    const hi = board.x + (ax - a.x - left) / s
-    const centre = board.x + board.w / 2
-    const cx = whole ? Math.min(hi, Math.max(centre, lo(margin))) : Math.max(centre, lo(TIGHT_MARGIN))
-    const cy = board.y + board.h / 2
-    this.aim(cx, cy, s, full, zoomRate)
-    return true
   }
 
   /**

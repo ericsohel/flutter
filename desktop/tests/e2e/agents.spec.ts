@@ -92,7 +92,7 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   expect(await card(page, undone)).toBeNull()
   expect(await page.locator('.n').filter({ hasText: '50/50' }).count()).toBe(0)
   expect((await notes(page)).length).toBe(settled)
-  await expect(page.locator('#notes')).not.toContainText('Count the cases again.')
+  await expect(page.locator('#dock')).not.toContainText('Count the cases again.')
   await expect(page.locator('#fstate')).not.toHaveText('thinking…')
 
   // undo while the coach's note streams: the sentence shown is taken back, and no note lands
@@ -104,10 +104,10 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   await expect(page.locator('#fstate')).toHaveText('thinking…')
   await menu(app, 'undo')
   await expect(page.locator(`.n[data-id="${streamed}"]`)).toHaveCount(0)
-  await expect(page.locator('#notes')).not.toContainText('Is that so?')
+  await expect(page.locator('#dock')).not.toContainText('Is that so?')
   await page.waitForTimeout(6000) // past the rest of the stream
-  await expect(page.locator('#notes')).not.toContainText('Is that so?')
-  await expect(page.locator('#notes')).not.toContainText('Does your pick limit him?')
+  await expect(page.locator('#dock')).not.toContainText('Is that so?')
+  await expect(page.locator('#dock')).not.toContainText('Does your pick limit him?')
   expect((await notes(page)).length).toBe(settled)
   await expect(page.locator('#fstate')).not.toHaveText('thinking…')
 
@@ -128,7 +128,7 @@ test('the agents with a fake Brain: tidy, move and a streamed note; undo and a b
   expect(kept?.text).toMatch(/^switching wins two times out of three$/i) // the Pen's text, not the Scribe's
   expect(kept?.text).not.toBe('Switching wins two times out of three.')
   expect((await notes(page)).length).toBe(settled)
-  await expect(page.locator('#notes')).not.toContainText('Why two out of three?')
+  await expect(page.locator('#dock')).not.toContainText('Why two out of three?')
 
   // the Scribe finds Claude unavailable: no tidying… left behind, the offline status once, the habits answer
   await write(page, 'e.g. car behind 1: host opens 2 or 3')

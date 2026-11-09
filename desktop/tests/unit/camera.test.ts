@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { Camera, MARGIN, type Box, type FocusOpts, type KeepOut } from '../../src/renderer/motion/camera'
+import { DOCK_GAP, keepOut } from '../../src/renderer/model/view'
 
 const W = 1440
 const H = 900
@@ -316,190 +317,81 @@ describe('Camera after a change: causes', () => {
 })
 
 /**
- * Task 9, Eric's choice: Flutter's margin floats over the board's right edge. Only the subject (the newest card) is
- * kept clear of its 310 px; the rest of the board may run under it, so a big board keeps its close-up look. A board
- * that fits left of the notes is centred there.
+ * Plan 3 Task 0: Flutter by the Pen (the dock). Nothing sits on the right any more: the board has the full width.
+ * The bottom keep-out is the Pen plus the note line, and the open fold while earlier notes are open (for a new change
+ * only: opening the fold never moves the camera by itself, and a reshape does not count it).
  */
-describe('Camera with the floating margin', () => {
-  const KF: KeepOut = { top: 64, bottom: 140, right: 0, float: 310 }
-  const FULL = { x: 0, y: KF.top, w: W, h: H - KF.top - KF.bottom }
-  const big = () => {
+describe('Camera with the dock', () => {
+  const FULL = { x: 0, y: 64, w: W, h: H - 64 - 140 }
+  const fullInside = (c: Camera, b: Box, ko: KeepOut, m = 0) => {
+    const r = onScreen(c, b)
+    return r.x >= m - 1e-6 && r.y >= ko.top + m - 1e-6 && r.x + r.w <= W - m + 1e-6 && r.y + r.h <= H - ko.bottom - m + 1e-6
+  }
+
+  it('keepOut: no right keep-out; the bottom is the Pen plus the note line, the open fold only for a new change', () => {
+    expect(keepOut(1440)).toEqual({ top: 64, bottom: 140, right: 0 })
+    // a note line that reaches no higher than the old Pen keep-out: unchanged
+    expect(keepOut(1440, { line: 112, open: 112 }).bottom).toBe(140)
+    // a two-line note over a grown Pen (code): the line's top plus a small gap
+    expect(keepOut(1440, { line: 180, open: 180 }).bottom).toBe(180 + DOCK_GAP)
+    // the fold open: counted for a new change, not for a reshape
+    expect(keepOut(1440, { line: 112, open: 420 }).bottom).toBe(420 + DOCK_GAP)
+    expect(keepOut(1440, { line: 112, open: 420 }, false).bottom).toBe(140)
+    // narrow windows: the same
+    expect(keepOut(700, { line: 150, open: 150 })).toEqual({ top: 64, bottom: 150 + DOCK_GAP, right: 0 })
+  })
+
+  it('a board as wide as the window (not left of 310 px any more) is shown whole and centred across the full width', () => {
+    // a problem and four cards: 1260 px at scale 1 (> 1130 − 80, < 1440 − 80)
+    const ko = keepOut(W)
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(4, 0, 0)]
+    const board = union(cards)
+    const c = cam(0, 0, 1)
+    c.focus(cards[3], opts(cards, cards[3], { keepOut: ko }))
+    settle(c)
+    expect(c.s).toBeCloseTo(1, 6)
+    for (const b of cards) expect(fullInside(c, b, ko, MARGIN - 1)).toBe(true)
+    const [cx, cy] = centre(c, board)
+    expect(Math.abs(cx - (FULL.x + FULL.w / 2))).toBeLessThan(1)
+    expect(Math.abs(cy - (FULL.y + FULL.h / 2))).toBeLessThan(1)
+  })
+
+  it('a new card that would land under the note line or the Pen: one glide brings it clear of them', () => {
+    const ko = keepOut(W, { line: 200, open: 200 })
     const cards: Box[] = []
     for (let y = 0; y < 2000; y += 160) cards.push(...row(11, 0, y))
-    return cards
-  }
-  const fopts = (cards: Box[], subject: Box, extra: Partial<FocusOpts> = {}) => opts(cards, subject, { keepOut: KF, ...extra })
-
-  it('a board that fits left of the notes is centred in the space left of them', () => {
-    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(3, 0, 0)]
-    const board = union(cards)
-    const c = cam(900, 0, 1)
-    c.focus(cards[3], fopts(cards, cards[3]))
-    settle(c)
-    expect(inside(c, board)).toBe(true)
-    const [cx, cy] = centre(c, board)
-    expect(Math.abs(cx - AREA_C[0])).toBeLessThan(1)
-    expect(Math.abs(cy - AREA_C[1])).toBeLessThan(1)
-  })
-
-  it('a big board stays close up and runs under the notes; the subject is clear of them', () => {
-    const cards = big()
     const subject = cards[60]
-    const group = [subject, cards[59], cards[61], cards[49]]
-    const c = cam(0, 0, 0.6)
-    c.focus(union(group), { ...fopts(cards, subject), group, around: [cards[0]] })
-    settle(c)
-    expect(c.s).toBeCloseTo(1, 6)
-    expect(inside(c, subject, MARGIN - 1)).toBe(true)
-    // the board fills the whole width: cards run on under the margin
-    const rs = cards.map((b) => onScreen(c, b))
-    expect(rs.some((r) => r.x + r.w > W - 310 + 60 && r.x < W)).toBe(true)
-    expect(rs.some((r) => r.x < FULL.x + 60)).toBe(true)
-  })
-
-  it('a big board whose new card lands under the notes: one glide brings it clear of them', () => {
-    const cards = big()
-    const subject = cards[60]
-    // the subject in the full width, but under the margin
-    const c = new Camera(W, H, { x: W - 200 - (subject.x + subject.w) , y: AREA_C[1] - (subject.y + 45), s: 1 })
-    expect(onScreen(c, subject).x + subject.w).toBeGreaterThan(W - 310)
-    c.focus(subject, fopts(cards, subject))
+    // the subject's bottom 20 px into the dock
+    const c = new Camera(W, H, { x: W / 2 - (subject.x + 110), y: H - 200 + 20 - (subject.y + subject.h), s: 1 })
+    c.focus(subject, opts(cards, subject, { keepOut: ko }))
     expect(c.step(1 / 120)).toBe(true)
     settle(c)
-    expect(inside(c, subject, MARGIN - 1)).toBe(true)
-    expect(c.s).toBeCloseTo(1, 6)
-  })
-
-  it('a big board with the subject clear of the notes (others under them) does not move', () => {
-    const cards = big()
-    const subject = cards[60]
-    const c = cam(subject.x + 110, subject.y + 45, 1)
-    c.focus(subject, fopts(cards, subject))
-    expect(c.step(1 / 120)).toBe(false)
-  })
-
-  it('a big board: the subject clear of the notes and part of its group under them: no move', () => {
-    const cards = big()
-    const subject = cards[60]
-    const group = [subject, cards[61]] // the next card, to the right, under the notes
-    const c = new Camera(W, H, { x: W - 310 - 60 - (subject.x + subject.w), y: AREA_C[1] - (subject.y + 45), s: 1 })
-    expect(onScreen(c, cards[61]).x + 220).toBeGreaterThan(W - 310)
-    c.focus(union(group), { ...fopts(cards, subject), group })
-    expect(c.step(1 / 120)).toBe(false)
-  })
-
-  it('a board too big for the space left of the notes leads with the problem and the subject\'s group there', () => {
-    // a problem at the left and six cards in a row: 1820 px, wider than 1130 at 0.9; the subject is the last card
-    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(6, 0, 0)]
-    const subject = cards[6]
-    const c = cam(0, 0, 1)
-    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject, cards[5]] }))
-    settle(c)
-    expect(inside(c, subject, MARGIN - 1)).toBe(true)
-    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
-  })
-
-  // the ruling on Task 9's concern 1: a board too wide for the space left of the notes but that fits the window at
-  // the readable scale is framed whole across the window, running under the notes, its subject clear of them
-  const inWindow = (c: Camera, b: Box, m = 0) => {
-    const r = onScreen(c, b)
-    return r.x >= m - 1e-6 && r.y >= FULL.y + m - 1e-6 && r.x + r.w <= W - m + 1e-6 && r.y + r.h <= FULL.y + FULL.h - m + 1e-6
-  }
-  it('a board that fits the window but not the space left of the notes: whole in the window, the subject clear', () => {
-    // a problem and four cards: 1260 px at scale 1 (> 1130 − 80, < 1440 − 80); the subject the card before the last
-    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(4, 0, 0)]
-    const board = union(cards)
-    expect(board.w).toBe(1260)
-    const subject = cards[3]
-    const c = cam(0, 0, 1)
-    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject, cards[4]] }))
-    settle(c)
-    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
-    for (const b of cards) expect(inWindow(c, b, 12)).toBe(true)
-    expect(inside(c, subject, 12)).toBe(true)
-    // nothing cut at the left while cards run under the notes on the right
-    expect(onScreen(c, cards[0]).x).toBeGreaterThanOrEqual(12 - 1e-6)
-  })
-
-  it('… with the subject at the left: centred in the window, the right running under the notes', () => {
-    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(4, 0, 0)]
-    const subject = cards[1]
-    const c = cam(0, 0, 1)
-    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject] }))
-    settle(c)
-    for (const b of cards) expect(inWindow(c, b, 12)).toBe(true)
-    expect(inside(c, subject, MARGIN - 1)).toBe(true)
-    const r0 = onScreen(c, cards[0]), r4 = onScreen(c, cards[4])
-    expect(Math.abs((r0.x + r4.x + r4.w) / 2 - W / 2)).toBeLessThan(1)
-    expect(r4.x + r4.w).toBeGreaterThan(W - 310)
-  })
-
-  it('a board whole only with its subject in the margin\'s fade: whole, the subject short of the notes\' text', () => {
-    // 1236 px wide, the subject the rightmost card: whole at 0.9 only if the subject reaches 28 px into the 40 px fade
-    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, { x: 0, y: 0, w: 220, h: 90 }, { x: 260, y: 0, w: 220, h: 90 }, { x: 756, y: 0, w: 220, h: 90 }]
-    const KFF: KeepOut = { ...KF, fade: 40 }
-    const subject = cards[3]
-    const c = cam(0, 0, 1)
-    c.focus(subject, fopts(cards, subject, { keepOut: KFF, around: [cards[0]], group: [subject] }))
-    settle(c)
-    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
-    for (const b of cards) expect(inWindow(c, b, 12)).toBe(true)
+    expect(fullInside(c, subject, ko, MARGIN - 1)).toBe(true)
     const r = onScreen(c, subject)
-    expect(r.x + r.w).toBeGreaterThan(W - 310 - 12)
-    expect(r.x + r.w).toBeLessThanOrEqual(W - 310 + 40 - 12 + 1e-6)
-    // without the fade it cannot stay whole: the subject clear of the margin, the left cut
-    const d = cam(0, 0, 1)
-    d.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject] }))
-    settle(d)
-    expect(inside(d, subject, 12 - 1e-6)).toBe(true)
+    expect(r.y + r.h).toBeLessThanOrEqual(H - 200 - DOCK_GAP + 1e-6)
   })
 
-  it('a board that fits the window only if the subject sits under the notes: the subject clear, the left cut least', () => {
-    // 1380 px wide at 1 (fits 1440 − 24 tightly), the subject the last card: clearing it needs a shift of ~280 px
-    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(5, -100, 0)]
-    const subject = cards[5]
+  it('a click on a note: one glide centres its card in the space above the dock, and holds there', () => {
+    const ko = keepOut(W, { line: 120, open: 120 })
+    const cards: Box[] = []
+    for (let y = 0; y < 2000; y += 160) cards.push(...row(11, 0, y))
     const c = cam(0, 0, 1)
-    c.focus(subject, fopts(cards, subject, { around: [cards[0]], group: [subject] }))
+    c.focus(cards[0], opts(cards, cards[0], { keepOut: ko }))
     settle(c)
-    expect(inside(c, subject, 12 - 1e-6)).toBe(true)
-    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
+    c.lookAt(cards[100], ko, 0.9)
+    settle(c)
+    const [cx, cy] = centre(c, cards[100])
+    expect(Math.abs(cx - W / 2)).toBeLessThan(1)
+    expect(Math.abs(cy - (64 + (H - 64 - ko.bottom) / 2))).toBeLessThan(1)
+    expect(c.userHold).toBe(true)
   })
 
-  it('a held camera: the person\'s line under the notes takes it back (it is off-screen for them)', () => {
-    const cards = big()
-    const subject = cards[60]
-    const c = new Camera(W, H, { x: W - 150 - (subject.x + subject.w), y: AREA_C[1] - (subject.y + 45), s: 1 })
-    c.userPan(1, 0)
-    c.focus(subject, fopts(cards, subject, { cause: 'auto' }))
-    expect(c.step(1 / 120)).toBe(false)
-    c.focus(subject, fopts(cards, subject, { cause: 'person' }))
-    settle(c)
-    expect(inside(c, subject, MARGIN - 1)).toBe(true)
-  })
-
-  it('home: world 0, 0 at the centre of the space left of the notes', () => {
+  it('home: world 0, 0 at the centre of the full width above the dock', () => {
     const c = cam(400, 300, 0.8)
-    c.home(KF)
+    c.home(keepOut(W))
     settle(c)
     const p = c.worldToScreen(0, 0)
-    expect(p.x).toBeCloseTo(AREA_C[0], 3)
-    expect(p.y).toBeCloseTo(AREA_C[1], 3)
-  })
-
-  it('a click on a note: one glide centres its card left of the notes, at a readable scale, and holds there', () => {
-    const cards = big()
-    const c = cam(0, 0, 1)
-    c.focus(cards[0], fopts(cards, cards[0]))
-    settle(c)
-    const card = cards[100]
-    c.lookAt(card, KF, 0.9)
-    settle(c)
-    const [cx, cy] = centre(c, card)
-    expect(Math.abs(cx - AREA_C[0])).toBeLessThan(1)
-    expect(Math.abs(cy - AREA_C[1])).toBeLessThan(1)
-    expect(c.userHold).toBe(true)
-    // an agent change after it does not move the camera
-    c.focus(cards[1], fopts(cards, cards[1], { cause: 'auto' }))
-    expect(c.step(1 / 120)).toBe(false)
+    expect(p.x).toBeCloseTo(W / 2, 3)
+    expect(p.y).toBeCloseTo(FULL.y + FULL.h / 2, 3)
   })
 })

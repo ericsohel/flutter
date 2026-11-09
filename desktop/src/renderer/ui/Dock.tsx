@@ -1,17 +1,18 @@
 /**
- * Flutter's margin (Task 9; the prototype's #notes, L54-77, L93, L111-116, L494-514, L561-566, L650-651). It floats
- * over the board's right edge, 310 px wide, with a soft fade to the paper over 36 px:
- * - a header, `Flutter` and his state (`thinking…` while a coach call runs, `now` with a note under 10 s old, else
- *   `listening`);
- * - one current note: its tone label, the text with KaTeX, an optional figure and the meta line
- *   `about “<30 chars>” · just now`; a streamed reply grows here sentence by sentence, each fading in over .8 s;
- * - a new note retires the current one to the top of the earlier fold (6 at most), behind `N earlier notes`;
- * - the idea picture: the newest valid live picture of the lead idea;
- * - clicking a note glides the camera to its card (centred left of the margin);
- * - a dotted leader line from the current note to its card (drawn by the stage on the links canvas) for 10 s (14 s
- *   with a figure), and the sprite: just left of the current note, else beside the header, gliding once.
- * The notes are the board's (derived from think / redpen ops, so undo takes them back); only the note still
- * streaming lives here.
+ * Flutter by the Pen, the dock (Plan 3 Task 0; Eric, 2026-11-08: app/living/DECISIONS.md "Flutter", the reference
+ * `app/living/wordle/play.html` #fline). It replaces Plan 2's right margin. It sits just above the Pen, as wide:
+ * - the note line: Flutter's perch (the sprite, or the sketch thumbnail when his note carries one), the tone label
+ *   (warmer / colder / red pen / hint; plain shows none), the current note with KaTeX (at most 2 lines, then it fades),
+ *   his state (`thinking…` while a coach call runs, `now` with a note under 10 s old, else `listening`) and
+ *   `N earlier notes`;
+ * - a streamed reply grows on the line sentence by sentence (each has passed noteGuard), each fading in over .8 s;
+ * - the fold opens upward from the line: up to 6 earlier notes (the newest by the line), and, after a click on a long
+ *   note, that note whole;
+ * - the sketch: a click on the thumbnail opens Flutter's sketch of his question larger above the line (a second click
+ *   or Esc closes it). It shows his question, never the answer (leakFree guards `think.fig` upstream);
+ * - clicking a note glides the camera to its card.
+ * The notes are the board's (derived from think / redpen ops, so undo takes them back); only the note still streaming
+ * lives here. The dock tells the stage how much of the window's bottom it covers (the camera's bottom keep-out).
  */
 import { memo, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { BoardNode, BoardState, Fig, Note } from '../../shared/types'
@@ -19,19 +20,14 @@ import { ellipsize } from '../../shared/text'
 import type { Agents, AgentsStatus, NoteStream } from '../agents/agents'
 import { plainText } from '../agents/board'
 import { splitSentences } from '../agents/coach'
-import { figIssues, leadIdea, worthDrawing } from '../agents/guards'
 import type { BoardSession } from '../model/session'
 import type { BoardStage } from '../model/view'
-import { Flier } from '../motion/flier'
 import { figHTML, rich } from '../render/rich'
 
 /** at most this many earlier notes are kept in the fold */
 export const EARLIER_MAX = 6
-/** the leader line and the `now` state last this long after a note appears (14 s with a figure) */
-export const LEAD_MS = 10_000
-export const LEAD_FIG_MS = 14_000
-/** below this window width the margin docks at the bottom */
-export const NARROW_W = 760
+/** the `now` state lasts this long after a note appears */
+export const NOW_MS = 10_000
 
 /** L494: how long ago, in the prototype's words */
 export function ago(t: number, now: number = Date.now()): string {
@@ -51,17 +47,17 @@ export function noteMeta(st: BoardState, at: string, t: number, now: number = Da
  *  (the slot it fills), `since` when it began */
 export interface LiveStream { base: number; at: string; tone: string | null; sentences: string[]; since: number }
 
-/** the margin's stream state: a LiveStream, its call and the board it began on */
-export type MarginStream = LiveStream & { id: string; board: string | null }
+/** the dock's stream state: a LiveStream, its call and the board it began on */
+export type DockStream = LiveStream & { id: string; board: string | null }
 
 /** the stream to show on `board` with `count` notes: only one that began on this board, for the slot it fills (a
  *  board switch clears it; until then an old board's sentence must never show as the new board's note) */
-export function liveStream(stream: MarginStream | null, board: string | null, count: number): MarginStream | null {
+export function liveStream(stream: DockStream | null, board: string | null, count: number): DockStream | null {
   return stream && stream.board === board && stream.base === count ? stream : null
 }
 
-/** a note as the margin shows it. `key`: its slot (a streamed note keeps it when its reply lands); `since`: when the
- *  margin first showed it; `t`: when it was written */
+/** a note as the dock shows it. `key`: its slot (a streamed note keeps it when its reply lands); `since`: when the
+ *  dock first showed it; `t`: when it was written */
 export interface ShownNote {
   key: string
   at: string
@@ -81,9 +77,9 @@ const sentencesOf = (text: string): string[] => {
 /**
  * The current note and the earlier fold (newest first, at most 6). The streamed note is the current one while its
  * reply is still out (the board has no note in its slot yet); once its `think` op lands, the board's note takes the
- * same slot. `sinceOf(i)`: when the margin first showed the board's note i (default its own time).
+ * same slot. `sinceOf(i)`: when the dock first showed the board's note i (default its own time).
  */
-export function marginNotes(notes: readonly Note[], stream: LiveStream | null, sinceOf: (i: number, n: Note) => number = (_i, n) => n.t):
+export function dockNotes(notes: readonly Note[], stream: LiveStream | null, sinceOf: (i: number, n: Note) => number = (_i, n) => n.t):
   { current: ShownNote | null; earlier: ShownNote[] } {
   const all: ShownNote[] = notes.map((n, i) => ({
     key: 'n' + i, at: n.at, tone: n.tone ?? null, red: !!n.red, fig: n.fig ?? null, sentences: sentencesOf(n.text), since: sinceOf(i, n), t: n.t
@@ -95,28 +91,16 @@ export function marginNotes(notes: readonly Note[], stream: LiveStream | null, s
   return { current, earlier: all.slice(Math.max(0, all.length - 1 - EARLIER_MAX), -1).reverse() }
 }
 
-/** how long the current note keeps its leader line (and the header says `now` for the first 10 s) */
-const leadFor = (n: ShownNote): number => (n.fig ? LEAD_FIG_MS : LEAD_MS)
-
-/** the header's state */
+/** Flutter's state on the line */
 export function headerState(current: ShownNote | null, thinking: boolean, now: number): 'thinking…' | 'now' | 'listening' {
   if (thinking) return 'thinking…'
-  return current && now - current.since < LEAD_MS ? 'now' : 'listening'
-}
-
-/** the idea picture: the lead idea (L831) with a live picture that lints clean, and that picture */
-export function pictureOf(st: BoardState): { id: string; head: string; fig: Fig } | null {
-  const live = (n: BoardNode): Fig | undefined => st.liveFigs['i:' + n.id + ':' + (n.claim || n.text || '')]
-  const ok = (n: BoardNode) => {
-    const f = live(n)
-    return worthDrawing(n) && !!f && Array.isArray(f.els) && f.els.length > 0 && figIssues(f) === 0
-  }
-  const n = leadIdea(st, ok)
-  const f = n && live(n)
-  return n && f ? { id: n.id, head: ellipsize(plainText(n.claim || n.text || ''), 90), fig: f } : null
+  return current && now - current.since < NOW_MS ? 'now' : 'listening'
 }
 
 // ---------- the view ----------
+
+/** Plan 2's sprite (L485-488), 34 × 26 */
+const SPRITE = '<g class="w" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M16 14 C11 3 1 2 2 10 C3 15 10 16 16 14 Z"/><path d="M18 14 C23 3 33 2 32 10 C31 15 24 16 18 14 Z"/><path d="M16 15 C12 20 6 22 7 18"/><path d="M18 15 C22 20 28 22 27 18"/></g><path d="M17 9 L17 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
 
 /** one sentence: rendered once (KaTeX is not re-run on every tick), fading in when it first appears */
 const Sentence = memo(function Sentence({ text }: { text: string }) {
@@ -126,93 +110,117 @@ const FigBlock = memo(function FigBlock({ fig, red }: { fig: Fig; red: boolean }
   return <div className="fig" dangerouslySetInnerHTML={{ __html: figHTML(fig, red) }} />
 })
 
-function NoteView({ n, st, now, onPick, old }: { n: ShownNote; st: BoardState; now: number; onPick(id: string): void; old?: boolean }) {
+interface NoteProps {
+  n: ShownNote
+  st: BoardState
+  now: number
+  onPick(id: string, el: HTMLElement): void
+  /** in the fold: an earlier note (`old`) or the current one whole (`full`), each with its meta line */
+  old?: boolean
+  full?: boolean
+  noteRef?: React.Ref<HTMLDivElement>
+}
+
+function NoteView({ n, st, now, onPick, old, full, noteRef }: NoteProps) {
   const tone = n.tone && n.tone !== 'plain' ? n.tone : null
   return (
     <div
-      className={'thought' + (n.red ? ' red' : '') + (old ? ' old' : '')}
+      className={'thought' + (n.red ? ' red' : '') + (old ? ' old' : '') + (full ? ' full' : '')}
       data-at={n.at}
       title="Click to see what this is about"
-      onClick={() => onPick(n.at)}
+      ref={noteRef}
+      onClick={(e) => onPick(n.at, e.currentTarget)}
     >
       {tone && <span className="tone">{tone}</span>}
       {n.sentences.map((s, i) => (
         <span key={i}>{i > 0 && ' '}<Sentence text={s} /></span>
       ))}
-      {n.fig && <FigBlock fig={n.fig} red={n.red} />}
-      <span className="meta">{noteMeta(st, n.at, n.t > 1e12 ? n.t : n.since, now)}</span>
+      {(old || full) && <span className="meta">{noteMeta(st, n.at, n.t > 1e12 ? n.t : n.since, now)}</span>}
     </div>
   )
 }
 
-export interface MarginViewProps {
+export interface DockViewProps {
   st: BoardState
   stream: LiveStream | null
   now: number
   thinking: boolean
+  /** the earlier notes are open */
   showOld: boolean
+  /** the current note is shown whole in the fold (a click on a long note) */
+  full: boolean
+  /** the sketch is open above the line */
+  sketch: boolean
   onToggle(): void
-  onPick(id: string): void
+  /** a note was clicked (`line`: the one on the note line) */
+  onPick(id: string, el: HTMLElement, line: boolean): void
+  onSketch(): void
   sinceOf?: (i: number, n: Note) => number
-  refs?: { head?: React.Ref<HTMLDivElement>; cur?: React.Ref<HTMLDivElement>; root?: React.Ref<HTMLElement> }
+  refs?: { root?: React.Ref<HTMLElement>; line?: React.Ref<HTMLDivElement>; cur?: React.Ref<HTMLDivElement> }
 }
 
-export function MarginView({ st, stream, now, thinking, showOld, onToggle, onPick, sinceOf, refs }: MarginViewProps) {
-  const { current, earlier } = marginNotes(st.notes, stream, sinceOf)
-  const pic = pictureOf(st)
+export function DockView({ st, stream, now, thinking, showOld, full, sketch, onToggle, onPick, onSketch, sinceOf, refs }: DockViewProps) {
+  const { current, earlier } = dockNotes(st.notes, stream, sinceOf)
   const k = earlier.length
+  // the thumbnail takes the perch when his note carries a sketch, unless he is thinking (then he is back, flapping)
+  const fig = current?.fig && !thinking ? current.fig : null
+  const folded = (showOld && k > 0) || (full && !!current)
   return (
-    <aside id="notes" className={showOld ? 'showold' : undefined} ref={refs?.root} aria-label="Flutter">
-      <div className="sec" id="fhead" ref={refs?.head}><span>Flutter</span><i id="fstate">{headerState(current, thinking, now)}</i></div>
-      <div id="fnow" aria-live="polite" ref={refs?.cur}>
-        {current
-          ? <NoteView key={current.key} n={current} st={st} now={now} onPick={onPick} />
-          : <p className="empty">He speaks when there is something worth saying.</p>}
-      </div>
-      {k > 0 && (
-        <button id="earlier" type="button" onClick={onToggle}>
-          {showOld ? 'hide earlier notes' : k + ' earlier note' + (k > 1 ? 's' : '')}
-        </button>
-      )}
+    <section id="dock" className={'dock' + (showOld ? ' showold' : '') + (folded ? ' open' : '')} ref={refs?.root} aria-label="Flutter">
       <div id="fold">
-        {earlier.map((n) => <NoteView key={n.key} n={n} st={st} now={now} onPick={onPick} old />)}
+        {showOld && [...earlier].reverse().map((n) => <NoteView key={n.key} n={n} st={st} now={now} onPick={(id, el) => onPick(id, el, false)} old />)}
+        {full && current && <NoteView key={'full-' + current.key} n={current} st={st} now={now} onPick={(id, el) => onPick(id, el, false)} full />}
       </div>
-      {pic && (
-        <div id="picture" data-id={pic.id}>
-          <div className="ph"><span>The idea</span><i>as it stands</i></div>
-          {pic.head && <div className="by head">{pic.head}</div>}
-          <FigBlock fig={pic.fig} red={false} />
+      {sketch && fig && (
+        <div id="sketch" aria-label="Flutter's sketch">
+          <FigBlock fig={fig} red={!!current?.red} />
         </div>
       )}
-    </aside>
+      <div id="fline" ref={refs?.line}>
+        <span className="perch">
+          {fig
+            ? (
+              <button id="thumb" type="button" title={sketch ? 'Close the sketch' : 'Open the sketch'} aria-expanded={sketch} onClick={onSketch}>
+                <span dangerouslySetInnerHTML={{ __html: figHTML({ ...fig, caption: undefined }, !!current?.red) }} />
+              </button>
+            )
+            : <svg id="fl" className={thinking ? 'busy' : undefined} viewBox="0 0 34 26" aria-hidden="true" dangerouslySetInnerHTML={{ __html: SPRITE }} />}
+        </span>
+        <div id="fnow" aria-live="polite" ref={refs?.cur}>
+          {current
+            ? <NoteView key={current.key} n={current} st={st} now={now} onPick={(id, el) => onPick(id, el, true)} />
+            : <p className="empty">He speaks when there is something worth saying.</p>}
+        </div>
+        <i id="fstate">{headerState(current, thinking, now)}</i>
+        {k > 0 && (
+          <button id="earlier" type="button" onClick={onToggle}>
+            {showOld ? 'hide earlier notes' : k + ' earlier note' + (k > 1 ? 's' : '')}
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 
-// ---------- the live margin ----------
-
-const SPRITE = '<g class="w" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M16 14 C11 3 1 2 2 10 C3 15 10 16 16 14 Z"/><path d="M18 14 C23 3 33 2 32 10 C31 15 24 16 18 14 Z"/><path d="M16 15 C12 20 6 22 7 18"/><path d="M18 15 C22 20 28 22 27 18"/></g><path d="M17 9 L17 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+// ---------- the live dock ----------
 
 interface Props { session: BoardSession; agents: Agents | null; stage: BoardStage | null }
 
-/** the margin on the open board: the session's notes, the agents' streamed note and status, the stage's camera,
- *  leader line and frame loop */
-export function Margin({ session, agents, stage }: Props) {
+/** the dock on the open board: the session's notes, the agents' streamed note and status, the stage's camera */
+export function Dock({ session, agents, stage }: Props) {
   const [, bump] = useReducer((v: number) => v + 1, 0)
-  const [stream, setStream] = useState<MarginStream | null>(null)
+  const [stream, setStream] = useState<DockStream | null>(null)
   const [status, setStatus] = useState<AgentsStatus>(() => agents?.status ?? { online: true, thinking: false })
   const [showOld, setShowOld] = useState(false)
+  const [full, setFull] = useState(false)
+  const [sketch, setSketch] = useState(false)
   const [now, setNow] = useState(() => Date.now())
-  const head = useRef<HTMLDivElement>(null)
-  const cur = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLElement>(null)
-  const sprite = useRef<SVGSVGElement>(null)
-  const flier = useRef<Flier | null>(null)
-  // positions the leader and the sprite (set below, after the render's values are known)
-  const place = useRef(() => {})
-  // the latest stream: the note that lands in its slot keeps its start time (the leader and `now` run from the first
-  // sentence, not from the landing)
+  const lineEl = useRef<HTMLDivElement>(null)
+  const cur = useRef<HTMLDivElement>(null)
+  // the latest stream: the note that lands in its slot keeps its start time (`now` runs from the first sentence)
   const lastStream = useRef<{ base: number; since: number } | null>(null)
-  // when the margin first showed each note (its slot and text); the notes a board opens with count as old
+  // when the dock first showed each note (its slot and text); the notes a board opens with count as old
   const seen = useRef<{ board: string | null | undefined; at: Map<string, number> }>({ board: undefined, at: new Map() })
   useEffect(() => session.onChange(() => bump()), [session])
   useEffect(() => {
@@ -227,9 +235,14 @@ export function Margin({ session, agents, stage }: Props) {
     })
     return () => { offS(); offN() }
   }, [agents, session])
-  // a board switch (or a new board) clears the old board's streamed note at once, not when its cancel comes back
+  // a board switch (or a new board) clears the old board's streamed note at once, and closes the fold and sketch
   const boardId = session.boardId
-  useEffect(() => { setStream((p) => (p && p.board !== boardId ? null : p)) }, [boardId])
+  useEffect(() => {
+    setStream((p) => (p && p.board !== boardId ? null : p))
+    setShowOld(false)
+    setFull(false)
+    setSketch(false)
+  }, [boardId])
 
   const st = session.state
   const t0 = Date.now()
@@ -248,66 +261,66 @@ export function Margin({ session, agents, stage }: Props) {
   const onBoard = stream && stream.board === session.boardId ? stream : null
   if (onBoard) lastStream.current = { base: onBoard.base, since: onBoard.since }
   const live = liveStream(stream, session.boardId, st.notes.length)
-  const { current } = marginNotes(st.notes, live, sinceOf)
-  const lead = current && now - current.since < leadFor(current) ? current : null
+  const { current } = dockNotes(st.notes, live, sinceOf)
 
-  // a tick when the current note's `now` or its leader ends, and every 20 s for the meta lines
+  // a tick when the current note's `now` ends, and every 20 s for the meta lines
   useEffect(() => {
-    const ends = current ? [current.since + LEAD_MS, current.since + leadFor(current)].filter((e) => e > Date.now()) : []
-    const wait = Math.min(20_000, ...ends.map((e) => e - Date.now() + 30))
-    const h = setTimeout(() => setNow(Date.now()), wait)
+    const end = current ? current.since + NOW_MS - Date.now() : -1
+    const h = setTimeout(() => setNow(Date.now()), end > 0 ? Math.min(20_000, end + 30) : 20_000)
     return () => clearTimeout(h)
   })
-  // a new current note: the clock catches up at once (the leader and `now` start from it)
-  useLayoutEffect(() => { setNow(Date.now()) }, [current?.key, current?.since])
+  // a new current note: the clock catches up at once; the whole-note view and the sketch belong to the old one
+  useLayoutEffect(() => {
+    setNow(Date.now())
+    setFull(false)
+    setSketch(false)
+  }, [current?.key, current?.since])
 
-  // the sprite: glides on the stage's frame loop (transform only)
-  useEffect(() => {
-    if (!stage || !sprite.current) return
-    const f = new Flier(sprite.current)
-    flier.current = f
-    place.current()
-    const off = stage.onFrame((dt) => { f.tick(dt) })
-    return () => { off(); flier.current = null }
-  }, [stage])
-
-  // where the leader starts and the sprite sits: measured after each render and when the margin or window resizes
-  place.current = () => {
-    const wide = innerWidth > NARROW_W
-    const note = cur.current?.firstElementChild as HTMLElement | null
-    const b = lead && note?.classList.contains('thought') ? note.getBoundingClientRect() : null
-    if (stage) {
-      stage.leader(b && lead ? { id: lead.at, red: lead.red, x: wide ? b.left - 6 : b.left + b.width / 2, y: wide ? b.top + 10 : b.top - 4, wide } : null)
-    }
-    const f = flier.current
-    if (!f) return
-    if (b) f.to(wide ? b.left - 30 : b.left + b.width / 2, wide ? b.top - 2 : b.top - 26)
-    else {
-      const h = head.current?.getBoundingClientRect()
-      if (h) f.to(wide ? h.left - 30 : h.right - 20, h.top + 6)
-    }
+  // the line's note: marked `long` when it runs past its 2 lines (it fades, and a click shows it whole)
+  const markLong = () => {
+    const el = cur.current?.querySelector<HTMLElement>(':scope > .thought')
+    if (!el) return
+    el.classList.toggle('long', el.scrollHeight > el.clientHeight + 1)
   }
-  useLayoutEffect(() => place.current())
+  // how much of the window's bottom the dock covers: the note line and the Pen (closed), and the open fold or sketch
+  const measure = () => {
+    markLong()
+    if (!stage) return
+    const h = innerHeight
+    const line = lineEl.current?.getBoundingClientRect()
+    const all = root.current?.getBoundingClientRect()
+    if (!line || !all || !line.height) return stage.setDock(null)
+    stage.setDock({ line: h - line.top, open: h - all.top })
+  }
+  useLayoutEffect(() => measure())
   useEffect(() => {
-    const ro = new ResizeObserver(() => place.current())
+    const ro = new ResizeObserver(() => measure())
     if (root.current) ro.observe(root.current)
-    if (cur.current) ro.observe(cur.current)
-    const onResize = () => place.current()
-    addEventListener('resize', onResize)
-    return () => { ro.disconnect(); removeEventListener('resize', onResize); stage?.leader(null) }
+    // the Pen grows as the person writes: the dock rides on top of it
+    const pen = root.current?.parentElement
+    if (pen) ro.observe(pen)
+    addEventListener('resize', measure)
+    return () => { ro.disconnect(); removeEventListener('resize', measure); stage?.setDock(null) }
   }, [stage])
+  // Esc closes the sketch
+  useEffect(() => {
+    if (!sketch) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSketch(false) }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [sketch])
 
-  const onPick = (id: string) => stage?.lookAt(id)
+  const onPick = (id: string, el: HTMLElement, line: boolean) => {
+    stage?.lookAt(id)
+    // a long note on the line: shown whole in the fold (a second click folds it again)
+    if (line && el.classList.contains('long')) setFull((v) => !v)
+    else if (!line && el.classList.contains('full')) setFull(false)
+  }
   return (
-    <>
-      <MarginView
-        st={st} stream={live} now={now} thinking={status.thinking} showOld={showOld}
-        onToggle={() => setShowOld((v) => !v)} onPick={onPick} sinceOf={sinceOf} refs={{ head, cur, root }}
-      />
-      <svg
-        id="fl" ref={sprite} className={status.thinking ? 'busy' : undefined} viewBox="0 0 34 26" aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: SPRITE }}
-      />
-    </>
+    <DockView
+      st={st} stream={live} now={now} thinking={status.thinking} showOld={showOld} full={full} sketch={sketch}
+      onToggle={() => setShowOld((v) => !v)} onPick={onPick} onSketch={() => setSketch((v) => !v)} sinceOf={sinceOf}
+      refs={{ root, line: lineEl, cur }}
+    />
   )
 }
