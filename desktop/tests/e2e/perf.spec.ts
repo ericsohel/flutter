@@ -11,7 +11,8 @@
  * - long tasks and long animation frames (PerformanceObserver `longtask`, `long-animation-frame`): anything over 50 ms;
  * - rAF intervals from a probe: the observed rate, and dropped frames (an interval over 1.5× the median).
  * Gate: p95 busy and p95 frame work ≤ 8.3 ms, no long task or long animation frame, at most 1% dropped frames, the
- * window visible (not minimized) with a visible, focused document at the start and at the end. A run that fails only on timing gets one retry; both
+ * window shown (not minimized) with a visible document at the start and at the end (test mode keeps it off-screen and
+ * unfocused, rendering at full rate: the app's quiet switches). A run that fails only on timing gets one retry; both
  * attempts are reported. Layout must never solve on the main thread: the transport is the Worker, every request
  * sent was answered, and the window's own solve counter stays 0.
  */
@@ -31,9 +32,9 @@ const MARK = 'flt-raf'
 
 interface Probe { intervals: number[]; longtasks: Array<[number, number]>; loafs: Array<[number, number, number, string]>; loafSupported: boolean }
 
-/** the window shown, in front and never throttled as a background page */
+/** the window shown (off-screen and unfocused in test mode) and never throttled as a background page */
 async function front(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ BrowserWindow, app: a }) => {
+  await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0]
     // a log of focus and visibility changes, for the failure message
     const g = globalThis as unknown as { __shownLog?: string[] }
@@ -45,18 +46,15 @@ async function front(app: ElectronApplication): Promise<void> {
       }
     }
     w.webContents.setBackgroundThrottling(false)
-    w.show()
-    w.moveTop()
-    a.focus({ steal: true })
-    w.focus()
+    w.showInactive()
   })
 }
 
 /**
- * visible and focused: the OS window visible and not minimized, the document visible and focused. The OS key-window
- * state (`osFocused`) is reported but not required: on Eric's Mac the host Claude app takes frontmost back within
- * ~250 ms of the test focusing the window, while the window stays visible, the page keeps focus and rAF stays at
- * the display rate (asserted separately through dropped frames).
+ * shown: the OS window visible and not minimized, the document visible. Focus (`osFocused`, `hasFocus`) is reported
+ * but not required: the test-mode window never takes focus (it runs off-screen while the person works), and the
+ * quiet switches keep its renderer, timers and frames at full rate there (asserted through dropped frames and the
+ * reported rAF rate).
  */
 async function shownState(app: ElectronApplication, page: Page) {
   const win = await app.evaluate(({ BrowserWindow }) => {
@@ -64,7 +62,7 @@ async function shownState(app: ElectronApplication, page: Page) {
     return { visible: w.isVisible(), osFocused: w.isFocused(), minimized: w.isMinimized(), log: ((globalThis as unknown as { __shownLog?: string[] }).__shownLog ?? []).join(' ') }
   })
   const doc = await page.evaluate(() => ({ visibility: document.visibilityState, hasFocus: document.hasFocus() }))
-  return { ...win, ...doc, ok: win.visible && !win.minimized && doc.visibility === 'visible' && doc.hasFocus }
+  return { ...win, ...doc, ok: win.visible && !win.minimized && doc.visibility === 'visible' }
 }
 
 async function launch(brain?: string) {
@@ -216,7 +214,7 @@ async function measureFermat(run: Run = fermatRun) {
   const other: string[] = []
   try {
     const start = await shownState(app, page)
-    if (!start.ok) other.push(`the window must be visible and focused when the run starts (the browser throttles a hidden one): ${JSON.stringify(start)}`)
+    if (!start.ok) other.push(`the window must be shown when the run starts (the browser throttles a hidden one): ${JSON.stringify(start)}`)
     const env = await page.evaluate(() => {
       const c = document.getElementById('links') as HTMLCanvasElement
       return { dpr: devicePixelRatio, w: innerWidth, h: innerHeight, canvas: [c.width, c.height] }
@@ -237,7 +235,7 @@ async function measureFermat(run: Run = fermatRun) {
       return out
     })
     const trace = busyPerFrame(await endTrace(cdp))
-    if (!end.ok) other.push(`the window must still be visible and focused when the run ends (another window took focus or covered it?): ${JSON.stringify(end)}`)
+    if (!end.ok) other.push(`the window must still be shown when the run ends (hidden or minimized?): ${JSON.stringify(end)}`)
 
     const f = samples.frame
     const iv = probe.intervals

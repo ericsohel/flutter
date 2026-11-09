@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -76,6 +76,17 @@ if (TEST) {
   if (!given) app.on('quit', () => rmSync(profile, { recursive: true, force: true }))
 }
 
+/** test mode (the e2e suite and the opt-in live check) runs while the person works in other apps: the app never
+ *  activates, its windows never take focus and sit off every display, and they keep rendering at full rate there */
+const QUIET = TEST
+if (QUIET) {
+  // Chromium otherwise slows a renderer, its timers and an occluded window's frames when the app is not frontmost
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  app.commandLine.appendSwitch('disable-background-timer-throttling')
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+}
+
 /** the Brain: the person's `claude` CLI, or in test mode canned replies from tests/fixtures/brain/<FLUTTER_TEST_BRAIN
  *  or default>.json (FLUTTER_TEST_BRAIN_DIR overrides the folder), so no test ever calls Claude; the one exception is
  *  the opt-in live check (scripts/live.sh sets FLUTTER_LIVE=1: test mode's profile and hooks, the real CLI) */
@@ -99,8 +110,35 @@ function makeBrain(store: Store): Brain {
   })
 }
 
+/** an origin to the right of every display, so a quiet window is never on the person's screen */
+function offscreenOrigin(): { x: number; y: number } {
+  const right = Math.max(...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width))
+  return { x: right + 200, y: 0 }
+}
+/** a quiet window that a resize or a move (a test's setContentSize, center, setBounds) brought onto a display goes
+ *  back off it, keeping its size */
+function keepOffscreen(win: BrowserWindow): void {
+  const back = (): void => {
+    if (win.isDestroyed()) return
+    const b = win.getBounds()
+    const on = screen.getAllDisplays().some((d) =>
+      b.x < d.bounds.x + d.bounds.width && b.x + b.width > d.bounds.x && b.y < d.bounds.y + d.bounds.height && b.y + b.height > d.bounds.y)
+    if (!on) return
+    const o = offscreenOrigin()
+    win.setPosition(o.x, o.y)
+  }
+  for (const ev of ['resize', 'resized', 'move', 'moved', 'show'] as const) win.on(ev as 'resize', back)
+  // center() moves without a move event on some platforms: wrap it too
+  const center = win.center.bind(win)
+  win.center = () => { center(); back() }
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
+    // off every display, and without the OS title bar: macOS pulls a framed window back until part of it shows
+    // (Electron leaves a frameless window that may be larger than the screen where it was put); the page's size is
+    // its content size either way
+    ...(QUIET ? { ...offscreenOrigin(), frame: false, enableLargerThanScreen: true } : {}),
     width: 1440,
     height: 900,
     minWidth: 900,
@@ -117,9 +155,16 @@ function createWindow(): void {
       backgroundThrottling: !TEST
     }
   })
-  // the e2e suite's windows are shown without taking focus, so a test run never jumps in front of the person's work
+  // a quiet window is shown off-screen without taking focus, so a test run never jumps in front of the person's work
   // (still shown, so requestAnimationFrame keeps running)
-  win.once('ready-to-show', () => (TEST ? win.showInactive() : win.show()))
+  if (QUIET) {
+    keepOffscreen(win)
+    // and should something move it onto a display anyway, it shows nothing and lets every click through (the page
+    // still renders and paints: tests drive it and capture it through the DevTools protocol, not the OS window)
+    win.setOpacity(0)
+    win.setIgnoreMouseEvents(true)
+  }
+  win.once('ready-to-show', () => (QUIET ? win.showInactive() : win.show()))
   guardClose(win)
   guardNavigation(win)
   if (process.env['ELECTRON_RENDERER_URL']) {
@@ -157,6 +202,11 @@ const sendEdit: OnEdit = (cmd, win) => {
 const sendView: OnView = (_cmd, win) => {
   menuWindow(win)?.webContents.send('view:perf')
 }
+
+// macOS: a prohibited app (no Dock icon, no menu bar) can never be activated, by its launch or by anything else that
+// tries to bring it in front (an accessory app still was, now and then, while other apps were switched); set before
+// ready, so the launch itself never activates it. Its windows still render, off-screen.
+if (QUIET && process.platform === 'darwin') app.setActivationPolicy('prohibited')
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform, sendEdit, sendView)))

@@ -13,7 +13,8 @@ export async function launchApp(
   const profile = opts.profile ?? mkdtempSync(path.join(tmpdir(), 'flutter-test-'))
   const app = await electron.launch({
     args: [path.join(__dirname, '../../../out/main/index.js')],
-    env: { ...process.env, FLUTTER_TEST: '1', FLUTTER_TEST_PROFILE: profile, ...(opts.env ?? {}) },
+    // FLUTTER_LIVE is '0' unless the caller passes it: an exported FLUTTER_LIVE=1 never sends a default spec to the real CLI
+    env: { ...process.env, FLUTTER_TEST: '1', FLUTTER_TEST_PROFILE: profile, FLUTTER_LIVE: '0', ...(opts.env ?? {}) },
     colorScheme: 'light',
     ...(opts.recordVideo ? { recordVideo: opts.recordVideo } : {})
   })
