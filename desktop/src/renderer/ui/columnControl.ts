@@ -7,7 +7,7 @@ import type { EditorRun } from '../pen/runcode'
 
 export interface ColumnControl {
   /** write code in the column (the column widens to half the screen): its source, the card it edits, its last run */
-  write(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void
+  write(src: string, editing: string | null, run: { src: string; r: EditorRun } | null, cursor?: number): void
   /** open the column at the piece code card `id` belongs to */
   show(id: string): void
   /** the column's editor, while code is written there */
@@ -15,12 +15,21 @@ export interface ColumnControl {
 }
 
 let control: ColumnControl | null = null
+/** the Pen's own editor is open (the column then opens none: never an editor in both places) */
+let penOpen = false
+
+export function setPenEditorOpen(open: boolean): void {
+  penOpen = open
+}
+export function penEditorOpen(): boolean {
+  return penOpen
+}
 
 export function setColumnControl(c: ColumnControl | null): void {
   control = c
 }
-export function columnWrite(src: string, editing: string | null, run: { src: string; r: EditorRun } | null = null): void {
-  control?.write(src, editing, run)
+export function columnWrite(src: string, editing: string | null, run: { src: string; r: EditorRun } | null = null, cursor?: number): void {
+  control?.write(src, editing, run, cursor)
 }
 export function columnShow(id: string): void {
   control?.show(id)

@@ -373,12 +373,17 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 /* the program column (Plan 3 Task 4b, sheets app/living/real/column-states.png and layout/code-handoff.png): on the
    left under the top bar, 320 px; half the screen while code is written there; a 48 px rail of piece names closed.
    Its width changes in one glide; it slides in once when the pieces first make a program */
-.column { position: fixed; z-index: 5; top: 48px; bottom: 0; left: 0; box-sizing: border-box; padding: 10px 16px 18px 20px; border-right: 1px solid var(--rule); background: var(--paper); overflow-x: hidden; overflow-y: auto; transition: width 0.35s ease; contain: layout paint; }
+.column { position: fixed; z-index: 5; top: 48px; bottom: 0; left: 0; box-sizing: border-box; border-right: 1px solid var(--rule); background: var(--paper); overflow-x: hidden; overflow-y: auto; transition: width 0.35s ease; contain: layout paint style; }
+/* the contents keep a fixed width while the column's own width glides over them (no re-layout frame by frame) */
+.column .colin { box-sizing: border-box; padding: 10px 16px 18px 20px; }
 .column.slide { animation: colin 0.35s ease; box-shadow: 12px 0 24px -18px rgba(27, 25, 22, 0.35); }
 @keyframes colin { from { transform: translateX(-100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .column { transition: none; } .column.slide { animation: none; } }
 .column .hd { display: flex; align-items: baseline; gap: 8px; font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 10px; }
 .column .hd i { font: italic 400 12.5px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); }
+.column .hd .play { all: unset; cursor: pointer; margin-left: auto; letter-spacing: 0; text-transform: none; font: 500 12px var(--sans); color: var(--ink); border: 1px solid var(--ink); border-radius: 3px; padding: 1px 8px; }
+.column .hd .play:disabled { cursor: default; color: var(--ink3); border-color: var(--rule); }
+.column .hd .play + .close { margin-left: 4px; }
 .column .hd .close { all: unset; cursor: pointer; margin-left: auto; font: 400 15px var(--sans); color: var(--ink3); padding: 0 4px; }
 .column .hd .close:hover, .column .ed:hover, .column .tg:hover { color: var(--ink); }
 .column .pc { border-top: 1px solid var(--rule); padding: 8px 0 9px; }

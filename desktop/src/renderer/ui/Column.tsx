@@ -12,7 +12,13 @@
  *  - closed, it is a 48 px rail of piece names: a click opens the column at that piece. A board with no program has
  *    no column and no rail.
  * Whether it is open is per-board UI state, kept in memory (never an op). Its width is the camera's left keep-out
- * (`onWidth`); opening, closing and widening move the camera only when its subject would be covered.
+ * (`onWidth`): opening and closing move the camera only when its subject would be covered; writing at half the
+ * screen frames the subject in the right half (one glide in, one glide back: model/view.ts `setLeft`).
+ *
+ * Frames (fix round 1): a hand-off mounts the editor first, at the column's present width, and starts the widening on
+ * the next frame, so CodeMirror's mount never lands on the glide's first frame. The column's contents sit in a box of
+ * fixed width (`.colin`): the column's own width glides over it, and nothing inside re-lays out frame by frame.
+ * "▶ play it" runs the program: the piece that calls the others, with their newest versions (`onPlay`).
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -26,7 +32,7 @@ import { runOut, type EditorRun } from '../pen/runcode'
 import { hlLine } from '../render/cards'
 import { shownOut } from '../model/runs'
 import { CodeBox, type CodeBoxHandle, type PlaceMode } from './CodeBox'
-import { setColumnControl } from './columnControl'
+import { penEditorOpen, setColumnControl } from './columnControl'
 import { validTarget } from './Pen'
 
 export const COLUMN_W = 320
@@ -37,7 +43,7 @@ export const writingWidth = (w: number = innerWidth): number => Math.round(w / 2
 /** per board: the column was closed to its rail (UI state, in memory only) */
 const closedOn = new Map<string, boolean>()
 
-interface Writing { key: number; src: string; editing: string | null; run: { src: string; r: EditorRun } | null }
+interface Writing { key: number; src: string; editing: string | null; run: { src: string; r: EditorRun } | null; cursor?: number }
 
 interface Props {
   session: BoardSession
@@ -45,8 +51,13 @@ interface Props {
   /** the Pen's target: a new piece goes on it */
   target: string
   onTarget(id: string): void
-  /** the column's width on screen (0: none), for the camera's left keep-out and the Pen's place */
-  onWidth(w: number): void
+  /** the column's width on screen (0: none), and whether it is the writing width, for the camera's left keep-out
+   *  and the Pen's place */
+  onWidth(w: number, writing: boolean): void
+  /** "▶ play it": run the program's top piece (with the pieces it calls) */
+  onPlay?(id: string): void
+  /** the code cards running now */
+  running?: ReadonlySet<string>
   /** the piece being written here (null: none), for the Pen's slim line */
   onWriting(name: string | null): void
 }
@@ -83,13 +94,20 @@ function Code({ src, old }: { src: string; old?: boolean }) {
   )
 }
 
-export function Column({ session, agents, target, onTarget, onWidth, onWriting }: Props) {
+export function Column({ session, agents, target, onTarget, onWidth, onWriting, onPlay, running }: Props) {
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const board = session.boardId
   const prog: Program | null = board ? programOf(session.state) : null
   const [writing, setWritingState] = useState<Writing | null>(null)
   const writingRef = useRef(writing)
-  const setWriting = (w: Writing | null) => { writingRef.current = w; setWritingState(w) }
+  const setWriting = (w: Writing | null) => { writingRef.current = w; setWritingState(w); if (!w) setWide(false) }
+  /** the column has widened for writing: one frame after the editor mounted (its mount never opens the glide) */
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    if (!writing || wide) return
+    let h = requestAnimationFrame(() => { h = requestAnimationFrame(() => setWide(true)) })
+    return () => cancelAnimationFrame(h)
+  }, [writing, wide])
   /** Esc kept this draft (and its last run): a dashed line in the column opens it again */
   const [tucked, setTucked] = useState<Writing | null>(null)
   /** the piece open (by name), and an older version shown in its place */
@@ -140,18 +158,17 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
   }
   // the program went away (an undo) while writing: the code goes back to nowhere but stays in the editor's draft
   const shown = !!prog || !!writing
-  const width = !shown ? 0 : writing ? writingWidth() : closed ? RAIL_W : COLUMN_W
+  const half = writingWidth()
+  const width = !shown ? 0 : writing ? (wide ? half : COLUMN_W) : closed ? RAIL_W : COLUMN_W
   const widthRef = useRef(-1)
   useLayoutEffect(() => {
     if (width === widthRef.current) return
     widthRef.current = width
-    document.documentElement.style.setProperty('--colw', width + 'px')
-    onWidth(width)
+    onWidth(width, !!writing && wide)
   })
   // gone (the board list): nothing on the left
   useEffect(() => () => {
-    document.documentElement.style.setProperty('--colw', '0px')
-    onWidth(0)
+    onWidth(0, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const writingName = writing ? pieceName(placedSource(box.current?.editor.value ?? writing.src)) : null
@@ -160,7 +177,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
   // the rest of the app reaches the column here
   useEffect(() => {
     setColumnControl({
-      write: (src, editing, run) => {
+      write: (src, editing, run, cursor) => {
         if (!session.boardId) return
         setTucked(null)
         setSay(null)
@@ -169,7 +186,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
           const p = pieceOf(programOf(session.state)!, editing)
           if (p) setOpenName(p.piece.name)
         }
-        flushSync(() => setWriting({ key: ++keyRef.current, src, editing, run }))
+        flushSync(() => setWriting({ key: ++keyRef.current, src, editing, run, cursor }))
       },
       show: (id) => {
         const p = programOf(session.state)
@@ -191,14 +208,18 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
   const pieces = prog?.pieces ?? []
   // the piece open: the one asked for, else the one written in, else the newest run's, else the newest piece
   const lastName = prog?.last?.name ?? null
-  const newest = pieces.slice().sort((a, b) => st.order.indexOf(b.id) - st.order.indexOf(a.id))[0]
+  const at = new Map(st.order.map((id, i) => [id, i]))
+  const newest = pieces.slice().sort((a, b) => (at.get(b.id) ?? 0) - (at.get(a.id) ?? 0))[0]
   const editingPiece = writing?.editing && prog ? pieceOf(prog, writing.editing)?.piece ?? null : null
   const openNow = editingPiece?.name ?? (openName && pieces.some((p) => p.name === openName) ? openName : newest?.name ?? lastName)
 
   // closed: the same element, narrowed to the rail (one glide), its pieces' names standing
   if (closed && !writing) {
     return (
-      <aside id="column" className={'column closed' + (slide.current ? ' slide' : '')} style={{ width }} aria-label="The program">
+      <aside
+        id="column" className={'column closed' + (slide.current ? ' slide' : '')} style={{ width }} aria-label="The program"
+        onAnimationEnd={(e) => { if (e.target === e.currentTarget && slide.current) { slide.current = false; rerender() } }}
+      >
         <nav id="rail" className="rail">
           <div className="rl">program</div>
           {pieces.map((p) => (
@@ -243,6 +264,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
       ver={ver}
       where={onLabel(st, w.editing && st.nodes.get(w.editing)?.parent ? st.nodes.get(w.editing)!.parent! : validTarget(st, target))}
       lastRun={w.run}
+      cursor={w.cursor}
       inColumn
       onPlace={place}
       onLeave={leave}
@@ -277,6 +299,8 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
           </span>
           {isEditing ? <span className="tag">editing</span> : (
             !writing && <button type="button" className="ed" onClick={() => {
+              // never an editor in both places: the Pen's own editor open means this one stays shut
+              if (penEditorOpen()) return
               setOlder(null)
               setTucked(null)
               setWriting({ key: ++keyRef.current, src: p.versions[p.v - 1].src, editing: p.id, run: null })
@@ -298,11 +322,22 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
 
   const last = prog?.last ?? null
   const grid = last && !last.err ? runGrid(last.out) : null
+  const top = prog ? prog.pieces.find((p) => p.name === prog.name) ?? null : null
+  const playing = !!(top && running?.has(top.id))
   return (
-    <aside id="column" className={'column' + (writing ? ' writing' : '') + (slide.current ? ' slide' : '')} style={{ width }} aria-label="The program">
+    <aside
+      id="column" className={'column' + (writing ? ' writing' : '') + (slide.current ? ' slide' : '')} style={{ width }} aria-label="The program"
+      onAnimationEnd={(e) => { if (e.target === e.currentTarget && slide.current) { slide.current = false; rerender() } }}
+    >
+      <div className="colin" style={{ width: writing ? half : COLUMN_W }}>
       <div className="hd">
         <span>program</span>
         <i>{prog?.name ?? ''}</i>
+        {top && onPlay && (
+          <button type="button" className="play" id="play" disabled={playing || !!writing} onClick={() => onPlay(top.id)}>
+            {playing ? 'running…' : '▶ play it'}
+          </button>
+        )}
         <button type="button" className="close" aria-label="Close the program column" title="Close (the rail keeps the pieces' names)" onClick={() => setClosed(true)}>‹</button>
       </div>
       {pieces.map(section)}
@@ -327,6 +362,7 @@ export function Column({ session, agents, target, onTarget, onWidth, onWriting }
           <pre className={'out' + (last.err ? ' err' : '')}>{shownOut(last.out)}</pre>
         </div>
       )}
+      </div>
     </aside>
   )
 }

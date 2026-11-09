@@ -119,6 +119,10 @@ export class Camera {
   /** the zoom-rate limit in ln(s) per second: the active value, and the one it is easing toward */
   private zoomLimit = Math.log(MAX_ZOOM_RATE)
   private zoomLimitTo = Math.log(MAX_ZOOM_RATE)
+  /** the view from before writing widened the column (and where that glide went), with the focus count then */
+  private chromeSaved: { c: number[]; l: number; focus: number; at: { c: number[]; l: number } } | null = null
+  /** person and agent focuses so far: a new change since writing began means the camera is not taken back */
+  private focusCount = 0
 
   constructor(viewW: number, viewH: number, init: View = { x: 0, y: 0, s: 1 }) {
     this.vw = viewW
@@ -174,7 +178,10 @@ export class Camera {
     this.last = { box, opts }
     if (this.inOverview) return
     const cause = opts.cause ?? 'auto'
-    if (cause === 'person' || cause === 'auto') this.corrections = 0
+    if (cause === 'person' || cause === 'auto') {
+      this.corrections = 0
+      this.focusCount++
+    }
     if (this.userHold) {
       // the person's hand wins: only their own change, with its subject off-screen, takes the camera back
       if (cause === 'person' && !this.visible(opts.subject ?? box, this.targetView, opts.keepOut, 0)) this.userHold = false
@@ -238,6 +245,41 @@ export class Camera {
    * unless the latest focus's subject would be covered, then one glide that frames it again; never against the
    * person's hold or in overview.
    */
+  /**
+   * Writing at half the screen: frame the latest subject in the area that is left (the subject, then as much of its
+   * group and the board as fits, at a readable scale), in one glide or none when it is already framed there. The view
+   * from before is kept for `chromeBack`. Never against the person's hold or in overview.
+   */
+  chromeFrame(keepOut: KeepOut): void {
+    this.chromeSaved = null
+    if (!this.last) return
+    this.last = { box: this.last.box, opts: { ...this.last.opts, keepOut } }
+    if (this.inOverview || this.userHold) return
+    const before = { c: [...this.ct], l: this.lt[0] }
+    this.frame(this.last.box, { ...this.last.opts, cause: 'auto' }, MAX_ZOOM_RATE, true)
+    this.chromeSaved = { ...before, focus: this.focusCount, at: { c: [...this.ct], l: this.lt[0] } }
+  }
+
+  /** writing ended: one glide back to the view from before it, unless the person or a new change moved the camera
+   *  since (then: chrome, as `chromeChanged`) */
+  chromeBack(keepOut: KeepOut): void {
+    const sv = this.chromeSaved
+    this.chromeSaved = null
+    if (!this.last) return
+    const untouched = sv && !this.userHold && !this.inOverview && sv.focus === this.focusCount &&
+      sv.at.c[0] === this.ct[0] && sv.at.c[1] === this.ct[1] && sv.at.l === this.lt[0]
+    if (!untouched) return this.chromeChanged(keepOut)
+    this.last = { box: this.last.box, opts: { ...this.last.opts, keepOut } }
+    this.ct = [...sv.c]
+    this.lt[0] = sv.l
+    this.setZoomLimit(MAX_ZOOM_RATE)
+  }
+
+  /** a new change is framing with the new chrome: what writing saved no longer applies */
+  forgetChrome(): void {
+    this.chromeSaved = null
+  }
+
   chromeChanged(keepOut: KeepOut): void {
     if (!this.last) return
     this.last = { box: this.last.box, opts: { ...this.last.opts, keepOut } }
@@ -321,7 +363,9 @@ export class Camera {
 
   // ---- framing ----
 
-  private frame(box: Box, opts: FocusOpts, zoomRate = MAX_ZOOM_RATE): void {
+  /** `centre`: centre what is framed even when it is already in view (writing at half the screen re-frames the
+   *  right half: nothing of the framed board is left under the column) */
+  private frame(box: Box, opts: FocusOpts, zoomRate = MAX_ZOOM_RATE, centre = false): void {
     const ko = opts.keepOut
     const area = this.area(ko)
     if (area.w < 2 * MARGIN || area.h < 2 * MARGIN) return // the chrome covers the window: nothing to frame into
@@ -338,7 +382,7 @@ export class Camera {
     if (cause === 'layout' && readable && this.visible(subject, dest, ko, 0) && !recentre) return
     // comfort: where we are (or are heading) already shows what is framed, readably: stay still
     const comfort = f.margin >= MARGIN ? COMFORT : f.margin / 2
-    if (readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
+    if (!centre && readable && this.visible(f.core, dest, ko, comfort) && this.visible(subject, dest, ko, comfort) && !recentre) return
     if (cause === 'settle') this.corrections++
     // centre the framed set; one larger than the view shows its top-left part (where the subject leads)
     const hw = Math.max(0, (area.w / 2 - f.margin) / f.s)

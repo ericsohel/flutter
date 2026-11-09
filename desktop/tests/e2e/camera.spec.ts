@@ -543,13 +543,23 @@ test('the camera after every change: every row of the transition table, then Eri
     await colW(320)
   })
   expect.soft(await left(), 'the column keeps out 320 px').toBe(320)
-  await row('writing widens the column to half the screen (code typed in the Pen hands off): one glide only if the subject would be covered', 'any', async () => {
+  await row('writing widens the column to half the screen (code typed in the Pen hands off): the subject framed in the right half, one glide', 'any', async () => {
     await page.locator('#pen').fill('def gap(a, b):')
     await expect(page.locator('#column .codebox')).toBeVisible()
     await colW(W / 2)
   })
   expect.soft(await left(), 'writing keeps out half the screen').toBe(W / 2)
-  await row('writing ends (Esc): the column narrows back to 320 px: no camera move', 'still', async () => {
+  {
+    // nothing framed is left under the column: the subject's group, as far as it fits, is right of it
+    const r = await page.evaluate(() => {
+      const c = window.__test!.camera()
+      const el = document.querySelector(`.n[data-id="${c.subject}"]`)!.getBoundingClientRect()
+      return { left: el.left, s: c.s }
+    })
+    expect.soft(r.left, 'writing: the subject in the right half').toBeGreaterThanOrEqual(W / 2)
+    expect.soft(r.s, 'writing: a readable scale').toBeGreaterThanOrEqual(0.9 - 1e-6)
+  }
+  await row('writing ends (Esc): the column narrows back to 320 px: one glide back to the view from before', 'any', async () => {
     await page.keyboard.press('Escape')
     await colW(320)
   })

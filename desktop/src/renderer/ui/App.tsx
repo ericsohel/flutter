@@ -14,6 +14,8 @@ import { CodeRuns } from '../model/runs'
 import { Dock } from './Dock'
 import { Column } from './Column'
 import { columnShow, columnWrite } from './columnControl'
+import { withPieces } from '../model/program'
+import { prewarmEditor } from '../pen/editor'
 import twoSum from '../../../resources/demos/two-sum.json'
 
 const DEMO_OPS = twoSum.ops as unknown as Op[]
@@ -45,7 +47,15 @@ export function App() {
   const [demoTitle, setDemoTitle] = useState(TWO_SUM_TITLE)
   // the piece being written in the program column (Plan 3 Task 4b), for the Pen's slim line
   const [writingLeft, setWritingLeft] = useState<string | null>(null)
-  const onColumnWidth = useCallback((w: number) => { stageRef.current?.setLeft(w) }, [])
+  // the program column's width: the camera's left keep-out and the Pen's place (set on the Pen alone, never on the
+  // document's root: a root variable would restyle every card on the board)
+  const [colW, setColW] = useState(0)
+  const onColumnWidth = useCallback((w: number, writing: boolean) => {
+    stageRef.current?.setLeft(w, writing)
+    setColW(w)
+  }, [])
+  const runsRef = useRef<CodeRuns | null>(null)
+  const [runningIds, setRunningIds] = useState<ReadonlySet<string>>(new Set())
   const gate = useRef(new Gate())
   const run = useRef<AbortController | null>(null)
   const home = useRef<string | null>(null)
@@ -62,7 +72,8 @@ export function App() {
     const offStatus = agents.onStatus((s) => setStatus(s))
     // a code card's ▶ run: main runs it (python3 or a JavaScript process); its output lands on the run's step
     const runs = new CodeRuns(session, window.flutter)
-    const offRunning = runs.onRunning((ids) => stage.running(ids))
+    runsRef.current = runs
+    const offRunning = runs.onRunning((ids) => { stage.running(ids); setRunningIds(ids) })
     stage.onRun = (id) => { runs.run(id) }
     // a code card's `edit`: the Pen opens it in the editor (a clean run places a new version)
     stage.onEdit = (id) => editCode(id)
@@ -157,6 +168,8 @@ export function App() {
     }
   }, [])
   useEffect(() => { stageRef.current?.select(target === 'P' ? null : target) }, [target, session])
+  // CodeMirror's first mount restyles the page once: done at an idle moment after a board opens
+  useEffect(() => { if (ready) prewarmEditor() }, [ready])
   // the list (re)loads whenever it is shown
   useEffect(() => {
     if (ready || !session) return
@@ -246,12 +259,16 @@ export function App() {
           session={session} ready={ready} target={target} onTarget={setTarget} agents={agents}
           dock={ready ? <Dock session={session} agents={agents} stage={stage} /> : null}
           onEditing={(id) => stage?.focusCard(id)}
-          onHandOff={(src, editing, run) => columnWrite(src, editing, run)}
+          onHandOff={(src, editing, run, cursor) => columnWrite(src, editing, run, cursor)}
           writingLeft={writingLeft}
+          colW={colW}
         />
       )}
       {session && ready && (
-        <Column session={session} agents={agents} target={target} onTarget={setTarget} onWidth={onColumnWidth} onWriting={setWritingLeft} />
+        <Column session={session} agents={agents} target={target} onTarget={setTarget} onWidth={onColumnWidth} onWriting={setWritingLeft}
+          running={runningIds}
+          onPlay={(id) => { const s = session; runsRef.current?.run(id, (src) => withPieces(s.state, src, null).src) }}
+        />
       )}
       <PerfOverlay solveMs={solveMs} />
       {session && !ready && <BoardList boards={boards} onOpen={(id) => void openBoard(id)} onNew={newBoard} onDemo={() => void replay()} />}

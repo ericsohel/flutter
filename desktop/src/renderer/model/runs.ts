@@ -64,15 +64,16 @@ export class CodeRuns {
     return () => { this.fns.delete(fn) }
   }
 
-  /** run card `id` (a click on its `▶ run`); false when nothing started (not a code card, already running, a replay
-   *  playing, the demo's board) */
-  run(id: string): boolean {
+  /** run card `id` (a click on its `▶ run`, or the program column's `▶ play it`, whose `source` puts the pieces it
+   *  calls before it); false when nothing started (not a code card, already running, a replay playing, the demo's
+   *  board) */
+  run(id: string, source?: (src: string) => string): boolean {
     const s = this.session
     const board = s.boardId
     if (!board || s.playing || s.ephemeral || this.going.has(id)) return false
     const n = s.state.nodes.get(id)
     if (!n || n.type !== 'i' || !n.vis || n.src == null) return false
-    const src = n.src
+    const src = source ? source(n.src) : n.src
     s.beginStep()
     s.apply({ t: this.now(), op: 'run', id })
     const step = s.currentStep()

@@ -211,3 +211,27 @@ export function createEditor(parent: HTMLElement, doc: string, h: EditorHooks): 
 }
 
 export { setError }
+
+let warmed = false
+/**
+ * CodeMirror's first editor mounts its style modules into the document, which restyles the whole page once: done at
+ * an idle moment after a board opens, off-screen, so the first real opening (the Pen's editor, the program column's
+ * hand-off) never pays for it inside a glide (Plan 3 Task 4b fix round 1).
+ */
+export function prewarmEditor(): void {
+  if (warmed || typeof document === 'undefined') return
+  warmed = true
+  const run = () => {
+    const host = document.createElement('div')
+    host.setAttribute('aria-hidden', 'true')
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:640px;height:200px;visibility:hidden;contain:strict'
+    document.body.appendChild(host)
+    const noop = () => {}
+    const e = createEditor(host, 'def warm(n):\n    return n + 1  # 0', { onRun: noop, onPlace: noop, onPlaceAnyway: noop, onLeave: noop })
+    e.set('const warm = (n) => n + 1 // 0')
+    requestAnimationFrame(() => { e.destroy(); host.remove() })
+  }
+  const ric = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+  if (ric) ric(run, { timeout: 2000 })
+  else setTimeout(run, 300)
+}

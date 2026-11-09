@@ -23,6 +23,7 @@
  *  - code that calls other pieces runs with their newest definitions (model/program.ts `withPieces`).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { EditorSelection } from '@codemirror/state'
 import type { BoardSession } from '../model/session'
 import { langOf } from '../../shared/derive'
 import { createEditor, pieceName, placedSource, type CodeEditor } from '../pen/editor'
@@ -65,11 +66,13 @@ interface Props {
   inColumn?: boolean
   /** the edited card's version number, when the host counts it (the column: its piece's versions) */
   ver?: number
+  /** where the caret starts (a draft handed over from the Pen keeps its place); default: the end */
+  cursor?: number
 }
 
 const tag = (k: string) => (k === 'counter' ? 'your counter' : k === 'check' ? 'your check' : 'your example')
 
-export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeave, onRan, onSay, handle, inColumn, ver }: Props) {
+export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeave, onRan, onSay, handle, inColumn, ver, cursor }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const ed = useRef<CodeEditor | null>(null)
   const [src, setSrc] = useState(doc)
@@ -139,6 +142,7 @@ export function CodeBox({ session, doc, editing, where, lastRun, onPlace, onLeav
       onChange: (s) => setSrc(s)
     })
     ed.current = e
+    if (cursor != null) e.view.dispatch({ selection: EditorSelection.cursor(Math.min(cursor, e.view.state.doc.length)) })
     // a tucked-away error is underlined again when the box opens on the same code
     if (lastRun && lastRun.src === placedSource(doc) && lastRun.r.err && lastRun.r.line) e.markError(lastRun.r.line)
     e.focus()

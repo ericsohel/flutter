@@ -459,3 +459,42 @@ describe('the program column on the left (Plan 3 Task 4b): chrome, not a change'
     expect({ x: c.x, y: c.y }).toEqual(before)
   })
 })
+
+describe('writing at half the screen (fix round 1): the subject framed in the right half, then one glide back', () => {
+  const ko = (left: number): KeepOut => ({ top: 64, bottom: 140, right: 0, left })
+  it('a board shown whole is framed again in the right half (one glide), and writing\'s end glides back to the view from before', () => {
+    const cards = row(4, 0, 0)
+    const sub = cards[3]
+    const c = cam(500, 45, 1)
+    c.focus(sub, { ...opts(cards, sub, { keepOut: ko(320) }) })
+    settle(c)
+    const before = { x: c.x, y: c.y, s: c.s }
+    c.chromeFrame(ko(720))
+    settle(c)
+    // the subject (and as much of its group as fits) in the right half, readable: the board (1000 px) does not fit
+    const r = onScreen(c, sub)
+    expect(r.x).toBeGreaterThanOrEqual(720 + 30)
+    expect(r.x + r.w).toBeLessThanOrEqual(W)
+    expect(c.x).not.toBeCloseTo(before.x, 0)
+    expect(c.s).toBeGreaterThanOrEqual(0.9 - 1e-9)
+    c.chromeBack(ko(320))
+    settle(c)
+    expect(c.x).toBeCloseTo(before.x, 6)
+    expect(c.y).toBeCloseTo(before.y, 6)
+    expect(c.s).toBeCloseTo(before.s, 9)
+  })
+  it('no glide back after the person moved the camera or a new change framed', () => {
+    const cards = row(4, 0, 0)
+    const sub = cards[3]
+    const c = cam(500, 45, 1)
+    c.focus(sub, opts(cards, sub, { keepOut: ko(320) }))
+    settle(c)
+    c.chromeFrame(ko(720))
+    settle(c)
+    c.userPan(30, 0)
+    const held = { x: c.x, y: c.y }
+    c.chromeBack(ko(320))
+    expect(c.step(1 / 120)).toBe(false)
+    expect({ x: c.x, y: c.y }).toEqual(held)
+  })
+})

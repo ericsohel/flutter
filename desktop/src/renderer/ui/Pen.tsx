@@ -28,7 +28,7 @@ import type { BoardSession } from '../model/session'
 import type { Agents } from '../agents/agents'
 import { place, placeCode, placeFix, placeVersion } from '../pen/place'
 import { programOf } from '../model/program'
-import { columnEditor } from './columnControl'
+import { columnEditor, setPenEditorOpen } from './columnControl'
 import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
 import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
@@ -94,9 +94,11 @@ interface Props {
   /** the editor opened on a code card (its id), or closed (null): the camera frames that card clear of the editor */
   onEditing?(id: string | null): void
   /** the board's code is a program: code goes to the column (its source, the card it edits, its last run) */
-  onHandOff?(src: string, editing: string | null, run: { src: string; r: EditorRun } | null): void
+  onHandOff?(src: string, editing: string | null, run: { src: string; r: EditorRun } | null, cursor?: number): void
   /** the piece being written in the program column, if any (the slim line says so) */
   writingLeft?: string | null
+  /** the program column's width: the Pen is centred in the room to its right */
+  colW?: number
 }
 
 /** the editor's draft: its code, the card it edits, and its last run; `open` while the editor shows */
@@ -105,7 +107,7 @@ const NO_DRAFT: Draft = { src: '', editing: null, run: null, open: false, key: 0
 
 const partsHTML = (ps: Part[]) => ps.map((p, i) => <span key={i} className={p.c ?? undefined}>{p.t}</span>)
 
-export function Pen({ session, ready, target, onTarget, agents, dock, onEditing, onHandOff, writingLeft }: Props) {
+export function Pen({ session, ready, target, onTarget, agents, dock, onEditing, onHandOff, writingLeft, colW = 0 }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
   /** a kind set by the replay (typeInto), never by the person: the line is read afresh as they type */
   const kindManual = useRef<PenKind | null>(null)
@@ -140,6 +142,11 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
 
   const handOff = useRef(onHandOff)
   handOff.current = onHandOff
+  /** the Pen is placing its editor's code (the program that placing makes is not a reason to hand it off) */
+  const placing = useRef(false)
+  // the column opens no editor while this one is open
+  useEffect(() => { setPenEditorOpen(draft.open) }, [draft])
+  useEffect(() => () => setPenEditorOpen(false), [])
   /** the editor opens (`src`: its code; `editing`: the card it edits), in one widening of the Pen; on a board whose
    *  code is a program it opens in the column instead (the Pen keeps nothing: never an editor in both places) */
   const openEditor = (src: string, editing: string | null = null, run: Draft['run'] = null, sync_ = false) => {
@@ -206,6 +213,19 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
       penBoard.current = session.boardId
       reset()
       if (session.boardId) ta.current?.focus()
+    } else if (draftRef.current.open && !placing.current && handOff.current && programOf(session.state)) {
+      // the board's code became a program while this editor was open (an undo or a redo, an agent's step): its draft
+      // goes to the column at once, the same code with the caret where it was. Never an editor in both places
+      const d = draftRef.current
+      const ed = box.current?.editor
+      const src = ed?.value ?? d.src
+      const cursor = ed ? ed.view.state.selection.main.head : undefined
+      const hand = handOff.current
+      queueMicrotask(() => {
+        if (!draftRef.current.open || draftRef.current.key !== d.key) return
+        setDraft({ ...NO_DRAFT, key: draftRef.current.key + 1 })
+        hand(src, d.editing, d.run, cursor)
+      })
     }
     rerender()
   }), [session, reset])
@@ -256,13 +276,17 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
     const old = ed ? session.state.nodes.get(ed) : undefined
     setFlash(null)
     setLastPlace(null)
-    if (old && old.vis && old.src != null) {
-      if (mode === 'fix') placeFix(session, src, old.id, out)
-      else placeVersion(session, src, old.id, out)
-    }
-    else {
-      const r = placeCode(session, src, validTarget(session.state, targetRef.current), out)
-      onTarget(r.target)
+    placing.current = true
+    try {
+      if (old && old.vis && old.src != null) {
+        if (mode === 'fix') placeFix(session, src, old.id, out)
+        else placeVersion(session, src, old.id, out)
+      } else {
+        const r = placeCode(session, src, validTarget(session.state, targetRef.current), out)
+        onTarget(r.target)
+      }
+    } finally {
+      placing.current = false
     }
     closeEditor(null)
   }
@@ -458,7 +482,10 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   const tuckedRun = tucked?.run && tucked.run.src === placedSource(tucked.src) ? tucked.run.r : null
 
   return (
-    <div className={'penwrap' + (code ? ' wide' : '')} data-ready={ready ? '1' : '0'} data-mode={code ? 'code' : 'words'} hidden={!ready}>
+    <div
+      className={'penwrap' + (code ? ' wide' : '')} data-ready={ready ? '1' : '0'} data-mode={code ? 'code' : 'words'} hidden={!ready}
+      style={{ '--colw': colW + 'px' } as React.CSSProperties}
+    >
       {dock}
       <div className={'pen' + (code ? ' ed' : '') + (side ? ' with-side' : '')}>
         <div className="pbody" hidden={code}>

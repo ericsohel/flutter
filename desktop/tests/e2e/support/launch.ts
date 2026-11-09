@@ -18,10 +18,25 @@ export async function launchApp(
     colorScheme: 'light',
     ...(opts.recordVideo ? { recordVideo: opts.recordVideo } : {})
   })
+  // an app that dies under a test says how: the process's exit code or signal, and main's word on a renderer or
+  // child process that went away (Task 4b fix round 1: a perf window once closed mid-replay with no trace)
+  let closing = false
+  app.process().once('exit', (code, signal) => {
+    if (!closing) console.error(`[launchApp] Electron exited unexpectedly: code ${code}, signal ${signal}`)
+  })
+  await app.evaluate(({ app: a }) => {
+    a.on('render-process-gone', (_e, _w, d) => console.error('[main] render-process-gone ' + JSON.stringify(d)))
+    a.on('child-process-gone', (_e, d) => console.error('[main] child-process-gone ' + JSON.stringify(d)))
+  }).catch(() => {})
+  app.process().stderr?.on('data', (b: Buffer) => {
+    const t = String(b)
+    if (/\[main\] (render|child)-process-gone/.test(t)) console.error(t.trim())
+  })
   return {
     app,
     profile,
     close: async () => {
+      closing = true
       await app.close()
       if (!opts.profile) rmSync(profile, { recursive: true, force: true })
     }

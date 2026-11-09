@@ -176,17 +176,30 @@ export class BoardStage {
     return keepOut(innerWidth, this.dock, this.left)
   }
 
+  /** the column is at its writing width (half the screen) */
+  private writingLeft = false
+
   /**
-   * The program column's width changed (Plan 3 Task 4b: it appeared, widened while code is written, narrowed back,
-   * closed to its rail, or went away). Like the dock it is chrome: the camera moves only when its subject would be
-   * covered, then in one glide, and never against the person's hold. A change still waiting for its layout frames
-   * with this keep-out when it lands (no second glide).
+   * The program column's width changed (Plan 3 Task 4b). A change still waiting for its layout frames with this
+   * keep-out when it lands (no second glide).
+   *  - It appeared, closed to its rail, reopened or went away: chrome, like the dock. The camera moves only when its
+   *    subject would be covered, then in one glide, never against the person's hold.
+   *  - It widened to half the screen for writing (`writing`): the subject, and as much of its group as fits, is framed
+   *    in the right half at a readable scale (one glide, none if already framed there); it narrowed back: one glide
+   *    back to the view from before, when nothing else moved the camera meanwhile.
    */
-  setLeft(px: number): void {
-    if (px === this.left) return
+  setLeft(px: number, writing = false): void {
+    if (px === this.left && writing === this.writingLeft) return
+    const was = this.writingLeft
     this.left = px
-    if (this.session.subject.v !== this.subjectV) return
-    this.camera.chromeChanged(this.ko())
+    this.writingLeft = writing
+    if (this.session.subject.v !== this.subjectV) {
+      this.camera.forgetChrome()
+      return
+    }
+    if (writing && !was) this.camera.chromeFrame(this.ko())
+    else if (!writing && was) this.camera.chromeBack(this.ko())
+    else this.camera.chromeChanged(this.ko())
   }
 
   /** a test hook: the camera's state, the card it frames and the visible area */

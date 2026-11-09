@@ -488,7 +488,10 @@ test('⌥⌘P (View › Performance Overlay) shows fps, p95 frame time and the l
   await close()
 })
 
-test(`opening the editor, then the program column widening to half the screen and back: p95 frame work ≤ ${FRAME_BUDGET_MS} ms, no long task or long animation frame`, async () => {
+/** no frame of opening the editor or widening the column drops a frame at 60 Hz (fix round 1 of Task 4b) */
+const WORST_FRAME_MS = 16.7
+
+test(`opening the editor, then the program column widening to half the screen and back: p95 frame work ≤ ${FRAME_BUDGET_MS} ms, every frame ≤ ${WORST_FRAME_MS} ms, no long task or long animation frame`, async () => {
   const { app, page, errors, close } = await launch()
   // a 60-op Fermat board (about a dozen cards)
   const base = (flt.ops as unknown as Op[]).slice(0, 60)
@@ -533,7 +536,8 @@ test(`opening the editor, then the program column widening to half the screen an
   results.push({ label: 'column', ...(await measure('the program column widening and narrowing', async () => {
     for (let i = 0; i < 3; i++) {
       await page.locator('#pen').click()
-      await page.keyboard.type('def d(n):')
+      // typed at a person's pace (one key per 60 ms): a burst of synthetic keys would pile several into one frame
+      await page.keyboard.type('def d(n):', { delay: 60 })
       await expect(page.locator('#column .codebox')).toBeVisible()
       await page.waitForTimeout(600)
       await page.keyboard.press('Escape')
@@ -548,6 +552,7 @@ test(`opening the editor, then the program column widening to half the screen an
   await close()
   for (const r of results) {
     expect.soft(r.d.p95, `${r.label}: p95 frame work`).toBeLessThanOrEqual(FRAME_BUDGET_MS)
+    expect.soft(r.d.max, `${r.label}: the worst frame (no dropped frame at 60 Hz)`).toBeLessThanOrEqual(WORST_FRAME_MS)
     expect.soft(maxOf(r.probe.longtasks.map((x) => x[1])), `${r.label}: no long task`).toBeLessThanOrEqual(LONG_TASK_MS)
     expect.soft(r.probe.loafs.map((x) => x[1]), `${r.label}: no long animation frame`).toEqual([])
   }
