@@ -194,9 +194,10 @@ body {
 .card.counter .g { color: var(--red); }
 .card.counter .k { color: var(--red); opacity: 0.8; }
 .card.corrected .k::after { content: ' · corrected'; color: var(--ink3); }
-.card.refuted .tx { opacity: 0.6; text-decoration: line-through 1px var(--red); }
-.card.refuted .g { color: var(--red); }
-.card.refuted .k::after { content: ' · refuted'; color: var(--red); }
+/* a refuted idea is struck in grey, not red (inventory §9: red goes on the line that refutes it, not on the card; a
+   deliberate departure from lantern.html, whose strike and label were red) */
+.card.refuted .tx { opacity: 0.6; text-decoration: line-through 1px var(--ink3); }
+.card.refuted .k::after { content: ' · refuted'; color: var(--ink3); }
 .card.struck .tx, .card.struck pre, .card.struck .dg { opacity: 0.42; }
 .card math, .problem math { font-size: 1.05em; }
 /* KaTeX writes MathML here: keep the board's own type around it (its stylesheet would set 1.21em KaTeX_Main) */

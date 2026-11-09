@@ -308,3 +308,38 @@ test('the TopBar title shows the board title', async () => {
   expect(errors).toEqual([])
   await close()
 })
+
+test('the refuted card gets the grey strike, not red', async () => {
+  const { page, errors, close } = await open()
+  await page.evaluate((o) => window.__test!.loadOps(o), [
+    { t: 1, op: 'problem', text: 'Is every odd number prime?' },
+    { t: 2, op: 'idea', id: 'i1', on: 'P', kind: 'conjecture', text: 'Every odd number above 1 is prime' },
+    { t: 3, op: 'idea', id: 'i2', on: 'P', kind: 'counter', text: '9 = 3 · 3 is odd and not prime' },
+    { t: 4, op: 'rel', a: 'i2', b: 'i1', t2: 'refutes' }
+  ] as Op[])
+  await expect(page.locator('.n[data-id="i1"]')).toHaveClass(/refuted/)
+  const st = await page.evaluate(() => {
+    const css = getComputedStyle(document.documentElement)
+    const probe = document.createElement('i')
+    document.body.appendChild(probe)
+    const col = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color }
+    const r = { ink3: col('--ink3'), red: col('--red'), ink: col('--ink') }
+    probe.remove()
+    const card = document.querySelector('.n[data-id="i1"]')!
+    const tx = getComputedStyle(card.querySelector('.tx')!)
+    return {
+      ...r, red0: css.getPropertyValue('--red'),
+      line: tx.textDecorationLine, lineColor: tx.textDecorationColor,
+      glyph: getComputedStyle(card.querySelector('.g')!).color,
+      label: getComputedStyle(card.querySelector('.k')!, '::after').color,
+      labelText: getComputedStyle(card.querySelector('.k')!, '::after').content
+    }
+  })
+  expect(st.line).toBe('line-through')
+  expect(st.lineColor).toBe(st.ink3)
+  expect(st.glyph).not.toBe(st.red)
+  expect(st.label).toBe(st.ink3)
+  expect(st.labelText).toBe('" · refuted"')
+  expect(errors).toEqual([])
+  await close()
+})
