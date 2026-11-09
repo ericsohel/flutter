@@ -41,7 +41,7 @@
 
 Source: `app/living/DECISIONS.md` (Eric's decisions), `app/living/INTEGRATION.md` (task-by-task audit), reference video `app/living/wordle/wordle-in-play.mp4` (page `app/living/wordle/play.html`), discovery rules `app/living/wordle/DISCOVERY.md`. Sheets: `app/living/pen/words-states.png`, `app/living/layout/code-handoff.png`, `app/living/real/column-states.png`.
 
-**Execution order:** Task 0 (new, the dock), 1, 4 (with the program column), 2 (rewritten), 3 (amended), 5, 6, 7 (+ lines), 8.
+**Execution order:** Task 0 (new, the dock), 1, 4 (with the program column), 2 (rewritten), 3 (amended), 6, 7 (+ lines), 8. **Task 5 is dropped** (Eric, 2026-11-08: "i dont want the flutter to fly around anymore"): the butterfly stays perched at the start of the note line; it may flap while thinking, and it never flies or orbits.
 
 **Task 0 (new): Flutter by the Pen (the dock).** Replaces Plan 2's right margin.
 - `ui/Margin.tsx` → a dock: the current note is one line just above the Pen; earlier notes open upward. Keep the tone label, KaTeX, the 25-word cap, noteGuard and streaming. Drop the margin column, the leader line and "the idea, as it stands".
@@ -67,7 +67,7 @@ Source: `app/living/DECISIONS.md` (Eric's decisions), `app/living/INTEGRATION.md
 
 **Task 3, amended (Eric: the red pen runs only the learner's own examples):** `parseTest` accepts only calls built from the learner's example and counter cards and the checks they wrote; never a test Flutter picks. Remove the coach prompt line from A L680. When one fails on their code, the red pen underlines the line and names the card it came from (e.g. "your counter: SPEED vs ABIDE gives ..YYY"). Add the test `a test not taken from the learner's cards is dropped`.
 
-**Task 5 (Flutter flies):** his perch is the start of the note line by the Pen; orbit, reduced motion and the spring as written.
+**Task 5 (Flutter flies): DROPPED.** Eric no longer wants Flutter to fly. He stays perched at the start of the note line (Task 0).
 
 **Task 7, add — lines in two weights (`render/links.ts`):** `serves` stays solid; `uses` and other side links go faint or show on hover; `refutes` stays red and always shows.
 
@@ -239,7 +239,7 @@ Inventory §6, §7.
   - `the Pen shows only the text box`.
 - [ ] **Implement,** then commit `desktop: the Pen as an empty box; a quiet CodeMirror editor that runs before placing; code versions`.
 
-### Task 5: Flutter flies (AMENDED — see Living-board amendments)
+### Task 5: Flutter flies (DROPPED — Eric, 2026-11-08)
 
 Inventory §4; L485-489, L650-655.
 
