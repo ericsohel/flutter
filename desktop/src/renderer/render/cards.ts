@@ -19,6 +19,7 @@ import type { Placed } from './links'
 import { esc, figHTML, rich } from './rich'
 import { RUNNING, shownOut } from '../model/runs'
 import { GLYPH } from './glyphs'
+import { cardLine, programOf, type CardLine } from '../model/program'
 
 export { GLYPH }
 const SHAPE_GLYPH = { fan: '⌒', chain: '⋯', stack: '≡', split: '∣' } as const
@@ -60,11 +61,11 @@ function ideasOf(st: BoardState): Map<string, BoardNode[]> {
 }
 
 /** everything markup() reads from a node (and its question's ideas) */
-function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean, versOpen: boolean): string {
+function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean, versOpen: boolean, line: CardLine | null): string {
   const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
   return JSON.stringify([
     n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.corrected, n.fig,
-    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running, n.versions, versOpen && n.versions?.length
+    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running, n.versions, versOpen && n.versions?.length, line
   ])
 }
 
@@ -124,8 +125,10 @@ function sigHTML(ch: string | undefined): string {
 }
 
 /** the element's markup and classes (a port of the prototype's problem / question / idea). A code card has its
- *  `▶ run` link and its output line (empty until it ran; `running…` while it runs, the link waiting) */
-export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false, versOpen = false): { cls: string; html: string } {
+ *  `▶ run` link and its output line (empty until it ran; `running…` while it runs, the link waiting). Once the board's
+ *  code is a program (Plan 3 Task 4b) a piece's card folds to one line (`line`): its name, its version and how its
+ *  run ended; a click opens it in the program column */
+export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false, versOpen = false, line: CardLine | null = null): { cls: string; html: string } {
   if (n.type === 'P') {
     return {
       cls: 'problem',
@@ -154,7 +157,10 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running
   const kind: Kind = isKind(n.kind) ? n.kind : 'observation'
   const text = n.text ?? ''
   const code = n.src != null
-  const body = code
+  const body = code && line
+    ? '<button type="button" class="piece"><code>' + esc(line.name) + '</code> <i class="pv">v' + line.v + '</i>: <span class="st' +
+      (line.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : line.status) + '</span></button>'
+    : code
     ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (hlLine(l) || ' ') + '</span>').join('') + '</pre>' +
       '<div class="acts"><button type="button" class="run"' + (running ? ' disabled' : '') + '>▶ run</button>' +
       '<button type="button" class="edit">edit</button>' +
@@ -166,7 +172,7 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running
     ? figHTML(kind === 'diagram' ? { ...n.fig, caption: n.fig.caption || text } : n.fig, kind === 'counter')
     : kind === 'diagram' ? '<div class="dg"><div class="cap" dir="auto">' + rich(text) + '</div></div>' : ''
   return {
-    cls: 'card ' + kind + (code ? ' code' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : '') + (n.corrected ? ' corrected' : ''),
+    cls: 'card ' + kind + (code ? ' code' : '') + (code && line ? ' line' : '') + (n.struck ? ' struck' : '') + (n.refuted ? ' refuted' : '') + (n.corrected ? ' corrected' : ''),
     html: '<span class="k"><i class="g">' + GLYPH[kind] + '</i>' + esc(kind) + '</span>' + body + fig + sigHTML(n.sig)
   }
 }
@@ -216,6 +222,8 @@ export class BoardView {
   render(st: BoardState): void {
     this.last = st
     const ideas = ideasOf(st)
+    // the board's code is a program: its pieces' cards fold to one line each (their code is in the column)
+    const prog = programOf(st)
     const seen = new Set<string>()
     const touched: Card[] = []
     for (const id of st.order) {
@@ -236,11 +244,12 @@ export class BoardView {
       const ks = ideas.get(id) ?? []
       const run = this.runningIds.has(id)
       const vo = this.versOpen.has(id)
-      const key = contentKey(n, st, ks, run, vo)
+      const line = prog && n.src != null ? cardLine(prog, n) : null
+      const key = contentKey(n, st, ks, run, vo, line)
       if (key !== c.key) {
         c.key = key
         touched.push(c)
-        const m = markup(n, st, ks, run, vo)
+        const m = markup(n, st, ks, run, vo, line)
         c.mcls = m.cls
         if (m.html !== c.html) {
           c.el.innerHTML = m.html

@@ -171,3 +171,21 @@ export function placeVersion(s: PlaceSession, src: string, old: string, run: Pla
   }
   return { target: on, id }
 }
+
+/**
+ * A small fix to code card `id` (Plan 3 Task 4b, "a small fix or a new version?", pen-states row 6): one step that
+ * updates that version in place (a `text` op: derive takes it as the card's code) with the run's `run` and `out`. No
+ * new card, nothing folds.
+ */
+export function placeFix(s: PlaceSession, src: string, id: string, run: PlacedRun, now: number = Date.now()): Placed {
+  const n = s.state.nodes.get(id)
+  if (!n || n.src == null) return placeCode(s, src, n?.parent ?? 'P', run, now)
+  const code = src.replace(/\s+$/, '')
+  s.beginStep()
+  s.apply({ t: now, op: 'text', id, text: code })
+  if (run) {
+    s.apply({ t: now, op: 'run', id })
+    s.apply({ t: now, op: 'out', id, out: run.out, err: run.err })
+  }
+  return { target: n.parent ?? 'P', id }
+}

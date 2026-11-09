@@ -75,6 +75,8 @@ export interface BoardNode {
   versionOf?: string
   /** when the card was written (its idea op's t) */
   t?: number
+  /** when its latest run's output landed (its `out` op's t): the program column's last run (Plan 3 Task 4b) */
+  ranAt?: number
   vis: boolean
 }
 

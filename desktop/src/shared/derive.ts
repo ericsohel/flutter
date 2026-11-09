@@ -170,11 +170,20 @@ function apply(s: BoardState, o: Op): void {
       if (!n) return
       n.out = o.out
       n.err = !!o.err
+      if (typeof o.t === 'number') n.ranAt = o.t
       return
     }
     case 'text': {
       const n = get(o.id)
       if (!n) return
+      // a code card's text is its code: a small fix (place.ts placeFix, Plan 3 Task 4b) updates it in place; words
+      // (the Scribe's tidying) never replace code
+      if (n.src != null) {
+        if (!isCode(o.text)) return
+        n.src = o.text
+        n.text = o.text
+        return
+      }
       n.orig = n.orig ?? n.text
       n.text = o.text
       return
