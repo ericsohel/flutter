@@ -46,6 +46,8 @@ const scribe = by.scribe.map((r) => {
   return { i: r.i, raw: m ? m[1] : null, next, expected: m ? ref(m[1], next) : null, board, from: from[1] ?? null, localKind: from[2] ?? null, text: r.text }
 })
 writeFileSync(join(out, 'scribe.json'), JSON.stringify(scribe))
+// shape: every row (the Shape agent's guards are checked against all of them)
+writeFileSync(join(out, 'shape.json'), JSON.stringify(by.shape))
 // the other roles: the first 20 rows of each
-for (const k of ['shape', 'visualizer', 'drawings']) writeFileSync(join(out, k + '.json'), JSON.stringify(by[k].slice(0, 20)))
+for (const k of ['visualizer', 'drawings']) writeFileSync(join(out, k + '.json'), JSON.stringify(by[k].slice(0, 20)))
 console.log(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.length])), 'scribe accepted:', scribe.filter((s) => s.expected).length)
