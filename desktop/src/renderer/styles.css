@@ -185,6 +185,8 @@ body {
 .card .vlist .v { display: flex; gap: 8px; align-items: baseline; font: 400 12px/1.6 var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; }
 .card .vlist .vn { font: italic 12px var(--serif); }
 .card .vlist code { font: inherit; overflow: hidden; text-overflow: ellipsis; }
+/* inline `code` in a card's or the problem's words (rich): the code face, a touch smaller than the serif around it */
+.tx code, .problem code, .thought code { font: 400 0.84em var(--mono); background: var(--codebg); padding: 0 3px; border-radius: 2px; }
 .card .vlist .vo { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 .card .vlist .vo.err { color: var(--red); }
 .card.answer .tx { font-weight: 500; }

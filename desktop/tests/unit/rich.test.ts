@@ -32,6 +32,22 @@ describe('rich', () => {
     expect(h).toContain('<math')
     expect(h.endsWith(' &lt;ok&gt;')).toBe(true)
   })
+  it('inline `code` is code: escaped, in the mono face, never maths', () => {
+    expect(rich('call `two_sum(nums, t)` once')).toBe('call <code>two_sum(nums, t)</code> once')
+    expect(rich('`a < b && $x$`')).toBe('<code>a &lt; b &amp;&amp; $x$</code>')
+    // a lone backtick stays as written
+    expect(rich('it`s')).toBe('it`s')
+    // maths around code still renders
+    const h = rich('$x^2$ and `x**2`')
+    expect(h).toContain('<math')
+    expect(h.endsWith(' and <code>x**2</code>')).toBe(true)
+  })
+  it('\\$ is a dollar sign, never the start of maths', () => {
+    expect(rich('costs \\$5 and \\$x$ here')).toBe('costs $5 and $x$ here')
+    expect(rich('pay \\$3, then $n^2$')).toMatch(/^pay \$3, then <span class="katex"><math/)
+    // inside maths a \\$ is KaTeX's own (a dollar in the formula)
+    expect(rich('$\\$5 + x$')).toContain('<math')
+  })
 })
 
 import { figSVG, figHTML } from '../../src/renderer/render/rich'

@@ -29,17 +29,35 @@ const NUMS = /^\$-?\d[\d.]*(?:,\s?-?\d[\d.]*)*\$$/
 /** money and other digit runs that are not maths: `$5, $` from "$5, $10" */
 const DIGITS = /^\$[\d.,\s]+\$$/
 
-export function rich(s: string): string {
-  return String(s ?? '')
+/** a `\$` while the text is split: a dollar sign that opens no maths (restored as `$` in text, `\$` in maths and code) */
+const DOLLAR = '\u0000'
+const restore = (s: string, as: string): string => s.split(DOLLAR).join(as)
+
+/** text and maths (no code) */
+function maths(s: string): string {
+  return s
     .split(/(\$\$[^$]+\$\$|\$[^$\n]+\$)/g)
     .map((p) => {
-      if (p.startsWith('$$') && p.length > 4) return tex(p.slice(2, -2), true)
+      if (p.startsWith('$$') && p.length > 4) return tex(restore(p.slice(2, -2), '\\$'), true)
       if (p.startsWith('$') && p.length > 2 && p.endsWith('$')) {
         if (NUMS.test(p)) return esc(p.slice(1, -1))
-        if (!DIGITS.test(p)) return tex(p.slice(1, -1), false)
+        if (!DIGITS.test(p)) return tex(restore(p.slice(1, -1), '\\$'), false)
       }
-      return esc(p)
+      return restore(esc(p), '$')
     })
+    .join('')
+}
+
+/**
+ * Text with maths and inline code: `` `code` `` (on one line) is shown as written in the mono face, never as maths;
+ * `\$` is a dollar sign that opens no maths (inside maths it stays KaTeX's own `\$`).
+ */
+export function rich(s: string): string {
+  return String(s ?? '')
+    .replace(/\u0000/g, '')
+    .replace(/\\\$/g, DOLLAR)
+    .split(/(`[^`\n]+`)/g)
+    .map((p, i) => (i % 2 ? '<code>' + esc(restore(p.slice(1, -1), '\\$')) + '</code>' : maths(p)))
     .join('')
 }
 
