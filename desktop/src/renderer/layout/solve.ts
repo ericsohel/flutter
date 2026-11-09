@@ -34,7 +34,7 @@ export interface LNode {
 
 export interface LayoutInput {
   nodes: LNode[]
-  viewport: { w: number; h: number; margin: number }
+  viewport: { w: number; h: number }
   /** the board's links: `localShape` (when a question has no shape yet) and the split's failed side read them */
   links?: Link[]
 }
@@ -986,11 +986,11 @@ export function solve(input: LayoutInput, prev: Map<string, Prev>): Map<string, 
   if (!visIn.length) return out
   const S: S = { all: new Map(), vis: [], links: input.links ?? [], perMax: 2, inputs: new Map() }
   for (const l of input.nodes) if (!S.inputs.has(l.id)) S.inputs.set(l.id, l)
-  const { w, margin } = input.viewport
-  // rows as wide as the screen shows at a readable size. The prototype divided by 270·0.9 = 243, which gives 3 per row
-  // at 1440 px (floor(970/243) = 3.99 → 3) and left long-card splits taller than wide; 240 gives 4 there, and a row of
-  // 4 cards (1126 px, 1013 px at the 0.9 minimum scale) still fits the 1130 px beside the notes.
-  S.perMax = Math.max(2, Math.min(4, Math.floor((w - margin - 160) / 240)))
+  const { w } = input.viewport
+  // rows as wide as the screen shows at a readable size: the board has the full width (Flutter's notes sit by the Pen,
+  // Plan 3 Task 0; the 310 px reserved for the old right margin is gone). 240 px a card past 160 px of edge gives 2 at
+  // the smallest windows, 3 at 900 px, 4 from 1120 px (a row of 4 is 1126 px, 1013 px at the 0.9 minimum scale)
+  S.perMax = Math.max(2, Math.min(4, Math.floor((w - 160) / 240)))
   for (const l of visIn) {
     if (S.all.has(l.id)) continue
     const side = l.side === 1 || l.side === -1 ? l.side : prev.get(l.id)?.side

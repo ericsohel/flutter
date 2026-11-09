@@ -24,7 +24,7 @@ function toInput(s: BoardState, w = 1440, h = 900, side?: Pos): LayoutInput {
     if (sd) l.side = sd
     return l
   })
-  return { nodes, viewport: { w, h, margin: w > 760 ? 310 : 0 }, links: s.links }
+  return { nodes, viewport: { w, h }, links: s.links }
 }
 
 const visible = (inp: LayoutInput) => inp.nodes.filter((n) => n.vis)
@@ -292,7 +292,7 @@ describe('layout: fixtures', () => {
 })
 
 describe('layout: edge cases', () => {
-  const vp = { w: 1440, h: 900, margin: 310 }
+  const vp = { w: 1440, h: 900 }
   const node = (id: string, type: 'P' | 'q' | 'i', text: string, parent?: string, src?: string): LNode => {
     const { w, h } = sizeOf({ type, text, src })
     return { id, type, parent, vis: true, kind: type === 'i' ? (src ? 'attempt' : 'observation') : undefined, w, h }
@@ -384,13 +384,28 @@ describe('layout: edge cases', () => {
   })
 
   it('rows follow the viewport: fewer per row on a narrow window', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
     const nodes = [node('P', 'P', 'p'), node('q1', 'q', 'q', 'P'),
-      ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ ...node(id, 'i', 'idea ' + id, 'q1'), kind: 'example' as const }))]
+      ...ids.map((id) => ({ ...node(id, 'i', 'idea ' + id, 'q1'), kind: 'example' as const }))]
     const rows = (w: number) => {
-      const r = solve({ nodes, viewport: { w, h: 900, margin: w > 760 ? 310 : 0 } }, new Map())
-      return new Set(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => Math.round(r.get(id)!.y / 10))).size
+      const r = solve({ nodes, viewport: { w, h: 900 } }, new Map())
+      return new Set(ids.map((id) => Math.round(r.get(id)!.y / 10))).size
     }
     expect(rows(900)).toBeGreaterThan(rows(1440))
+  })
+
+  it('rows use the full window width (no margin reserved on the right): 3 per row at 900 px, 4 from 1120 px', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+    const nodes = [node('P', 'P', 'p'), node('q1', 'q', 'q', 'P'),
+      ...ids.map((id) => ({ ...node(id, 'i', 'idea ' + id, 'q1'), kind: 'example' as const }))]
+    const perRow = (w: number) => {
+      const r = solve({ nodes, viewport: { w, h: 900 } }, new Map())
+      const ys = ids.map((id) => Math.round(r.get(id)!.y / 10))
+      return Math.max(...[...new Set(ys)].map((y) => ys.filter((v) => v === y).length))
+    }
+    expect(perRow(900)).toBe(3)
+    expect(perRow(1180)).toBe(4)
+    expect(perRow(1440)).toBe(4)
   })
 })
 
@@ -427,13 +442,13 @@ describe('solve counter', () => {
   it('every solve counts itself on its realm (the e2e reads the window\'s: 0)', () => {
     const g = globalThis as { __flutterSolves?: number }
     const before = g.__flutterSolves ?? 0
-    solve({ nodes: [{ id: 'P', type: 'P', vis: true, w: 300, h: 120 }], viewport: { w: 1440, h: 900, margin: 310 } }, new Map())
+    solve({ nodes: [{ id: 'P', type: 'P', vis: true, w: 300, h: 120 }], viewport: { w: 1440, h: 900 } }, new Map())
     expect(g.__flutterSolves).toBe(before + 1)
   })
 })
 
 describe('layout: the approved shape (flow and polish)', () => {
-  const vp = { w: 1440, h: 900, margin: 310 }
+  const vp = { w: 1440, h: 900 }
   const proposal: Record<string, Record<string, [number, number]>> =
     JSON.parse(readFileSync(join(__dirname, '../fixtures', 'shape-proposal.json'), 'utf8'))
   /** replay `ops` as the app does (a solve after every op, the last result and sides passed back), up to `stop`
@@ -520,7 +535,7 @@ describe('layout: the approved shape (flow and polish)', () => {
 })
 
 describe('layout: a card that grows does not nudge its neighbours', () => {
-  const vp = { w: 1440, h: 900, margin: 310 }
+  const vp = { w: 1440, h: 900 }
   const node = (id: string, type: 'P' | 'q' | 'i', parent?: string, o: Partial<LNode> = {}): LNode =>
     ({ id, type, parent, vis: true, kind: type === 'i' ? 'attempt' : undefined, ...sizeOf({ type, text: 'card ' + id }), ...o })
   // a split: a, b and c hold, x broke; the holding rows centre on their tallest card

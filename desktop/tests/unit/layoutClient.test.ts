@@ -41,7 +41,7 @@ function board(w: number, ideas = 8): LayoutInput {
     { id: 'q1', type: 'q', parent: 'P', vis: true, w: 260, h: 90 }
   ]
   for (let i = 0; i < ideas; i++) nodes.push({ id: `i${i}`, type: 'i', parent: 'q1', vis: true, w: 200, h: 80 })
-  return { nodes, viewport: { w, h: 900, margin: w > 760 ? 310 : 0 } }
+  return { nodes, viewport: { w, h: 900 } }
 }
 
 const rowsOf = (t: Map<string, Target>) => new Set([...t].filter(([id]) => id.startsWith('i')).map(([, p]) => Math.round(p.y / 20))).size

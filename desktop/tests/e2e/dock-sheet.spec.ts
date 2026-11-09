@@ -7,7 +7,8 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import { launchApp } from './support/launch'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 test.setTimeout(240000)
@@ -40,7 +41,13 @@ async function crop(page: Page, above = 70, extra?: string): Promise<string> {
 }
 
 test('the dock review sheet', async () => {
-  const { app, close } = await launchApp({ env: { FLUTTER_TEST_BRAIN: 'margin' } })
+  // the margin fixture, each coach reply led by an empty piece: his first sentence comes one gap (1.1 s) after the ask,
+  // so the thinking state can be captured before anything streams
+  const dir = mkdtempSync(path.join(tmpdir(), 'flutter-sheet-brain-'))
+  const script = JSON.parse(readFileSync(path.join(__dirname, '../fixtures/brain/margin.json'), 'utf8'))
+  for (const r of script.coach) if (r && Array.isArray(r.pieces)) r.pieces.unshift('')
+  writeFileSync(path.join(dir, 'margin.json'), JSON.stringify(script))
+  const { app, close } = await launchApp({ env: { FLUTTER_TEST_BRAIN: 'margin', FLUTTER_TEST_BRAIN_DIR: dir } })
   const page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }, [w, h]) => { BrowserWindow.getAllWindows()[0].setContentSize(w, h) }, [W, H])
   await page.waitForSelector('#root *')
@@ -55,6 +62,7 @@ test('the dock review sheet', async () => {
   // 2. thinking, 3. a note streaming
   await write(page, 'In how many ways can you climb a staircase of n steps, taking 1 or 2 steps at a time?')
   await expect(page.locator('#fstate')).toHaveText('thinking…')
+  await expect(page.locator('#fnow .thought')).toHaveCount(0)
   shots[2] = await crop(page)
   await expect(page.locator('#fnow .thought .s')).toHaveCount(2, { timeout: 15000 })
   await page.waitForTimeout(900)
@@ -127,7 +135,7 @@ test('the dock review sheet', async () => {
     ['A note streaming', 'His reply arrives a sentence at a time, each fading in. Only checked sentences show; the tone label would sit before them.', shots[3]],
     ['A note with a sketch', 'When he has a picture of his question, a small thumbnail takes the butterfly\'s place. It shows the question, never the answer.', shots[4]],
     ['The sketch open', 'Click the thumbnail: the sketch opens above the line in the board\'s ink. A second click, or Esc, closes it. The camera stays put.', shots[5]],
-    ['Earlier notes open', 'Click "3 earlier notes": they open upward from the line, the newest nearest it, each saying what it was about. Click one to glide to its card.', shots[6]],
+    ['Earlier notes open', 'Click "N earlier notes" at the end of the line: they open upward from the line, the newest nearest it, each saying what it was about. Click one to glide to its card.', shots[6]],
     ['A red pen note', 'Red only means wrong: a note about a line of your code that does not do what it should. Labelled red pen.', shots[7]],
     ['Offline', 'Claude cannot be reached. The top bar says so once, and the local habits keep answering on the same line.', shots[8]]
   ]
@@ -154,4 +162,5 @@ test('the dock review sheet', async () => {
   mkdirSync(path.dirname(OUT), { recursive: true })
   await page.locator('#__sheet').screenshot({ path: OUT })
   await close()
+  rmSync(dir, { recursive: true, force: true })
 })

@@ -318,8 +318,9 @@ describe('Camera after a change: causes', () => {
 
 /**
  * Plan 3 Task 0: Flutter by the Pen (the dock). Nothing sits on the right any more: the board has the full width.
- * The bottom keep-out is the Pen plus the note line, and the open fold while earlier notes are open (for a new change
- * only: opening the fold never moves the camera by itself, and a reshape does not count it).
+ * The bottom keep-out is the Pen plus the note line, and the open fold while earlier notes are open (the same for a
+ * change and its settle pass, so a change with the fold open frames once; the dock only stores what it measures, so
+ * opening the fold never moves the camera by itself).
  */
 describe('Camera with the dock', () => {
   const FULL = { x: 0, y: 64, w: W, h: H - 64 - 140 }
@@ -328,15 +329,14 @@ describe('Camera with the dock', () => {
     return r.x >= m - 1e-6 && r.y >= ko.top + m - 1e-6 && r.x + r.w <= W - m + 1e-6 && r.y + r.h <= H - ko.bottom - m + 1e-6
   }
 
-  it('keepOut: no right keep-out; the bottom is the Pen plus the note line, the open fold only for a new change', () => {
+  it('keepOut: no right keep-out; the bottom is the Pen plus the note line, and the open fold', () => {
     expect(keepOut(1440)).toEqual({ top: 64, bottom: 140, right: 0 })
     // a note line that reaches no higher than the old Pen keep-out: unchanged
     expect(keepOut(1440, { line: 112, open: 112 }).bottom).toBe(140)
     // a two-line note over a grown Pen (code): the line's top plus a small gap
     expect(keepOut(1440, { line: 180, open: 180 }).bottom).toBe(180 + DOCK_GAP)
-    // the fold open: counted for a new change, not for a reshape
+    // the fold open: counted
     expect(keepOut(1440, { line: 112, open: 420 }).bottom).toBe(420 + DOCK_GAP)
-    expect(keepOut(1440, { line: 112, open: 420 }, false).bottom).toBe(140)
     // narrow windows: the same
     expect(keepOut(700, { line: 150, open: 150 })).toEqual({ top: 64, bottom: 150 + DOCK_GAP, right: 0 })
   })
@@ -384,6 +384,28 @@ describe('Camera with the dock', () => {
     expect(Math.abs(cx - W / 2)).toBeLessThan(1)
     expect(Math.abs(cy - (64 + (H - 64 - ko.bottom) / 2))).toBeLessThan(1)
     expect(c.userHold).toBe(true)
+  })
+
+  it('a change made with the fold open: one glide above the fold, and its settle pass does not move it again', () => {
+    // a board shown whole; the fold is open (420 px from the bottom): the change frames it above the fold, and the
+    // settle and reshape passes after it use the same area, so no second glide pulls it back under the fold
+    const ko = keepOut(W, { line: 112, open: 420 })
+    const cards = [{ x: -260, y: -60, w: 220, h: 120 }, ...row(3, 0, 0)]
+    const c = cam(0, 300, 1)
+    c.focus(cards[3], opts(cards, cards[3], { keepOut: ko }))
+    let peaks = 0, moving = false
+    for (let i = 0; i < 1200; i++) {
+      const m = c.step(1 / 120)
+      if (m && !moving) peaks++
+      moving = m
+      if (i === 400) {
+        c.focus(cards[3], opts(cards, cards[3], { keepOut: ko, cause: 'settle' }))
+        c.focus(cards[3], opts(cards, cards[3], { keepOut: ko, cause: 'layout' }))
+      }
+    }
+    expect(peaks).toBe(1)
+    const r = onScreen(c, union(cards))
+    expect(r.y + r.h).toBeLessThanOrEqual(H - 420 - DOCK_GAP + 1e-6)
   })
 
   it('home: world 0, 0 at the centre of the full width above the dock', () => {

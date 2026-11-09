@@ -422,6 +422,25 @@ test('the camera after every change: every row of the transition table, then Eri
     await page.keyboard.press('Meta+0')
   })
   expect.soft(await page.evaluate(() => window.__test!.camera().hold)).toBe(false)
+  // a change made while the earlier notes are open: framed once, above the open fold (its settle and re-centre passes
+  // use the same area, so nothing pulls the board back down under the fold)
+  await page.click('#earlier')
+  await expect(page.locator('#fold .thought').first()).toBeVisible()
+  await page.waitForTimeout(300)
+  await waitForRest(page)
+  await row('write a line with the earlier notes open: one glide at most, the subject above the fold, no settle glide', 'any', () =>
+    write(page, 'Count the steps the slow pointer takes before the loop begins'))
+  const aboveFold = await page.evaluate(() => {
+    const c = window.__test!.camera()
+    const el = c.subject ? document.querySelector(`.n[data-id="${c.subject}"]`) : null
+    const f = document.getElementById('fold')!.getBoundingClientRect()
+    return !!el && f.height > 0 && el.getBoundingClientRect().bottom <= f.top + 1
+  })
+  expect.soft(aboveFold, 'a change with the fold open: the subject above the fold').toBe(true)
+  await row('close the earlier notes after it: no camera move', 'still', async () => {
+    await page.click('#earlier')
+    await expect(page.locator('#fold .thought')).toHaveCount(0)
+  }, false)
 
   // the window
   await row('window resize: the same subject, re-framed in one glide', 'any', () => setContent(app, 1180, 760))

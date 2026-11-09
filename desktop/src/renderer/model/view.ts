@@ -26,12 +26,13 @@ export const DOCK_GAP = 8
 export interface DockExtent { line: number; open: number }
 /**
  * Screen px hidden by chrome: the top bar, and at the bottom the dock (Flutter's note line just above the Pen, Plan 3
- * Task 0). Nothing sits on the right any more: the board has the full width. `withFold`: the open fold counts (for a
- * new change and a click on a note); a reshape, a resize or the fold itself opening frame against the line only, so
- * opening the fold never moves the camera by itself.
+ * Task 0), with whatever is open above the line (the earlier notes, a whole note, the sketch). Nothing sits on the
+ * right any more: the board has the full width. Every framing (a change, its settle and re-centre, a reshape, a
+ * resize, a click on a note) uses this same area, so a change made with the fold open frames once, above the fold.
+ * The dock only stores what it measures (BoardStage.setDock): opening the fold never moves the camera by itself.
  */
-export const keepOut = (_w: number, dock: DockExtent | null = null, withFold = true): KeepOut => {
-  const top = dock ? (withFold ? Math.max(dock.line, dock.open) : dock.line) + DOCK_GAP : 0
+export const keepOut = (_w: number, dock: DockExtent | null = null): KeepOut => {
+  const top = dock ? Math.max(dock.line, dock.open) + DOCK_GAP : 0
   return { top: 64, bottom: Math.max(PEN_KEEP, top), right: 0 }
 }
 
@@ -205,13 +206,6 @@ export class BoardStage {
     this.dock = d
   }
 
-  /** run `fn(dt)` on every frame, after the board (for Flutter's flight, Task 5); returns an unsubscribe */
-  onFrame(fn: (dt: number) => void): () => void {
-    this.frameFns.add(fn)
-    return () => { this.frameFns.delete(fn) }
-  }
-  private frameFns = new Set<(dt: number) => void>()
-
   /** the cards waiting on the Scribe show `tidying…` */
   tidying(ids: ReadonlySet<string>): void {
     this.view.setTidying(ids)
@@ -244,7 +238,6 @@ export class BoardStage {
       this.cam.s = s
     }
     if (camMoved || this.view.drew || this.linksDirty) this.drawLinks()
-    for (const fn of this.frameFns) fn(dt)
     const rest = !camMoving && !cardsMoving && !camMoved && !this.view.drew && !this.needLayout && !this.inFlight
     if (rest !== this.rest) {
       this.rest = rest
@@ -305,9 +298,7 @@ export class BoardStage {
     }
     const input: LayoutInput = {
       nodes,
-      // the layout's own row width still leaves Plan 1's 310 px (it decides how many ideas share a row; the camera
-      // uses the full width since the dock replaced the margin)
-      viewport: { w: innerWidth, h: innerHeight, margin: innerWidth > 760 ? 310 : 0 },
+      viewport: { w: innerWidth, h: innerHeight },
       links: st.links
     }
     this.inFlight = now || 1
@@ -351,8 +342,8 @@ export class BoardStage {
       this.subjectV = sub.v
       this.settling = true
     }
-    // a new change frames clear of everything the dock shows; a reshape or resize only of its line and the Pen
-    const ko = keepOut(innerWidth, this.dock, fresh)
+    // clear of everything the dock shows (the note line, the Pen and an open fold), the same for every pass
+    const ko = keepOut(innerWidth, this.dock)
     if (!board) {
       // an empty board: back to where its problem will appear, under the Pen
       this.subjectId = null
