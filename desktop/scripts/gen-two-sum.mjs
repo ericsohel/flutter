@@ -28,5 +28,18 @@ const gap = (op) => GAP[op] ?? (op === 'think' || op === 'run' || op === 'rel' |
 // a sig '*' is the prototype's transient "working" mark, not board content
 let t = 0
 const ops = rec.ops.filter((o) => !(o.op === 'sig' && o.ch === '*')).map((o) => ({ ...o, t: (t += gap(o.op)) }))
+// drawings are cards (Plan 3 Task 2): an example's picture is a ◫ diagram card of its own, linked to the example
+// with `uses`, never drawn inside it (the prototype drew it inside); the other figures stay as recorded
+for (let i = 0; i < ops.length; i++) {
+  const o = ops[i]
+  if (o.op !== 'idea' || o.kind !== 'example' || !o.fig) continue
+  const m = String(o.text).match(/\[([-\d\s,]+)\]/)
+  const about = 'example array ' + (m ? m[1].split(',').map((x) => x.trim()).filter(Boolean).join(' ') : o.id)
+  const id = 'v' + (ops.filter((x) => x.op === 'idea' && /^v\d+$/.test(x.id)).length + 1)
+  const card = { t: o.t, op: 'idea', id, on: o.on, kind: 'diagram', text: 'Your example, drawn.', fig: { kind: 'example', ...o.fig, caption: 'Your example, drawn.', about } }
+  ops.splice(i + 1, 0, card, { t: o.t, op: 'rel', a: id, b: o.id, t2: 'uses' })
+  ops[i] = { ...o, fig: null }
+  i += 2
+}
 writeFileSync(out, JSON.stringify({ title: rec.title, ops }, null, 1) + '\n')
 console.log(`wrote ${ops.length} ops (${rec.ops.length - ops.length} filtered) to ${out}`)

@@ -7,8 +7,8 @@
  *  - the line is tidied (code and the problem are kept as written);
  *  - `claim:` closes the target question; a claim on the problem is the learner's answer, an `answer` card (trial 4);
  *  - a question hangs on the target (on an idea's question when the target is an idea) and becomes the target;
- *  - a `diagram` ("draw …") gets the board's own figure for what it asks when one fits (render/figof.ts: the array it
- *    names, or the family figure its words name on the learner's example); pictures of other lines are cards the
+ *  - a `diagram` ("draw …") that asks for nothing but data (an array) gets the board's own figure at once
+ *    (render/figof.ts `placedFig`); anything more is Claude's to draw; pictures of other lines are cards the
  *    Visualizer proposes (Plan 3 Task 2), so an `example` carries no figure of its own;
  *  - an `attempt` that replaces a red-penned attempt `corrects` it and strikes it;
  *  - a `counter` refutes the latest conjecture or attempt on that question, unless the Scribe will read it (`scribe`):
@@ -17,7 +17,7 @@
  *  - a line written on the problem moves to the open question it shares the most words with (`localPlace`).
  */
 import type { BoardNode, BoardState, Fig, Op } from '../../shared/types'
-import { diagramDesc, diagramFig } from '../render/figof'
+import { diagramDesc, placedFig } from '../render/figof'
 import { isCode, localPlace, tidy, type PenKind } from './sniff'
 
 /** a question this soon after a counter on its question grows out of it */
@@ -115,9 +115,10 @@ export function place(s: PlaceSession, raw: string, kind: PenKind, on: string, n
       return { target: from, id }
     }
   }
-  // a "draw …" card gets the board's own figure for what it asks, when one fits (else Claude draws it); an example's
+  // a "draw …" card that asks for nothing but data gets the board's own figure at once (anything more: Claude draws it,
+  // the board's own figure is the fallback); an example's
   // picture is a card of its own (the Visualizer's, agents/visual.ts), never drawn inside the example
-  const fig: Fig | null = k === 'diagram' ? diagramFig(st0, diagramDesc(text)) : null
+  const fig: Fig | null = k === 'diagram' ? placedFig(st0, diagramDesc(text)) : null
   s.apply({ t, op: 'idea', id, on: q.id, kind: k, text, fig })
   if (k === 'counter' && !opts.scribe) {
     const v = kidsOf(st0, q.id).filter((n) => n.kind === 'conjecture' || n.kind === 'attempt').pop()

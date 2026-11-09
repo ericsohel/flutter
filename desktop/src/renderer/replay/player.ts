@@ -3,7 +3,8 @@
  * same functions the person uses.
  * - Before each op it waits clamp(Δt, 500, 3500) / speed (Δt is the gap to the previous played op).
  * - `problem` / `question` / `idea` are typed into the Pen first (11–22 ms a char, scaled by speed), then applied.
- *   Other ops apply directly.
+ *   Other ops apply directly, and so does a picture card the Visualizer made (an `idea` with a `v` id), on the step of
+ *   the line before it, with its `uses` link.
  * - The ops `place()` makes in the same instant as the line it places (a `from`, `rel` or `strike` right after a typed
  *   op, or after one of those) are applied with no wait, in the same frame,
  *   so the board gets one layout for the batch and no card is sent somewhere and corrected 500 ms later. Everything else
@@ -18,6 +19,9 @@
 import type { Op } from '../../shared/types'
 import type { BoardSession } from '../model/session'
 import { sleep as realSleep } from '../pen/type'
+
+/** the ids of the cards the Visualizer makes (agents/visual.ts nextPictureId) */
+const PICTURE_ID = /^v\d+$/
 
 /** pause / play for a running replay */
 export class Gate {
@@ -89,7 +93,10 @@ export async function playOps(session: BoardSession, all: readonly Op[], opts: P
       const batched: boolean = together && WITH_PLACE.has(o.op)
       if (!batched) await beat(clamp(o.t - last, 500, 3500))
       last = o.t
-      const starts = o.op === 'problem' || o.op === 'question' || o.op === 'idea'
+      // a picture card the Visualizer made (Plan 3 Task 2: ids v1, v2, …) is an agent's op: never typed, it joins the
+      // step of the line it came from, and its `uses` link comes with it
+      const picture = o.op === 'idea' && PICTURE_ID.test(o.id)
+      const starts = (o.op === 'problem' || o.op === 'question' || o.op === 'idea') && !picture
       if (starts) {
         const on = o.op === 'problem' ? 'P' : o.op === 'question' ? o.parent : o.on
         const target = session.state.nodes.has(on) ? on : 'P'
@@ -103,7 +110,7 @@ export async function playOps(session: BoardSession, all: readonly Op[], opts: P
       }
       if (starts || !stepped) session.beginStep()
       stepped = true
-      together = starts || batched
+      together = starts || batched || picture
       session.apply(o)
       if (o.op === 'question') opts.onTarget?.(o.id) // the new question is where writing goes on
     }

@@ -282,7 +282,8 @@ export class Agents {
       // awaited)
       const pictures = () => {
         if (card.op !== 'idea' || card.kind === 'answer') return
-        // a "draw …" card that has the board's own figure (the Pen placed it) is drawn: Claude is not asked
+        // a "draw …" card that asked for nothing but data has the board's own figure (the Pen placed it): Claude is
+        // not asked; anything more is Claude's to draw, the board's own figure the fallback (drawOps)
         if (card.kind === 'diagram' && this.session.state.nodes.get(card.id)?.fig) return
         this.picture({ role: card.kind === 'diagram' ? 'draw' : 'visual', id: card.id, step })
       }
@@ -639,7 +640,7 @@ export class Agents {
    *  queued only for a card that may lead (`mayLead`), and replaces one still queued (only the newest idea can lead,
    *  L889); a counterexample, check or short line written meanwhile leaves the queued one alone. A line the board has
    *  its own figure for gets it at once as its picture card (`builtinOps`: no call, online or not). Claude is asked
-   *  online only: offline the Pen's own figure stays */
+   *  online only: offline a drawing gets the board's own figure for what was asked, when one fits */
   private picture(job: PicJob): void {
     if (this.disposed || !this.active()) return
     if (job.role === 'visual') {
@@ -648,7 +649,11 @@ export class Agents {
       if (!mayLead(n)) return
       if (figOf(st, n)) return this.applyOps(builtinOps(st, job.id, this.now(), this.session.usedIds()), job.step)
     }
-    if (!this.online) return
+    if (!this.online) {
+      // offline a drawing is the board's own figure for what was asked, when one fits (else its words stay)
+      if (job.role === 'draw') this.applyOps(drawOps(null, this.session.state, job.id, this.now()), job.step)
+      return
+    }
     if (job.role === 'draw') {
       const at = this.picQueue.findIndex((p) => p.role === 'visual')
       this.picQueue.splice(at < 0 ? this.picQueue.length : at, 0, job)

@@ -25,7 +25,7 @@ import type { BoardNode, BoardState, Fig, FigEl, Op } from '../../shared/types'
 import { diagramDesc, diagramFig, figOf, sameAbout } from '../render/figof'
 import { trim } from '../pen/label'
 import { boardText, problemText, stillOpen } from './board'
-import { boardNumbers, figIssues, leadIdea, leakFree, normFig, worthDrawing } from './guards'
+import { boardNumbers, captionFree, figIssues, leadIdea, leakFree, normFig, worthDrawing } from './guards'
 import { tidyLabelsLint } from './figlint'
 import { DRAW_ASKED, DRAW_RULES, FIGFMT, OWN_WORDS } from './prompts'
 
@@ -119,11 +119,6 @@ export type FigCheck = { fig: Fig } | { reason: string }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 
-/** the text keeps only its sentences whose numbers are all on the board (leakFree covers the labels) */
-function captionFree(caption: string, have: Set<string>): string {
-  const parts = caption.match(/[^.!?]+[.!?]*\s*/g) ?? []
-  return parts.filter((s) => (s.match(/\d+/g) || []).every((x) => have.has(x))).join('').trim()
-}
 
 /**
  * A reply as a figure the board may show: a JSON object with a non-empty `els` list (w and h default to the

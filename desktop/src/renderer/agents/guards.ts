@@ -38,6 +38,12 @@ export function leakFree(fig: Fig, st: BoardState): Fig {
   return { ...fig, els: fig.els.filter((e) => e.t !== 'text' || (String(e.s).match(/\d+/g) || []).every((x) => have.has(x))) }
 }
 
+/** a caption (or any text) keeps only its sentences whose numbers are all in `have` (leakFree covers the labels) */
+export function captionFree(caption: string, have: Set<string>): string {
+  const parts = caption.match(/[^.!?]+[.!?]*\s*/g) ?? []
+  return parts.filter((s) => (s.match(/\d+/g) || []).every((x) => have.has(x))).join('').trim()
+}
+
 /** L277-278: labels over 32 characters move into the caption */
 export function normFig(f: Fig): Fig {
   if (!f || !Array.isArray(f.els)) return f

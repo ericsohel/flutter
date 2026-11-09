@@ -124,7 +124,7 @@ const aboutOf = (st: BoardState, about: unknown, ev: CoachEvent): string => byId
 
 /** L857 as the board now keeps pictures (Plan 3 Task 2): the card's own figure, else its picture card's (the
  *  Visualizer's ◫ card that `uses` it), else an old recording's live picture */
-function figOf(st: BoardState, n: BoardNode | undefined): Fig | null {
+function shownFig(st: BoardState, n: BoardNode | undefined): Fig | null {
   if (!n || !worthDrawing(n)) return null
   return n.fig ?? pictureOf(st, n.id)?.fig ?? st.liveFigs['i:' + n.id + ':' + (n.claim || n.text || '')] ?? null
 }
@@ -164,7 +164,7 @@ export function coachOps(reply: unknown, ev: CoachEvent, st: BoardState, t: numb
       const text = noteText(String(m.text ?? ''), st)
       if (!text) continue
       const tone = typeof m.tone === 'string' && TONES.includes(m.tone) ? m.tone : 'plain'
-      out.push(think(t, about, text, tone, m.picture === true ? figOf(st, st.nodes.get(about)) : null))
+      out.push(think(t, about, text, tone, m.picture === true ? shownFig(st, st.nodes.get(about)) : null))
       noted = true
     } else if (m.do === 'redpen') {
       const n = st.nodes.get(about)

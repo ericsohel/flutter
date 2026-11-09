@@ -5,7 +5,8 @@
  *    emptied. No kind chip, no `on "…"` label, no hint line: one slim line under the words says what the line lands
  *    as and where ("lands as ◇ example under How do I score a guess? · Enter ↵", sheet app/living/pen/words-states.png);
  *    it also carries the Pen's short words (Undone., put it back). "draw …" opens a side panel that sketches from the
- *    learner's words (the board's own figure for them, render/figof.ts: what the card will carry when placed);
+ *    learner's words (the board's own figure when they ask for nothing but data, render/figof.ts `placedFig`: what
+ *    the card will carry when placed; anything more is drawn by Claude once placed);
  *  - Enter places, Shift+Enter breaks the line, Tab inserts 4 spaces; ⌘/ asks Flutter for a hint;
  *  - code goes to the editor (ui/CodeBox.tsx): the Pen grows into it when a line reads as code (`looksLikeCode`) or
  *    on ⌘E, and code is placed only after a clean run (⌘⇧↵ places it anyway); Esc tucks it away under the Pen (one
@@ -32,7 +33,7 @@ import { columnEditor, setPenEditorOpen } from './columnControl'
 import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
 import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
-import { diagramFig } from '../render/figof'
+import { diagramDesc, placedFig } from '../render/figof'
 import { figHTML } from '../render/rich'
 import { pieceName, placedSource } from '../pen/editor'
 import { runOut, type EditorRun } from '../pen/runcode'
@@ -465,8 +466,9 @@ export function Pen({ session, ready, target, onTarget, agents, dock, onEditing,
   // "draw …": a side panel sketches the drawing from the learner's words (anything unclear stays blank)
   let side: React.ReactNode = null
   if (!code && k === 'diagram' && value.trim()) {
-    const desc = value.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i, '').trim()
-    const f = diagramFig(st, desc)
+    const desc = diagramDesc(value).trim()
+    // the figure the card will carry when placed: the board's own only when the words ask for nothing but data
+    const f = placedFig(st, desc)
     side = (
       <div className="side" id="drawp">
         <div className="lb">lands as</div>

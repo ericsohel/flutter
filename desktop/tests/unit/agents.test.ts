@@ -1039,23 +1039,46 @@ describe('Agents: the Visualizer and drawings', () => {
     agents.dispose()
   })
 
-  it('the board\'s own picture: a new card on the line\'s step at once; the same picture later updates in place on the new line\'s step, and undo gives the old one back', async () => {
+  it('taste sheet row 9: "draw [4,5,6,7,0,1,2] as heights" asks Claude; if Claude fails, or offline, the board\'s own array is the fallback', async () => {
+    const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
+    const d = await write('draw [4,5,6,7,0,1,2] as heights', 'diagram')
+    expect(s.state.nodes.get(d.id!)!.fig).toBeUndefined()
+    const draw = brain.calls.find((c) => c.role === 'draw')!
+    expect(draw.prompt).toContain('Draw: "[4,5,6,7,0,1,2] as heights".')
+    brain.fail(draw, 'timeout')
+    await settle()
+    expect(s.state.nodes.get(d.id!)!.fig).toMatchObject({ caption: '[4,5,6,7,0,1,2] as heights' })
+    agents.dispose()
+    const off = await setup({ available: false, reason: 'logged out' }, undefined, 'auto', 'auto', 'auto')
+    const o = await off.write('draw [4,5,6,7,0,1,2] as heights', 'diagram')
+    expect(off.brain.picCalls).toEqual([])
+    expect(off.s.state.nodes.get(o.id!)!.fig!.els.filter((e) => e.t === 'rect')).toHaveLength(7)
+    off.agents.dispose()
+  })
+
+  it('the board\'s own picture: a new card on the line\'s step at once; another kind is another card; the same kind redrawn updates in place on the new line\'s step, and undo gives the old one back', async () => {
     const { s, brain, agents, write } = await setup(undefined, undefined, 'auto', 'auto', 'manual')
     const ex = await write('nums = [3, 2, 4], target = 6 → [1, 2]', 'example')
-    const exStep = s.currentStep()
     expect(brain.calls.filter((c) => c.role === 'visual')).toEqual([]) // no call
     const card = pictureOf(s.state, ex.id!)!
-    expect(card.fig).toMatchObject({ kind: 'example', about: 'array 3 2 4' })
+    expect(card.fig).toMatchObject({ kind: 'example', about: 'example array 3 2 4' })
     expect(s.subject).toMatchObject({ id: card.id, cause: 'agent' }) // a new picture card is the change's subject
     const n = await write('keep a table of every number seen so far', 'observation')
     expect(brain.calls.filter((c) => c.role === 'visual')).toEqual([])
-    expect(s.state.nodes.get(card.id)!.fig!.kind).toBe('memo') // the same array: redrawn in place
-    expect(pictureCards(s.state)).toHaveLength(1)
-    expect(s.state.links).toContainEqual({ a: card.id, b: n.id, t: 'uses' })
-    expect(s.subject).toMatchObject({ id: card.id, cause: 'redraw' }) // the update is a change to that card
-    expect(s.currentStep()).toBeGreaterThan(exStep)
-    s.undo()
+    const memo = pictureOf(s.state, n.id!)!
+    expect(memo.fig!.kind).toBe('memo') // another kind of picture: another card
     expect(s.state.nodes.get(card.id)!.fig!.kind).toBe('example')
+    // the same array with another target: the example's picture is redrawn in place
+    const step = s.currentStep()
+    const ex2 = await write('nums = [3, 2, 4], target = 7 → [0, 2]', 'example')
+    expect(pictureCards(s.state)).toHaveLength(2)
+    expect(s.state.links).toContainEqual({ a: card.id, b: ex2.id, t: 'uses' })
+    expect(s.subject).toMatchObject({ id: card.id, cause: 'redraw' }) // the update is a change to that card
+    expect(s.currentStep()).toBeGreaterThan(step)
+    const was = JSON.stringify(s.state.nodes.get(card.id)!.fig)
+    s.undo()
+    expect(JSON.stringify(s.state.nodes.get(card.id)!.fig)).not.toBe(was)
+    expect(s.state.nodes.get(card.id)!.fig!.els.some((e) => e.t === 'path')).toBe(true) // the arc over [1, 2] again
     agents.dispose()
   })
 })

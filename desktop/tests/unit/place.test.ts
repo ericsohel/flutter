@@ -124,9 +124,14 @@ describe('place', () => {
   it('a diagram draws an array locally, and never crashes without one', () => {
     const s = fake(base)
     place(s, 'draw [3,2,4]', 'diagram', 'P')
-    expect((s.ops[1] as Extract<Op, { op: 'idea' }>).fig?.caption).toBe('[3,2,4]')
-    place(s, 'draw the idea', 'diagram', 'P')
+    const f = (s.ops[1] as Extract<Op, { op: 'idea' }>).fig
+    expect(f?.els.some((e) => e.t === 'rect')).toBe(true)
+    expect(f?.caption).toBeUndefined() // the array is its own caption
+    // more than the data: Claude draws it once placed (the board's own figure is only the fallback)
+    place(s, 'draw [4,5,6,7,0,1,2] as heights', 'diagram', 'P')
     expect((s.ops[2] as Extract<Op, { op: 'idea' }>).fig).toBeNull()
+    place(s, 'draw the idea', 'diagram', 'P')
+    expect((s.ops[3] as Extract<Op, { op: 'idea' }>).fig).toBeNull()
   })
 
   it('a missing target falls back to the problem; empty lines place nothing', () => {

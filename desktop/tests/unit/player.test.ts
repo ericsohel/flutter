@@ -99,8 +99,9 @@ describe('playOps', () => {
     const want = derive(replayOps(rec))
     const vis = (st: ReturnType<typeof derive>) => [...st.nodes.values()].filter((n) => n.vis).map((n) => n.id).sort()
     expect(vis(s.state)).toEqual(vis(want))
-    expect(want.nodes.size).toBe(19) // P, 5 questions, 13 ideas (closed questions fold theirs)
-    expect(s.state.nodes.size).toBe(19)
+    // P, 5 questions, 13 ideas and the example's picture card (closed questions fold theirs)
+    expect(want.nodes.size).toBe(20)
+    expect(s.state.nodes.size).toBe(20)
   })
 })
 
@@ -171,5 +172,22 @@ describe('BoardSession.openEphemeral', () => {
     expect(calls).toEqual([])
     await s.open('b')
     expect(s.ephemeral).toBe(false)
+  })
+})
+
+describe('a picture card in a recording (Plan 3 Task 2)', () => {
+  it('is never typed: it joins the step of the line it came from, with its uses link', async () => {
+    const s = new BoardSession(store)
+    await s.open('pc')
+    const typed: string[] = []
+    const rec = twoSum.ops as unknown as Op[]
+    await playOps(s, rec, { speed: 1e6, signal: new AbortController().signal, type: async (t) => { typed.push(t) }, clear: () => {}, sleep: async () => {} })
+    expect(typed).not.toContain('Your example, drawn.')
+    expect(s.state.links).toContainEqual({ a: 'v1', b: 'e1', t: 'uses' })
+    // undoing the example takes its picture card with it
+    let before = false
+    while (s.state.nodes.has('e1')) { before = s.state.nodes.has('v1'); s.undo() }
+    expect(before).toBe(true) // the picture card was there until the example's own step was undone
+    expect(s.state.nodes.has('v1')).toBe(false)
   })
 })

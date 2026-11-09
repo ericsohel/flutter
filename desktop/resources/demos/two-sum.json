@@ -34,7 +34,17 @@
    "on": "q1",
    "kind": "example",
    "text": "nums = [2,7,11,15], target = 9 → [0,1]",
+   "fig": null
+  },
+  {
+   "t": 5600,
+   "op": "idea",
+   "id": "v1",
+   "on": "q1",
+   "kind": "diagram",
+   "text": "Your example, drawn.",
    "fig": {
+    "kind": "example",
     "w": 140,
     "h": 82,
     "els": [
@@ -146,8 +156,17 @@
       "anchor": "middle",
       "italic": 1
      }
-    ]
+    ],
+    "caption": "Your example, drawn.",
+    "about": "example array 2 7 11 15"
    }
+  },
+  {
+   "t": 5600,
+   "op": "rel",
+   "a": "v1",
+   "b": "e1",
+   "t2": "uses"
   },
   {
    "t": 5700,
