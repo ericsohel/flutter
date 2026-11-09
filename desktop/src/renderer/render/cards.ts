@@ -60,12 +60,63 @@ function ideasOf(st: BoardState): Map<string, BoardNode[]> {
 }
 
 /** everything markup() reads from a node (and its question's ideas) */
-function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean): string {
+function contentKey(n: BoardNode, st: BoardState, ideas: BoardNode[], running: boolean, versOpen: boolean): string {
   const shape = n.type === 'q' && n.open !== false && ideas.length >= 2 ? n.shape ?? localShape(n, ideas, st.links) : ''
   return JSON.stringify([
     n.type, n.kind, n.text, n.src, n.out, n.err, n.open, n.claim, n.folded?.length, n.sig, n.struck, n.refuted, n.corrected, n.fig,
-    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running
+    n.shapeMine, shape, n.type === 'q' && st.phase === 'back', running, n.versions, versOpen && n.versions?.length
   ])
+}
+
+const KW = new Set((
+  'def return if elif else for while in not and or is None True False class import from as with try except finally raise ' +
+  'lambda yield pass break continue global nonlocal assert del async await function const let var new this typeof ' +
+  'instanceof null undefined true false of switch case default do'
+).split(' '))
+
+/** one line of code, highlighted as the gallery mockups do (lantern.html L1150, c-kw / c-num / c-cm): keywords,
+ *  numbers and a trailing comment; strings stay plain ink */
+export function hlLine(line: string): string {
+  let out = ''
+  let i = 0
+  while (i < line.length) {
+    const c = line[i]
+    if (c === '#' || (c === '/' && line[i + 1] === '/')) {
+      out += '<i class="c-cm">' + esc(line.slice(i)) + '</i>'
+      break
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1
+      while (j < line.length && line[j] !== c) j += line[j] === '\\' ? 2 : 1
+      out += esc(line.slice(i, j + 1))
+      i = j + 1
+      continue
+    }
+    const m = /^[A-Za-z_$][\w$]*|^\d+(?:\.\d+)?/.exec(line.slice(i))
+    if (m) {
+      const w = m[0]
+      out += /^\d/.test(w) ? '<b class="c-num">' + w + '</b>' : KW.has(w) ? '<b class="c-kw">' + w + '</b>' : esc(w)
+      i += w.length
+      continue
+    }
+    out += esc(c)
+    i++
+  }
+  return out
+}
+
+/** `1 earlier version`, `N earlier versions` */
+export const versionsLabel = (n: number): string => n + (n === 1 ? ' earlier version' : ' earlier versions')
+
+/** a code card's earlier versions, opened inside it: each one's number, first line and how its run ended */
+function versionsHTML(n: BoardNode, st: BoardState): string {
+  return '<div class="vlist">' + (n.versions ?? []).map((id, i) => {
+    const v = st.nodes.get(id)
+    if (!v || v.src == null) return ''
+    const first = v.src.split('\n').find((l) => l.trim()) ?? ''
+    const out = v.out == null ? 'not run' : (v.out.split('\n').filter(Boolean).pop() ?? '')
+    return '<div class="v"><span class="vn">v' + (i + 1) + '</span><code>' + hlLine(first) + '</code><span class="vo' + (v.err ? ' err' : '') + '">' + esc(out) + '</span></div>'
+  }).join('') + '</div>'
 }
 
 function sigHTML(ch: string | undefined): string {
@@ -74,7 +125,7 @@ function sigHTML(ch: string | undefined): string {
 
 /** the element's markup and classes (a port of the prototype's problem / question / idea). A code card has its
  *  `▶ run` link and its output line (empty until it ran; `running…` while it runs, the link waiting) */
-export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false): { cls: string; html: string } {
+export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running = false, versOpen = false): { cls: string; html: string } {
   if (n.type === 'P') {
     return {
       cls: 'problem',
@@ -104,8 +155,11 @@ export function markup(n: BoardNode, st: BoardState, ideas: BoardNode[], running
   const text = n.text ?? ''
   const code = n.src != null
   const body = code
-    ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (esc(l) || ' ') + '</span>').join('') + '</pre>' +
-      '<div class="acts"><button type="button" class="run"' + (running ? ' disabled' : '') + '>▶ run</button></div>' +
+    ? '<pre>' + n.src!.split('\n').map((l) => '<span>' + (hlLine(l) || ' ') + '</span>').join('') + '</pre>' +
+      '<div class="acts"><button type="button" class="run"' + (running ? ' disabled' : '') + '>▶ run</button>' +
+      '<button type="button" class="edit">edit</button>' +
+      (n.versions?.length ? '<button type="button" class="vers' + (versOpen ? ' open' : '') + '">' + versionsLabel(n.versions.length) + '</button>' : '') +
+      '</div>' + (versOpen && n.versions?.length ? versionsHTML(n, st) : '') +
       '<div class="out' + (n.err && !running ? ' err' : '') + '">' + esc(running ? RUNNING : n.out != null ? shownOut(n.out) : '') + '</div>'
     : kind === 'diagram' ? '' : '<div class="tx" dir="auto">' + rich(text) + '</div>'
   const fig = n.fig
@@ -139,6 +193,8 @@ export class BoardView {
   private runningIds: ReadonlySet<string> = new Set()
   /** the state last rendered (a run's mark re-renders from it) */
   private last: BoardState | null = null
+  /** the code cards whose earlier versions are open */
+  private versOpen = new Set<string>()
 
   constructor(private root: HTMLElement) {
     this.ro = new ResizeObserver((entries) => {
@@ -179,11 +235,12 @@ export class BoardView {
       }
       const ks = ideas.get(id) ?? []
       const run = this.runningIds.has(id)
-      const key = contentKey(n, st, ks, run)
+      const vo = this.versOpen.has(id)
+      const key = contentKey(n, st, ks, run, vo)
       if (key !== c.key) {
         c.key = key
         touched.push(c)
-        const m = markup(n, st, ks, run)
+        const m = markup(n, st, ks, run, vo)
         c.mcls = m.cls
         if (m.html !== c.html) {
           c.el.innerHTML = m.html
@@ -251,6 +308,13 @@ export class BoardView {
    *  when the output lands) */
   setRunning(ids: ReadonlySet<string>): void {
     this.runningIds = new Set(ids)
+    if (this.last) this.render(this.last)
+  }
+
+  /** open a code card's earlier versions inside it, or fold them again (content: the card is measured again) */
+  toggleVersions(id: string): void {
+    if (this.versOpen.has(id)) this.versOpen.delete(id)
+    else this.versOpen.add(id)
     if (this.last) this.render(this.last)
   }
 

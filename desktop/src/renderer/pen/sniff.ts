@@ -80,3 +80,21 @@ export function localPlace(text: string, on: string, state: BoardState): string 
   }
   return best
 }
+
+/** a first line that reads as code the moment it is typed (stricter than `isCode`: "for example" is words) */
+const CODE_LINE =
+  /^(?:(?:async\s+)?def \w|class \w+\s*[:(]|import \w|from [\w.]+ import |@\w|print\(|function[\s*]|(?:const|let|var) \w+\s*=|console\.\w|for \w+(?:\s*,\s*\w+)* in .*:|while .*:\s*$|if .*:\s*$)/
+
+/** the Pen grows into the code editor (Plan 3 Task 4a): the line starts as code, or a line of a pasted block does */
+export function looksLikeCode(s: string): boolean {
+  const lines = s.split('\n').map((l) => l.trim()).filter(Boolean)
+  if (!lines.length) return false
+  return CODE_LINE.test(lines[0]) || (lines.length > 1 && lines.some((l) => CODE_LINE.test(l) || /^return\b/.test(l)))
+}
+
+/** the kind of a line of words (code goes to the editor): line breaks read as spaces, and a line `sniff` would call
+ *  code but `looksLikeCode` does not ("for each guess…") is an observation */
+export function wordsKind(s: string, hasProblem: boolean): PenKind {
+  const k = sniff(s.replace(/\s*\n\s*/g, ' '), hasProblem)
+  return k === 'attempt' ? 'observation' : k
+}

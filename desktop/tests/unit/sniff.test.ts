@@ -84,3 +84,20 @@ describe('localPlace', () => {
     expect(localPlace('store original indices before sorting', 'q2', st)).toBe('q2')
   })
 })
+
+describe('the editor trigger (Plan 3 Task 4a)', () => {
+  it('a line that starts as code opens the editor; words that only look like it do not', async () => {
+    const { looksLikeCode, wordsKind } = await import('../../src/renderer/pen/sniff')
+    for (const s of ['def f(a):', 'def score(', 'import math', 'for k in range(3):', 'const x = 1', 'function f() {}', 'print(1)', 'class A:',
+      '# a comment\nfor x in a:\n    print(x)', 'x = 1\nreturn x'])
+      expect(looksLikeCode(s), s).toBe(true)
+    for (const s of ['for example the sum grows', 'while I think about it', 'return to the first case', 'if it grows, then what',
+      'line 1\nline 2', '', 'definitely'])
+      expect(looksLikeCode(s), s).toBe(false)
+    // words with line breaks read as words; "for each …" is an observation, never code
+    expect(wordsKind('greens first\nthen yellows', true)).toBe('observation')
+    expect(wordsKind('for each guess, look at greens', true)).toBe('observation')
+    expect(wordsKind('what then?\n', true)).toBe('question')
+    expect(wordsKind('x', false)).toBe('problem')
+  })
+})

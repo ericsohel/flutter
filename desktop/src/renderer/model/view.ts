@@ -189,6 +189,8 @@ export class BoardStage {
   onPick: ((id: string) => void) | null = null
   /** a code card's `▶ run` was clicked */
   onRun: ((id: string) => void) | null = null
+  /** a code card's `edit` was clicked (the Pen opens it in the editor) */
+  onEdit: ((id: string) => void) | null = null
 
   /** ring the Pen's target */
   select(id: string | null): void {
@@ -409,6 +411,14 @@ export class BoardStage {
       const run = t.closest?.('button.run') as HTMLButtonElement | null
       if (run) {
         if (id && !run.disabled) this.onRun?.(id)
+        return
+      }
+      if (id && t.closest?.('button.edit')) return void this.onEdit?.(id)
+      // `N earlier versions` opens the earlier versions inside the card, or folds them again
+      if (id && t.closest?.('button.vers')) {
+        this.view.toggleVersions(id)
+        this.linksDirty = true
+        this.needLayout = true
         return
       }
       if (t.closest?.('button, a')) return

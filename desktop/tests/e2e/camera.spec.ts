@@ -354,10 +354,10 @@ test('the camera after every change: every row of the transition table, then Eri
   let ran = ''
   const codeIds = () => page.locator('.n.card.code').evaluateAll((es) => es.map((e) => (e as HTMLElement).dataset.id!))
   const codeCards = await codeIds()
-  await row('write a code attempt (⌘↵ places it)', 'any', async () => {
+  await row('write a code attempt (⌘⇧↵ places it unrun)', 'any', async () => {
     await page.locator('#pen').click()
     await page.locator('#pen').fill('for k in range(3):\n    print(k * k)')
-    await page.keyboard.press('Meta+Enter')
+    await page.keyboard.press('Meta+Shift+Enter') // the editor places it unrun (Plan 3 Task 4a)
     await expect(page.locator('.n.card.code')).toHaveCount(codeCards.length + 1)
     ran = (await codeIds()).find((id) => !codeCards.includes(id))!
   })
@@ -368,6 +368,22 @@ test('the camera after every change: every row of the transition table, then Eri
   })
   expect.soft(await page.locator(`.n[data-id="${ran}"]`).evaluate((e) => e.getBoundingClientRect().height), 'the output made the card taller').toBeGreaterThan(ranH + 20)
   expect.soft(await page.evaluate(() => window.__test!.camera().subject), 'the code card is the subject').toBe(ran)
+
+  // the editor (Plan 3 Task 4a): opening it grows the Pen (the dock's keep-out), which never moves the camera by
+  // itself; a code version is a new card where the old one was (the old one folds behind it): the subject, in view
+  await row('open the editor on a code card (edit): the Pen grows, no camera move', 'still', async () => {
+    await page.locator(`.n[data-id="${ran}"] button.edit`).click()
+    await expect(page.locator('.codebox')).toBeVisible()
+  }, false)
+  await row('a code version: a clean run places it and the old one folds behind it (a new card)', 'any', async () => {
+    await page.keyboard.press('Meta+End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('print(9)')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(page.locator(`.n[data-id="${ran}"]`)).toHaveCount(0, { timeout: 10000 })
+  })
+  expect.soft(await page.locator('.n.card.code button.vers').first().textContent(), 'the new version folds 1 earlier').toBe('1 earlier version')
 
   // write on the problem
   await page.locator('.n[data-id="P"]').click()

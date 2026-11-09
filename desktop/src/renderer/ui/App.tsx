@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BoardMeta } from '../../shared/api'
 import type { Op } from '../../shared/types'
 import { BoardSession, BoardStage, type SaveIssue, type SaveState } from '../model/session'
-import { Pen, clearPen, typeInto, validTarget } from './Pen'
+import { Pen, clearPen, editCode, typeInto, validTarget } from './Pen'
 import { TopBar, type DemoState } from './TopBar'
 import { Gate, playOps } from '../replay/player'
 import { PerfOverlay } from './PerfOverlay'
@@ -59,6 +59,8 @@ export function App() {
     const runs = new CodeRuns(session, window.flutter)
     const offRunning = runs.onRunning((ids) => stage.running(ids))
     stage.onRun = (id) => { runs.run(id) }
+    // a code card's `edit`: the Pen opens it in the editor (a clean run places a new version)
+    stage.onEdit = (id) => editCode(id)
     setStage(stage)
     setAgents(agents)
     // typing or touching the board: Resting ends, the idle clock starts again

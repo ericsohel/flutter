@@ -19,12 +19,12 @@ async function write(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text, { delay: 4 })
   await page.keyboard.press('Enter')
 }
-/** a code attempt: the whole source into the Pen, then ⌘↵ places it; its card id */
+/** a code attempt: the whole source into the Pen (it grows into the editor), then ⌘⇧↵ places it unrun; its card id */
 async function code(page: Page, src: string): Promise<string> {
   const before = await page.locator('.n.card.code').count()
   await page.locator('#pen').click()
   await page.locator('#pen').fill(src)
-  await page.keyboard.press('Meta+Enter')
+  await page.keyboard.press('Meta+Shift+Enter') // the editor places it unrun (Plan 3 Task 4a)
   await expect(page.locator('.n.card.code')).toHaveCount(before + 1)
   return (await page.locator('.n.card.code').last().getAttribute('data-id'))!
 }

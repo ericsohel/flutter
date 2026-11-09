@@ -120,6 +120,10 @@ body {
 
 /* ---------- the board (ported from app/lantern/lantern.html) ---------- */
 :root {
+  /* code colours, from the gallery mockups (lantern.html L170: c-kw / c-num / c-cm) */
+  --c-kw: var(--ink);
+  --c-num: var(--ink2);
+  --c-cm: var(--ink3);
   --codebg: rgba(27, 25, 22, 0.035);
   --fog: 214, 207, 193;
 }
@@ -168,6 +172,16 @@ body {
 .card .acts button:disabled { cursor: default; color: var(--ink3); text-decoration-color: var(--rule); }
 .card .out { font: 400 12.5px/1.5 var(--mono); color: var(--ink2); margin-top: 4px; white-space: pre-wrap; max-width: 320px; }
 .card .out.err { color: var(--red); }
+.c-kw { font-weight: 500; color: var(--c-kw); }
+.c-num { font-weight: 400; color: var(--c-num); }
+.c-cm { font-style: normal; color: var(--c-cm); }
+.card .acts button.vers { text-decoration-style: dotted; }
+.card .vlist { margin-top: 6px; border-left: 1px dotted var(--rule); padding-left: 10px; }
+.card .vlist .v { display: flex; gap: 8px; align-items: baseline; font: 400 12px/1.6 var(--mono); color: var(--ink3); white-space: nowrap; overflow: hidden; }
+.card .vlist .vn { font: italic 12px var(--serif); }
+.card .vlist code { font: inherit; overflow: hidden; text-overflow: ellipsis; }
+.card .vlist .vo { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+.card .vlist .vo.err { color: var(--red); }
 .card.answer .tx { font-weight: 500; }
 .card.answer { border-left: 2px solid var(--ink); padding-left: 10px; }
 .card.counter .g { color: var(--red); }
@@ -218,19 +232,61 @@ svg.ink circle.dot { fill: currentColor; stroke: none; animation: ink 1.2s ease;
 .savemark { position: fixed; z-index: 6; top: 18px; right: 18px; font: 400 12px var(--sans); color: var(--red); pointer-events: none; }
 .savemark::before { content: '●'; margin-right: 6px; font-size: 8px; vertical-align: 1px; }
 /* the Pen: one line when empty, grows to at most 180 px */
-.penwrap { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: min(600px, calc(100% - 32px)); }
-.pen { display: flex; gap: 10px; align-items: flex-end; background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 12px; }
+.penwrap { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: min(600px, calc(100% - 32px)); transition: width 0.35s ease; }
+/* the Pen grows into the code editor (Plan 3 Task 4a, app/living/pen/pen-states.png) in one widening */
+.penwrap.wide { width: min(980px, calc(100% - 32px)); }
+@media (prefers-reduced-motion: reduce) { .penwrap { transition: none; } }
+.pen { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; }
 .pen:focus-within { border-color: var(--ink3); }
+.pen .pbody { display: flex; padding: 8px 12px; min-width: 0; }
+.pen .pbody[hidden] { display: none; }
 .pen textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink); font: 400 16px/1.45 var(--serif); height: 22px; max-height: 180px; padding: 0; margin: 0; tab-size: 4; overflow-y: auto; }
-.pen textarea.code { font: 400 14px/1.55 var(--mono); }
 .pen textarea::placeholder { color: var(--ink3); }
-.pen .meta { display: flex; gap: 10px; align-items: baseline; flex: none; font: 400 12px var(--sans); color: var(--ink3); }
-.pen .meta button { all: unset; cursor: pointer; font: 500 10.5px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink2); border-bottom: 1px solid var(--rule); }
-.pen .meta button:focus-visible { color: var(--ink); border-color: var(--ink); }
-.pen .meta #on { max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hint { font: 400 12px var(--sans); color: var(--ink3); text-align: center; margin-top: 6px; min-height: 15px; }
-.hint button { all: unset; cursor: pointer; color: var(--ink2); text-decoration: underline 1px; text-underline-offset: 3px; }
-@media (max-width: 640px) { .pen .meta #on { display: none; } }
+/* the slim line under the words: what the line lands as, and where (app/living/pen/words-states.png) */
+.pen .foot { grid-column: 1 / -1; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; border-top: 1px solid var(--rule); padding: 5px 12px; font: 400 12px var(--sans); color: var(--ink3); min-width: 0; }
+.pen .foot .k { font: 500 10.5px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink2); }
+.pen .foot .r { font: 500 10.5px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--red); }
+.pen .foot .q { font: italic 13px var(--serif); color: var(--ink2); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pen .foot .m { font: 400 11.5px var(--mono); color: var(--ink); max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pen .foot .say { color: var(--ink3); }
+.pen .foot button.back { all: unset; cursor: pointer; color: var(--ink2); text-decoration: underline 1px; text-underline-offset: 3px; }
+.pen .foot .ent { all: unset; cursor: pointer; margin-left: auto; font: 500 11px var(--sans); color: var(--ink); border: 1px solid var(--ink); border-radius: 3px; padding: 1px 7px; }
+/* side panels: the run for code, the sketch for "draw …" (never one for words) */
+.pen .lb { font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); margin-bottom: 6px; }
+.pen.with-side { grid-template-columns: minmax(0, 1fr) 260px; }
+.pen #drawp { border-left: 1px solid var(--rule); padding: 10px 14px 12px; min-width: 0; }
+.pen #drawp .card { max-width: 230px; box-shadow: none; animation: none; }
+/* the editor's box: a slim bar, the code, the run panel on the right */
+.codebox { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-width: 0; }
+.codebox .bar { grid-column: 1 / -1; display: flex; gap: 12px; align-items: baseline; padding: 7px 14px; border-bottom: 1px solid var(--rule); font: 500 10px var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink3); }
+.codebox .bar .piece { font: 400 13px var(--mono); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.codebox .bar .ver { font: italic 13px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink2); }
+.codebox .bar .on { margin-left: auto; letter-spacing: 0; text-transform: none; font: 400 12px var(--sans); color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
+.codebox .cm-host { min-width: 0; }
+.codebox .cm-host .cm-editor { min-height: 96px; max-height: min(46vh, 420px); }
+.codebox .side { border-left: 1px solid var(--rule); padding: 10px 14px 12px; min-width: 0; max-height: min(46vh, 420px); overflow-y: auto; }
+.codebox .side .st { font: 400 12px/1.5 var(--sans); color: var(--ink3); margin-bottom: 4px; }
+.codebox .side pre.out { margin: 0 0 6px; font: 400 12.5px/1.5 var(--mono); color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.codebox .side .err { font: 400 12.5px/1.5 var(--mono); color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
+.codebox .side .stale { opacity: 0.55; }
+.codebox .checks { margin-top: 8px; }
+.codebox .chk { font: 400 12px/1.7 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.codebox .chk.no { color: var(--red); }
+.codebox .chk .from { margin-left: 8px; font: italic 12px var(--serif); color: var(--ink3); }
+.codebox .put { all: unset; cursor: pointer; display: inline-block; margin-top: 10px; font: 500 11.5px var(--sans); color: var(--ink); border: 1px solid var(--ink); border-radius: 3px; padding: 3px 9px; }
+.codebox .keys { margin-top: 8px; font: 400 11.5px var(--sans); color: var(--ink3); }
+@media (max-width: 760px) {
+  .codebox { grid-template-columns: minmax(0, 1fr); }
+  .codebox .side { border-left: 0; border-top: 1px solid var(--rule); max-height: 30vh; }
+  .pen.with-side { grid-template-columns: minmax(0, 1fr); }
+  .pen #drawp { border-left: 0; border-top: 1px solid var(--rule); }
+}
+/* the editor tucked away under the Pen: one line, a click opens it again where it was */
+.tucked { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 0; align-items: baseline; width: 100%; margin-top: 6px; padding: 5px 12px; border: 1px dashed var(--rule); border-radius: 4px; background: var(--paper); font: 400 12px var(--sans); color: var(--ink3); }
+.tucked b { font: 400 12.5px var(--mono); color: var(--ink); }
+.tucked .r { color: var(--red); }
+.tucked .open { margin-left: auto; color: var(--ink2); }
+.tucked:hover .open, .tucked:focus-visible .open { color: var(--ink); }
 
 /* ---------- the top bar ---------- */
 .topbar { position: fixed; z-index: 6; top: 0; left: 0; right: 0; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 10px; font: 400 13px var(--sans); color: var(--ink2); pointer-events: none; }

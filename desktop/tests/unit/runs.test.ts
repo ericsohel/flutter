@@ -181,13 +181,41 @@ describe('a code card\'s markup', () => {
   ])
   const m = (id: string, running = false) => markup(st.nodes.get(id)!, st, [], running).html
   it('has the ▶ run link and an empty output line', () => {
-    expect(m('a1')).toContain('<div class="acts"><button type="button" class="run">▶ run</button></div><div class="out"></div>')
+    expect(m('a1')).toContain('<div class="acts"><button type="button" class="run">▶ run</button><button type="button" class="edit">edit</button></div><div class="out"></div>')
+    // highlighted as the gallery mockups (c-kw / c-num / c-cm): one span per line still
+    expect(m('a1')).toContain('<pre><span>print(<b class="c-num">1</b>)</span><span>print(<b class="c-num">2</b>)</span></pre>')
     expect(m('o1')).not.toContain('class="run"')
   })
   it('shows running… while it runs (the link waits)', () => {
-    expect(m('a2', true)).toContain('<button type="button" class="run" disabled>▶ run</button></div><div class="out">running…</div>')
+    expect(m('a2', true)).toContain('<button type="button" class="run" disabled>▶ run</button><button type="button" class="edit">edit</button></div><div class="out">running…</div>')
   })
   it('an error is red', () => {
     expect(m('a2')).toContain('<div class="out err">NameError: name &#39;y&#39; is not defined</div>')
+  })
+})
+
+describe('code highlighting and versions on the card (Plan 3 Task 4a)', () => {
+  it('keywords, numbers and a comment take their tokens; strings stay plain', async () => {
+    const { hlLine, versionsLabel } = await import('../../src/renderer/render/cards')
+    expect(hlLine("def f(a): return a + 1  # one more")).toBe('<b class="c-kw">def</b> f(a): <b class="c-kw">return</b> a + <b class="c-num">1</b>  <i class="c-cm"># one more</i>')
+    expect(hlLine("s = 'def # not a comment' if x else 2")).toBe('s = &#39;def # not a comment&#39; <b class="c-kw">if</b> x <b class="c-kw">else</b> <b class="c-num">2</b>')
+    expect(hlLine('a < b && c // why')).toBe('a &lt; b &amp;&amp; c <i class="c-cm">// why</i>')
+    expect(versionsLabel(1)).toBe('1 earlier version')
+    expect(versionsLabel(3)).toBe('3 earlier versions')
+  })
+  it('a card with earlier versions offers them, and shows them one line each when open', () => {
+    const st = derive([
+      { t: 1, op: 'problem', text: 'p' },
+      { t: 2, op: 'idea', id: 'a1', on: 'P', kind: 'attempt', text: 'def f(a):\n    return b' },
+      { t: 2, op: 'out', id: 'a1', out: "NameError: name 'b' is not defined", err: true },
+      { t: 3, op: 'idea', id: 'a2', on: 'P', kind: 'attempt', text: 'def f(a):\n    return a' },
+      { t: 3, op: 'rel', a: 'a2', b: 'a1', t2: 'corrects' }
+    ])
+    const n = st.nodes.get('a2')!
+    expect(markup(n, st, []).html).toContain('<button type="button" class="vers">1 earlier version</button>')
+    expect(markup(n, st, []).html).not.toContain('vlist')
+    const open = markup(n, st, [], false, true).html
+    expect(open).toContain('<button type="button" class="vers open">1 earlier version</button>')
+    expect(open).toContain('<div class="vlist"><div class="v"><span class="vn">v1</span><code><b class="c-kw">def</b> f(a):</code><span class="vo err">NameError: name &#39;b&#39; is not defined</span></div></div>')
   })
 })

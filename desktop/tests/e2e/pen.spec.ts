@@ -50,20 +50,16 @@ async function write(page: Page, text: string): Promise<void> {
 
 test('the Pen places a problem, then a question that becomes the target; Edit › Undo / Redo (⌘Z / ⇧⌘Z) undo and redo the step', async () => {
   const { app, page, errors, close } = await launch()
-  await expect(page.locator('#kind')).toHaveText('problem')
-
   await write(page, 'Two sum: find two numbers in an array that add up to a target')
   await expect(page.locator('.n.problem')).toHaveCount(1)
   await expect(page.locator('.n.problem .tx')).toHaveText('Two sum: find two numbers in an array that add up to a target')
   await expect(pen(page)).toHaveValue('')
-  await expect(page.locator('#on')).toHaveText('on the problem')
 
   await write(page, 'what am i asked?')
   const q = page.locator('.n.q')
   await expect(q).toHaveCount(1)
   await expect(q.locator('.qt')).toHaveText('What am I asked?')
   await expect(q).toHaveClass(/\bsel\b/)
-  await expect(page.locator('#on')).toHaveText('on “What am I asked?”')
   const qid = await q.getAttribute('data-id')
 
   // the camera shows the new card, outside the keep-out zones
@@ -75,12 +71,11 @@ test('the Pen places a problem, then a question that becomes the target; Edit �
   await expect(pen(page)).toBeFocused()
   await menu(app, 'undo')
   await expect(page.locator('.n.q')).toHaveCount(0)
-  await expect(page.locator('#on')).toHaveText('on the problem')
-  await expect(page.locator('#hint')).toContainText('Undone.')
+  await expect(page.locator('#lands')).toContainText('Undone.')
   await expect(pen(page)).toHaveValue('')
   await menu(app, 'redo')
   await expect(page.locator('.n.q')).toHaveCount(1)
-  await expect(page.locator('#hint')).toHaveText('Redone.')
+  await expect(page.locator('#lands')).toHaveText('Redone.')
 
   // the Pen does not have focus: the board's undo too
   await pen(page).evaluate((e) => (e as HTMLElement).blur())
@@ -124,25 +119,21 @@ test('⌘Z while the Pen has text undoes the text, not the board (native keys an
   await close()
 })
 
-test('the Pen: the chip cycles, Shift+Enter breaks a line, code takes Enter and ⌘Enter places, Tab indents, height stays calm', async () => {
+test('the Pen: Shift+Enter breaks a line of words (still words), Tab indents, height stays calm; code grows it into the editor', async () => {
   const { page, errors, close } = await launch()
   await write(page, 'a problem')
   const h0 = await penHeight(page)
   expect(h0).toBeLessThanOrEqual(30)
 
-  // the kind chip follows the line and cycles on click
+  // the kind follows the line (said on the slim line, never chosen by a chip)
   await pen(page).click()
-  await page.keyboard.type('the sum grows')
-  await expect(page.locator('#kind')).toHaveText('observation')
-  await page.locator('#kind').click()
-  await expect(page.locator('#kind')).toHaveText('conjecture')
-  await pen(page).click()
+  await page.keyboard.type('maybe the sum grows')
+  await expect(page.locator('#lands')).toContainText('lands as △ conjecture under the problem')
   await page.keyboard.press('Enter')
   await expect(page.locator('.n.card.conjecture')).toHaveCount(1)
-  await expect(page.locator('.n.card.conjecture .tx')).toHaveText('The sum grows')
+  await expect(page.locator('.n.card.conjecture .tx')).toHaveText('Maybe the sum grows')
 
-  // Shift+Enter makes a new line (more than one line reads as code, as in the prototype); the Pen grows, at most
-  // 180 px; after placing it is one line again
+  // Shift+Enter makes a new line; the lines stay words; the Pen grows, at most 180 px; after placing it is one line
   await pen(page).click()
   for (let i = 0; i < 12; i++) {
     await page.keyboard.type('line ' + i)
@@ -151,12 +142,13 @@ test('the Pen: the chip cycles, Shift+Enter breaks a line, code takes Enter and 
   await page.keyboard.type('end')
   expect(await penHeight(page)).toBeGreaterThan(h0)
   expect(await penHeight(page)).toBeLessThanOrEqual(180)
-  await expect(page.locator('#kind')).toHaveText('attempt')
-  await page.keyboard.press('Meta+Enter')
+  await expect(page.locator('.penwrap')).toHaveAttribute('data-mode', 'words')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.n.card.observation')).toHaveCount(1)
   await expect(pen(page)).toHaveValue('')
   expect(await penHeight(page)).toBe(h0)
 
-  // emptied by hand: one line again, never tall
+  // emptied by hand: one line again, never tall; Tab inserts 4 spaces
   await page.keyboard.type('abc')
   await page.keyboard.press('Shift+Enter')
   await page.keyboard.type('def')
@@ -164,22 +156,20 @@ test('the Pen: the chip cycles, Shift+Enter breaks a line, code takes Enter and 
   await page.keyboard.press('Meta+a')
   await page.keyboard.press('Backspace')
   expect(await penHeight(page)).toBe(h0)
+  await page.keyboard.press('Tab')
+  await expect(pen(page)).toHaveValue('    ')
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('Backspace')
 
-  // code: Enter makes a new line (indented after a colon), Tab inserts 4 spaces, ⌘Enter places it
+  // code: the Pen grows into the editor (its keys: tests/e2e/code.spec.ts); ⌘⇧↵ places it, and the Pen is one line
   await page.keyboard.type('def f(a):')
-  await expect(page.locator('#kind')).toHaveText('attempt')
-  await expect(pen(page)).toHaveClass(/\bcode\b/)
+  await expect(page.locator('.penwrap')).toHaveAttribute('data-mode', 'code')
   await page.keyboard.press('Enter')
   await page.keyboard.type('return a')
-  await expect(pen(page)).toHaveValue('def f(a):\n    return a')
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Tab')
-  await page.keyboard.type('# x')
-  await expect(pen(page)).toHaveValue('def f(a):\n    return a\n        # x')
-  await expect(page.locator('.n.card.attempt')).toHaveCount(1) // only the lines placed above
-  await page.keyboard.press('Meta+Enter')
-  await expect(page.locator('.n.card.attempt.code')).toHaveCount(2)
-  await expect(page.locator('.n.card.attempt.code pre').last()).toHaveText(/def f\(a\):\s*return a\s*# x/)
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect(page.locator('.n.card.attempt.code')).toHaveCount(1)
+  await expect(page.locator('.n.card.attempt.code pre')).toHaveText(/def f\(a\):\s*return a/)
+  await expect(page.locator('.penwrap')).toHaveAttribute('data-mode', 'words')
   await expect(pen(page)).toHaveValue('')
   expect(await penHeight(page)).toBe(h0)
 
@@ -194,7 +184,7 @@ test('typeInto types into the Pen (the replay hook) and can be cancelled', async
   await page.evaluate(() => (window as any).__test.typeInto('what is x?', 'question'))
   expect(Date.now() - t0).toBeGreaterThan(10 * 22 + 450 - 50)
   await expect(pen(page)).toHaveValue('what is x?')
-  await expect(page.locator('#kind')).toHaveText('question')
+  await expect(page.locator('#lands')).toContainText('opens ○ a new question from the problem')
   const cancelled = await page.evaluate(async () => {
     const ac = new AbortController()
     const p = (window as any).__test.typeInto('a long line that will be cancelled part way through', 'observation', ac.signal)
@@ -271,27 +261,25 @@ test('a card written after an undo gets a new id, and the camera treats it as ne
   await close()
 })
 
-test('switching boards resets the Pen: the draft, a chosen kind and the hint do not carry over', async () => {
+test('switching boards resets the Pen: the draft and its words do not carry over', async () => {
   const { app, page, errors, close } = await launch()
   await write(page, 'Two sum: find two numbers in an array that add up to a target')
   await write(page, 'what am i asked?')
   await expect(page.locator('.n.q')).toHaveCount(1)
   await menu(app, 'undo')
-  await expect(page.locator('#hint')).toContainText('Undone.')
+  await expect(page.locator('#lands')).toContainText('Undone.')
   await pen(page).click()
   await page.keyboard.type('half a thought')
-  await page.click('#kind') // a kind chosen by hand
-  const chosen = await page.locator('#kind').textContent()
-  expect(chosen).not.toBe('observation')
+  await expect(page.locator('#lands')).toContainText('lands as – observation')
   // "Your own problem": another board, the Pen stays shown
   await page.click('#bNew')
   await expect(page.locator('.n.problem')).toHaveCount(0)
   await expect(pen(page)).toHaveValue('')
-  await expect(page.locator('#kind')).toHaveText('problem')
-  await expect(page.locator('#hint')).toHaveText('Write what you want to understand or solve, then press Enter.')
-  // typing on the new board reads the line afresh (no hand-chosen kind left over)
+  await expect(page.locator('#lands')).toHaveCount(0)
+  await expect(pen(page)).toHaveAttribute('placeholder', 'Write what you want to understand or solve…')
+  // typing on the new board reads the line afresh: it is the problem
   await page.keyboard.type('x')
-  await expect(page.locator('#kind')).toHaveText('problem')
+  await expect(page.locator('#lands')).toContainText('becomes the problem')
   expect(errors).toEqual([])
   await close()
 })
@@ -327,11 +315,11 @@ test('awkward lines in the real DOM: RTL and emoji text, a 60-line code card and
     await write(page, l)
     await expect(page.locator('.n.card')).toHaveCount(n + 1)
   }
-  // the code block goes in as one paste; ⌘Enter places it
+  // the code block goes in as one paste: the Pen grows into the editor; ⌘⇧↵ places it unrun
   await pen(page).click()
   await page.keyboard.insertText(CODE)
-  await expect(page.locator('#kind')).toHaveText('attempt')
-  await page.keyboard.press('Meta+Enter')
+  await expect(page.locator('.codebox')).toBeVisible()
+  await page.keyboard.press('Meta+Shift+Enter')
   await expect(page.locator('.n.card.code')).toHaveCount(1)
   await waitForRest(page)
 

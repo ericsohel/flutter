@@ -17,7 +17,7 @@
  */
 import { Compartment, EditorSelection, EditorState, StateEffect, StateField, type StateCommand, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, keymap, lineNumbers, placeholder, type DecorationSet } from '@codemirror/view'
-import { history, redo as cmRedo, redoDepth, undo as cmUndo, undoDepth } from '@codemirror/commands'
+import { defaultKeymap, history, redo as cmRedo, redoDepth, undo as cmUndo, undoDepth } from '@codemirror/commands'
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { python } from '@codemirror/lang-python'
 import { javascript } from '@codemirror/lang-javascript'
@@ -143,6 +143,9 @@ export interface CodeEditor {
   destroy(): void
 }
 
+/** keys the editor or the Pen owns: CodeMirror's defaults for them are left out */
+const OWN = new Set(['Mod-/', 'Mod-Enter', 'Enter', 'Shift-Enter', 'Mod-Shift-Enter', 'Escape', 'Tab', 'Shift-Tab', 'Mod-e', 'Alt-A', 'Shift-Alt-a'])
+
 /** the language compartment: Python or JavaScript highlighting, by the code's shape (`langOf`) */
 const langC = new Compartment()
 const langExt = (lang: 'py' | 'js'): Extension => (lang === 'js' ? javascript() : python())
@@ -167,6 +170,8 @@ export function editorExtensions(h: EditorHooks, lang: 'py' | 'js' = 'py'): Exte
       { key: 'Shift-Enter', run: newlineIndent },
       { key: 'Escape', run: () => (h.onLeave(), true) }
     ]),
+    // moving, selecting and deleting as usual; never ⌘/ (the Pen's hint) or a binding the keys above own
+    keymap.of(defaultKeymap.filter((b) => !OWN.has(b.key ?? '') && !OWN.has(b.mac ?? ''))),
     EditorView.updateListener.of((u) => { if (u.docChanged) h.onChange?.(u.state.doc.toString()) })
   ]
 }
@@ -174,12 +179,16 @@ export function editorExtensions(h: EditorHooks, lang: 'py' | 'js' = 'py'): Exte
 /** a quiet CodeMirror editor in `parent`, holding `doc` */
 export function createEditor(parent: HTMLElement, doc: string, h: EditorHooks): CodeEditor {
   let lang = langOf(doc)
+  let gone = false
   const hooks: EditorHooks = {
     ...h,
     onChange(src) {
       const l = langOf(src)
       // the highlighting follows the language the code is written in (after this update has finished)
-      if (l !== lang) { lang = l; queueMicrotask(() => view.dispatch({ effects: langC.reconfigure(langExt(l)) })) }
+      if (l !== lang) {
+        lang = l
+        queueMicrotask(() => { if (!gone) view.dispatch({ effects: langC.reconfigure(langExt(l)) }) })
+      }
       h.onChange?.(src)
     }
   }
@@ -197,7 +206,7 @@ export function createEditor(parent: HTMLElement, doc: string, h: EditorHooks): 
     redo: () => cmRedo(view),
     get canUndo() { return undoDepth(view.state) > 0 },
     get canRedo() { return redoDepth(view.state) > 0 },
-    destroy() { view.destroy() }
+    destroy() { gone = true; view.destroy() }
   }
 }
 

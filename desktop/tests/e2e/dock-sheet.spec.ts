@@ -89,7 +89,7 @@ test('the dock review sheet', async () => {
   // 7. a red pen note
   await page.locator('#pen').click()
   await page.locator('#pen').fill('def ways(n):\n    if n <= 2:\n        return n\n    return ways(n - 1) + ways(n - 2) + 1')
-  await page.keyboard.press('Meta+Enter')
+  await page.keyboard.press('Meta+Shift+Enter') // the editor places it unrun (Plan 3 Task 4a)
   await expect(page.locator('#fnow .thought.red')).toBeVisible({ timeout: 10000 })
   await expect(page.locator('#fstate')).not.toHaveText('thinking…', { timeout: 15000 })
   await page.waitForTimeout(900)

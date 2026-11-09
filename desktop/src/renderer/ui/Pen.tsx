@@ -1,10 +1,16 @@
 /**
  * The Pen: where the learner writes (ported from the prototype's Pen). Each line becomes a card on the target
  * question, of the kind the line reads as (`sniff`), tidied but never changed in meaning (`place`).
- *  - one line when empty; grows with the text to at most 180 px; never stays tall when emptied;
- *  - the kind chip shows the kind and cycles on click; `on "…"` names the target;
- *  - Enter places, Shift+Enter breaks the line; in code (an attempt) Enter breaks the line (indenting after a colon),
- *    Enter on an empty last line or ⌘/Ctrl+Enter places; Tab inserts 4 spaces;
+ *  - an empty box (Plan 3 Task 4a): one line when empty; grows with the text to at most 180 px; never stays tall when
+ *    emptied. No kind chip, no `on "…"` label, no hint line: one slim line under the words says what the line lands
+ *    as and where ("lands as ◇ example under How do I score a guess? · Enter ↵", sheet app/living/pen/words-states.png);
+ *    it also carries the Pen's short words (Undone., put it back). "draw …" opens a side panel that sketches from the
+ *    learner's words (`autoFig`, until Task 2's drawings);
+ *  - Enter places, Shift+Enter breaks the line, Tab inserts 4 spaces; ⌘/ asks Flutter for a hint;
+ *  - code goes to the editor (ui/CodeBox.tsx): the Pen grows into it when a line reads as code (`looksLikeCode`) or
+ *    on ⌘E, and code is placed only after a clean run (⌘⇧↵ places it anyway); Esc tucks it away under the Pen (one
+ *    line: open it again with a click or ⌘E). A code card's `edit` opens it in the editor: a clean run places a new
+ *    version, and the earlier ones fold behind it;
  *  - Undo / Redo come from the app menu (⌘Z / ⇧⌘Z or a click; main sends `edit:undo` / `edit:redo`) and take one
  *    path: the Pen's own text undo when the Pen has focus and text (any other text field: its own), else a board
  *    step; Redo right after a text undo redoes the text, even when that undo emptied the Pen. Off macOS, Chromium may handle Ctrl+Z in a text field before the menu sees it, so a keydown handler takes
@@ -12,13 +18,19 @@
  * `typeInto` types a line into the mounted Pen for the replay player.
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { BoardState } from '../../shared/types'
 import type { BoardSession } from '../model/session'
 import type { Agents } from '../agents/agents'
-import { place } from '../pen/place'
-import { KINDS, sniff, type PenKind } from '../pen/sniff'
+import { place, placeCode, placeVersion } from '../pen/place'
+import { KINDS, looksLikeCode, wordsKind, type PenKind } from '../pen/sniff'
 import { typeText } from '../pen/type'
-import { onLabel, plain, trim } from '../pen/label'
+import { landsAs, onLabel, plain, trim, type Part } from '../pen/label'
+import { autoFig } from '../render/figs'
+import { figHTML } from '../render/rich'
+import { pieceName, placedSource } from '../pen/editor'
+import { runOut, type EditorRun } from '../pen/runcode'
+import { CodeBox, PEN_RUN, type CodeBoxHandle } from './CodeBox'
 
 export { onLabel }
 
@@ -43,6 +55,7 @@ export function validTarget(st: BoardState, target: string): string {
 interface PenControl {
   type(text: string, kind: string, signal?: AbortSignal, sleep?: (ms: number, signal?: AbortSignal) => Promise<void>): Promise<void>
   clear(): void
+  edit(id: string): void
 }
 let control: PenControl | null = null
 
@@ -57,6 +70,10 @@ export function typeInto(
 export function clearPen(): void {
   control?.clear()
 }
+/** open code card `id` in the editor (its `edit`): a clean run places a new version */
+export function editCode(id: string): void {
+  control?.edit(id)
+}
 
 interface Props {
   session: BoardSession
@@ -70,8 +87,15 @@ interface Props {
   dock?: React.ReactNode
 }
 
+/** the editor's draft: its code, the card it edits, and its last run; `open` while the editor shows */
+interface Draft { src: string; editing: string | null; run: { src: string; r: EditorRun } | null; open: boolean; key: number }
+const NO_DRAFT: Draft = { src: '', editing: null, run: null, open: false, key: 0 }
+
+const partsHTML = (ps: Part[]) => ps.map((p, i) => <span key={i} className={p.c ?? undefined}>{p.t}</span>)
+
 export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null)
+  /** a kind set by the replay (typeInto), never by the person: the line is read afresh as they type */
   const kindManual = useRef<PenKind | null>(null)
   const inserting = useRef(false)
   /** the Pen's last text edit was undone: Redo brings it back even when the undo emptied the Pen */
@@ -79,14 +103,17 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const [flash, setFlash] = useState<string | null>(null)
   const [lastPlace, setLastPlace] = useState<{ id: string; from: string } | null>(null)
+  const [draft, setDraftState] = useState<Draft>(NO_DRAFT)
+  const draftRef = useRef(draft)
+  const setDraft = (d: Draft) => { draftRef.current = d; setDraftState(d) }
+  const box = useRef<CodeBoxHandle | null>(null)
   const targetRef = useRef(target)
   targetRef.current = target
-
 
   const st = session.state
   const hasP = st.nodes.has('P')
   const value = ta.current?.value ?? ''
-  const kindNow = (): PenKind => kindManual.current ?? sniff(ta.current?.value ?? '', session.state.nodes.has('P'))
+  const kindNow = (): PenKind => kindManual.current ?? wordsKind(ta.current?.value ?? '', session.state.nodes.has('P'))
   const k = kindNow()
 
   /** size the Pen to its text: one line when empty, at most 180 px */
@@ -99,6 +126,26 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
   }, [])
   useLayoutEffect(() => { sync() }, [sync])
 
+  /** the editor opens (`src`: its code; `editing`: the card it edits), in one widening of the Pen */
+  const openEditor = (src: string, editing: string | null = null, run: Draft['run'] = null, sync_ = false) => {
+    const d = { src, editing, run, open: true, key: draftRef.current.key + 1 }
+    if (sync_) flushSync(() => setDraft(d))
+    else setDraft(d)
+  }
+  /** the editor closes: tucked away with its draft (`keep`), or emptied */
+  const closeEditor = (keep: Draft | null) => {
+    setDraft(keep && placedSource(keep.src) ? { ...keep, open: false } : { ...NO_DRAFT, key: draftRef.current.key + 1 })
+    refocus.current = true
+  }
+  // the editor closed: the caret goes back to the words (once the text box is shown again)
+  const refocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!draft.open && refocus.current) {
+      refocus.current = false
+      ta.current?.focus()
+    }
+  }, [draft])
+
   /** the board the Pen's state belongs to: another board (opened, new, the demo or none) starts the Pen afresh */
   const penBoard = useRef(session.boardId)
   const reset = useCallback(() => {
@@ -107,12 +154,17 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
     textRedo.current = false
     setFlash(null)
     setLastPlace(null)
+    if (draftRef.current !== NO_DRAFT && (draftRef.current.src || draftRef.current.open)) {
+      draftRef.current = { ...NO_DRAFT, key: draftRef.current.key + 1 }
+      setDraftState(draftRef.current)
+    }
     if (!el) return
     el.value = ''
     sync()
   }, [sync])
-  // the board changes: chip, label and hint follow; on another board the draft, a chosen kind, the hint and the
-  // last place are left behind (this runs in the change's microtask, before a replay types its first line)
+  // the board changes: the slim line follows; on another board the draft (words and code), the replay's kind, the
+  // Pen's words and the last place are left behind (this runs in the change's microtask, before a replay types its
+  // first line)
   useEffect(() => session.onChange(() => {
     if (session.boardId !== penBoard.current) {
       penBoard.current = session.boardId
@@ -159,27 +211,32 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
     setLastPlace(r.movedFrom && r.id ? { id: r.id, from: r.movedFrom } : null)
   }
 
+  /** the editor places its code: a new version of the card it edits, else a code card on the target */
+  const placeFromEditor = (src: string, run: EditorRun | null) => {
+    if (!session.boardId) return
+    if (session.ephemeral || session.playing) return setFlash('This demo board is not saved. Go back to your board to write.')
+    const out = run ? runOut(run) : null
+    const ed = draftRef.current.editing
+    const old = ed ? session.state.nodes.get(ed) : undefined
+    setFlash(null)
+    setLastPlace(null)
+    if (old && old.vis && old.src != null) placeVersion(session, src, old.id, out)
+    else {
+      const r = placeCode(session, src, validTarget(session.state, targetRef.current), out)
+      onTarget(r.target)
+    }
+    closeEditor(null)
+  }
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return
-    const el = e.currentTarget
     if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault()
       insert('    ')
       return
     }
     if (e.key !== 'Enter') return
-    const code = kindNow() === 'attempt'
-    if (code && !(e.metaKey || e.ctrlKey)) {
-      e.preventDefault()
-      const s = el.selectionStart
-      const before = el.value.slice(0, s)
-      const line = before.split('\n').pop() ?? ''
-      if (!line.trim() && before.endsWith('\n')) return commit()
-      const ind = (line.match(/^\s*/) ?? [''])[0] + (/:\s*$/.test(line) ? '    ' : '')
-      insert('\n' + ind)
-      return
-    }
-    if (e.shiftKey && !code) return // a new line
+    if (e.shiftKey && !(e.metaKey || e.ctrlKey)) return // a new line
     e.preventDefault()
     commit()
   }
@@ -190,20 +247,53 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
     if (!inserting.current) kindManual.current = null
     setLastPlace(null)
     setFlash(null)
+    const el = e.currentTarget
+    // the line reads as code: the Pen grows into the editor, carrying it (a tucked draft is replaced)
+    if (session.state.nodes.has('P') && looksLikeCode(el.value)) {
+      const src = el.value
+      el.value = ''
+      textRedo.current = false
+      sync()
+      openEditor(src)
+      return
+    }
     sync()
   }
 
-  const cycle = () => {
-    kindManual.current = KINDS[(KINDS.indexOf(kindNow()) + 1) % KINDS.length]
-    sync()
-  }
+  // ⌘/ asks Flutter for a hint (on the Pen's target); ⌘E opens the editor, or tucks it away
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || !session.boardId || session.playing) return
+      if (e.key === '/') {
+        e.preventDefault()
+        agents?.hint(validTarget(session.state, targetRef.current))
+      } else if (e.code === 'KeyE' && !e.shiftKey) {
+        e.preventDefault()
+        if (session.ephemeral || !session.state.nodes.has('P')) return
+        const d = draftRef.current
+        if (d.open) closeEditor({ ...d, src: box.current?.editor.value ?? d.src })
+        else openEditor(d.src || placedSource(ta.current?.value ?? ''), d.editing, d.run)
+        if (!d.open && ta.current?.value && !d.src) { ta.current.value = ''; sync() }
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, agents, sync])
 
-  // Undo / Redo: the Pen's text when it has focus and text, any other text field its own, else the board's steps
+  // Undo / Redo: the Pen's text (or the editor's code) when it has focus and text, any other text field its own, else
+  // the board's steps
   useEffect(() => {
     const route = (cmd: 'undo' | 'redo') => {
       const el = ta.current
       const a = document.activeElement
-      const field = a instanceof HTMLElement && (a.isContentEditable || a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)
+      const ed = box.current?.editor
+      if (ed && ed.hasFocus && (ed.value || (cmd === 'redo' && ed.canRedo))) {
+        if (cmd === 'undo') ed.undo()
+        else ed.redo()
+        return
+      }
+      const field = !(ed && ed.hasFocus) && a instanceof HTMLElement && (a.isContentEditable || a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)
       if ((a === el && (el?.value || (cmd === 'redo' && textRedo.current))) || (field && a !== el)) {
         document.execCommand(cmd)
         if (a === el) textRedo.current = cmd === 'undo' || (textRedo.current && document.queryCommandEnabled('redo'))
@@ -241,7 +331,7 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
     }
   }, [session])
 
-  // the replay player types through the Pen
+  // the replay player types through the Pen (code into the editor); a code card's `edit` opens the editor
   useEffect(() => {
     control = {
       type: async (text, kind, signal, sleep) => {
@@ -251,18 +341,33 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
         el.value = ''
         setLastPlace(null)
         sync()
+        if (kind === 'attempt' && (looksLikeCode(text) || text.includes('\n'))) {
+          openEditor('', null, null, true)
+          const ed = box.current?.editor
+          if (!ed) throw new Error('The editor is not mounted')
+          await typeText(text, (v) => ed.set(v), { signal, ...(sleep ? { sleep } : {}) })
+          return
+        }
+        if (draftRef.current.open) flushSync(() => closeEditor(null))
         await typeText(text, (v) => { el.value = v; sync() }, { signal, ...(sleep ? { sleep } : {}) })
       },
       clear: () => {
         const el = ta.current
+        if (draftRef.current.open || draftRef.current.src) closeEditor(null)
         if (!el) return
         el.value = ''
         kindManual.current = null
         sync()
+      },
+      edit: (id) => {
+        const n = session.state.nodes.get(id)
+        if (!n || n.src == null || !n.vis || session.playing || session.ephemeral) return
+        openEditor(n.src, id)
       }
     }
     return () => { control = null }
-  }, [sync])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sync, session])
 
   const putBack = () => {
     if (!lastPlace) return
@@ -273,46 +378,98 @@ export function Pen({ session, ready, target, onTarget, agents, dock }: Props) {
 
   const moved = lastPlace && !value ? st.nodes.get(lastPlace.id) : undefined
   const movedTo = moved?.parent ? st.nodes.get(moved.parent) : undefined
-  let hint: React.ReactNode
-  if (flash) hint = flash
-  else if (moved && movedTo)
-    hint = (
-      <>
-        {'Placed on “' + trim(movedTo.type === 'P' ? 'the problem' : plain(movedTo.text), 34) + '” because it shares words with that question. '}
-        <button type="button" onClick={putBack}>put it back</button>
-      </>
-    )
-  else if (!hasP) hint = 'Write what you want to understand or solve, then press Enter.'
-  else if (k === 'attempt' && value) hint = 'Code: Enter for a new line, ' + (MAC ? '⌘' : 'Ctrl') + '+Enter to place it.'
-  else
-    hint = 'Enter places it. End with ? to open a question, start with “draw” for a diagram, “claim:” to close a question. ' +
-      (MAC ? '⌘Z' : 'Ctrl+Z') + ' undoes a step.'
-
-  return (
-    <div className="penwrap" data-ready={ready ? '1' : '0'} hidden={!ready}>
-      {dock}
-      <div className="pen">
-        <textarea
-          id="pen"
-          ref={ta}
-          rows={1}
-          dir="auto"
-          autoFocus
-          spellCheck
-          className={k === 'attempt' ? 'code' : ''}
-          placeholder="Write a question, an example, an attempt…"
-          aria-label="The Pen"
-          onKeyDown={onKeyDown}
-          onInput={onInput}
-        />
-        <div className="meta">
-          <button id="kind" type="button" title="Change the kind" onMouseDown={(e) => e.preventDefault()} onClick={cycle}>
-            {value ? k : hasP ? 'idea' : 'problem'}
-          </button>
-          <span id="on">{onLabel(st, validTarget(st, target))}</span>
+  const tgt = validTarget(st, target)
+  const code = draft.open
+  // the slim line: the Pen's words first, then where the line lands
+  let line: React.ReactNode = null
+  let enter = false
+  if (flash) line = <span className="say">{flash}</span>
+  else if (!code) {
+    if (moved && movedTo)
+      line = (
+        <span className="say">
+          {'Placed on “' + trim(movedTo.type === 'P' ? 'the problem' : plain(movedTo.text), 34) + '” because it shares words with that question. '}
+          <button type="button" className="back" onClick={putBack}>put it back</button>
+        </span>
+      )
+    else if (value.trim()) {
+      line = partsHTML(landsAs(st, tgt, value, k, !!agents?.status.online))
+      enter = true
+    }
+  }
+  // "draw …": a side panel sketches the drawing from the learner's words (anything unclear stays blank)
+  let side: React.ReactNode = null
+  if (!code && k === 'diagram' && value.trim()) {
+    const desc = value.replace(/^(draw|sketch|diagram|picture)\s*(me|a|an|the)?\s*/i, '').trim()
+    const f = autoFig(desc + ' ')
+    side = (
+      <div className="side" id="drawp">
+        <div className="lb">lands as</div>
+        <div className="card diagram">
+          <span className="k"><i className="g">◫</i>diagram</span>
+          {f ? <div dangerouslySetInnerHTML={{ __html: figHTML({ ...f, caption: f.caption || desc }) }} /> : <div className="dg"><div className="cap">{desc}</div></div>}
         </div>
       </div>
-      <div className="hint" id="hint">{hint}</div>
+    )
+  }
+  const where = draft.editing && st.nodes.get(draft.editing)?.parent ? onLabel(st, st.nodes.get(draft.editing)!.parent!) : onLabel(st, tgt)
+  const tucked = !code && placedSource(draft.src) ? draft : null
+  const tuckedRun = tucked?.run && tucked.run.src === placedSource(tucked.src) ? tucked.run.r : null
+
+  return (
+    <div className={'penwrap' + (code ? ' wide' : '')} data-ready={ready ? '1' : '0'} data-mode={code ? 'code' : 'words'} hidden={!ready}>
+      {dock}
+      <div className={'pen' + (code ? ' ed' : '') + (side ? ' with-side' : '')}>
+        <div className="pbody" hidden={code}>
+          <textarea
+            id="pen"
+            ref={ta}
+            rows={1}
+            dir="auto"
+            autoFocus
+            spellCheck
+            placeholder={hasP ? 'Write a question, an example, an attempt…' : 'Write what you want to understand or solve…'}
+            aria-label="The Pen"
+            onKeyDown={onKeyDown}
+            onInput={onInput}
+          />
+        </div>
+        {side}
+        {code && (
+          <CodeBox
+            key={draft.key}
+            session={session}
+            doc={draft.src}
+            editing={draft.editing}
+            where={where}
+            lastRun={draft.run}
+            onPlace={placeFromEditor}
+            onLeave={(src, run) => closeEditor({ ...draftRef.current, src, run })}
+            onRan={(src, r) => {
+              draftRef.current = { ...draftRef.current, src, run: { src, r } }
+              agents?.editorRan(src, r)
+            }}
+            onSay={(s) => setFlash(s)}
+            handle={(h) => { box.current = h }}
+          />
+        )}
+        {line && (
+          <div className="foot" id="lands">
+            {line}
+            {enter && <button type="button" className="ent" onMouseDown={(e) => e.preventDefault()} onClick={commit}>Enter ↵</button>}
+          </div>
+        )}
+      </div>
+      {tucked && (
+        <button type="button" className="tucked" id="tucked" onClick={() => openEditor(tucked.src, tucked.editing, tucked.run)}>
+          <b>{pieceName(placedSource(tucked.src))}</b>
+          <span>{' · ' + placedSource(tucked.src).split('\n').length + ' lines · '}</span>
+          <span className={tuckedRun?.err ? 'r' : ''}>{tuckedRun ? (tuckedRun.err ? 'an error' : 'runs clean') : 'not run'}</span>
+          <span className="open">open the editor ↑</span>
+        </button>
+      )}
     </div>
   )
 }
+
+export { PEN_RUN }
