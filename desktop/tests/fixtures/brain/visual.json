@@ -1,0 +1,19 @@
+{
+ "//": "The Visualizer clip and e2e (Task 7): a new problem, an idea (the Scribe leaves it as it is, Flutter answers, then the Visualizer draws it: the margin shows it under 'The idea, as it stands'), then a 'draw …' line (the diagram card shows drawing… until its figure lands). Ids: P, u1 (the idea), u2 (the diagram).",
+ "delayMs": 40,
+ "scribe": ["{\"skip\":true}"],
+ "shape": ["{\"skip\":true}"],
+ "coach": [
+  {"pieces": ["{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#P\",\"tone\":\"plain\",\"text\":\"What is the unknown here? ", "Try it by hand on the list first.\"}]}"], "gapMs": 900},
+  {"pieces": ["{\"phase\":null,\"moves\":[{\"do\":\"note\",\"about\":\"#u1\",\"tone\":\"warmer\",\"text\":\"Warmer. ", "Does every number have exactly one such partner?\"}]}"], "gapMs": 900},
+  {"text": "{\"phase\":null,\"moves\":[]}", "delayMs": 600}
+ ],
+ "visual": [
+  {"text": "{\"w\":200,\"h\":100,\"els\":[{\"t\":\"rect\",\"x\":10,\"y\":44,\"w\":34,\"h\":26,\"hl\":true},{\"t\":\"rect\",\"x\":50,\"y\":44,\"w\":34,\"h\":26,\"hl\":true},{\"t\":\"rect\",\"x\":90,\"y\":44,\"w\":34,\"h\":26},{\"t\":\"rect\",\"x\":130,\"y\":44,\"w\":34,\"h\":26},{\"t\":\"text\",\"x\":27,\"y\":61,\"s\":\"2\",\"anchor\":\"middle\",\"mono\":true},{\"t\":\"text\",\"x\":67,\"y\":61,\"s\":\"7\",\"anchor\":\"middle\",\"mono\":true},{\"t\":\"text\",\"x\":107,\"y\":61,\"s\":\"11\",\"anchor\":\"middle\",\"mono\":true},{\"t\":\"text\",\"x\":147,\"y\":61,\"s\":\"15\",\"anchor\":\"middle\",\"mono\":true},{\"t\":\"path\",\"d\":\"M27 42 C27 22 67 22 67 42\"},{\"t\":\"text\",\"x\":47,\"y\":14,\"s\":\"partners\",\"anchor\":\"middle\",\"italic\":true},{\"t\":\"text\",\"x\":107,\"y\":90,\"s\":\"?\",\"anchor\":\"middle\"},{\"t\":\"text\",\"x\":147,\"y\":90,\"s\":\"?\",\"anchor\":\"middle\"}],\"caption\":\"Each number looks for the one that makes the target with it.\"}", "delayMs": 3500},
+  "{\"skip\":true}"
+ ],
+ "draw": [
+  {"text": "{\"w\":230,\"h\":96,\"els\":[{\"t\":\"rect\",\"x\":16,\"y\":40,\"w\":40,\"h\":22,\"hl\":true},{\"t\":\"rect\",\"x\":56,\"y\":40,\"w\":140,\"h\":22},{\"t\":\"line\",\"x1\":16,\"y1\":30,\"x2\":196,\"y2\":30},{\"t\":\"line\",\"x1\":16,\"y1\":26,\"x2\":16,\"y2\":34},{\"t\":\"line\",\"x1\":196,\"y1\":26,\"x2\":196,\"y2\":34},{\"t\":\"text\",\"x\":106,\"y\":18,\"s\":\"target 9\",\"anchor\":\"middle\"},{\"t\":\"text\",\"x\":36,\"y\":82,\"s\":\"2\",\"anchor\":\"middle\",\"mono\":true},{\"t\":\"text\",\"x\":126,\"y\":82,\"s\":\"7\",\"anchor\":\"middle\",\"mono\":true}],\"caption\":\"The target as one bar, cut into a number and its partner.\"}", "delayMs": 4000},
+  "{\"skip\":true}"
+ ]
+}

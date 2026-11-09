@@ -309,6 +309,24 @@ test('the camera after every change: every row of the transition table, then Eri
   expect.soft(await page.evaluate(() => window.__test!.camera().hold), 'the Shape agent never breaks a hold').toBe(true)
   await row('recentre (⌘0) after the Scribe', 'any', () => page.keyboard.press('Meta+0'))
 
+  // a drawing (Task 7): a "draw …" line is a diagram card showing `drawing…`; when its figure lands the card grows
+  // (a change to the card, no new subject): no camera move while the card is in view
+  await page.locator('.n[data-id="P"]').click()
+  let drawn = ''
+  await row('write "draw …": the diagram card, drawing… under it', 'any', async () => {
+    await write(page, 'draw the list running from the head into the loop')
+    await expect(page.locator('.n.drawing')).toHaveCount(1)
+    drawn = (await page.locator('.n.drawing').getAttribute('data-id'))!
+  })
+  const drawnH = await page.locator(`.n[data-id="${drawn}"]`).evaluate((e) => e.getBoundingClientRect().height)
+  await row('the drawing lands and the card grows (a change to the card): no move while it is in view', 'still', () =>
+    page.waitForFunction((id) => {
+      const el = document.querySelector(`.n[data-id="${id}"]`)
+      return !!el && !el.classList.contains('drawing') && !!el.querySelector('svg.ink circle')
+    }, drawn, { timeout: 15000 }).then(() => {}))
+  expect.soft(await page.locator(`.n[data-id="${drawn}"]`).evaluate((e) => e.getBoundingClientRect().height), 'the figure made the card taller').toBeGreaterThan(drawnH + 20)
+  expect.soft(await page.evaluate(() => window.__test!.camera().subject), 'the diagram card is still the subject').toBe(drawn)
+
   // write on the problem
   await page.locator('.n[data-id="P"]').click()
   await row('write an idea: the new card and its question group', 'any', () => write(page, 'For example a list 1 → 2 → 3 → 1 loops back after three steps'))
